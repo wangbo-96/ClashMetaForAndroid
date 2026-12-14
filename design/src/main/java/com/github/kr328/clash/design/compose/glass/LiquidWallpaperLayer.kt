@@ -357,13 +357,14 @@ fun LiquidBackdropContainer(
     val providedWallBackdrop = wallLayerBackdrop ?: emptyBackdrop()
     val providedContentBackdrop = contentLayerBackdrop ?: emptyBackdrop()
 
-    CompositionLocalProvider(
-        LocalWallBackdrop provides providedWallBackdrop,
-        LocalContentBackdrop provides providedContentBackdrop,
-    ) {
-        Box(modifier = modifier.fillMaxSize()) {
-            // 仅在启用实时模糊档位（API 31+ 且非 FrostedFallback/Off）时录制 Backdrop，
-            // 避免低版本设备或关闭档位每帧执行无意义的离屏 GraphicsLayer 录制
+    Box(modifier = modifier.fillMaxSize()) {
+        // Layer 0 + Layer 1：仅在启用实时模糊档位（API 31+ 且非 FrostedFallback/Off）时录制 Backdrop；
+        // content() 位于 contentLayerBackdrop 录制子树内部，因此将其 LocalContentBackdrop 安全收敛为
+        // 已录制完成的 wallBackdrop，彻底杜绝内容页内的 LiquidTopBar / clashLiquidGlass 触发自采样递归。
+        CompositionLocalProvider(
+            LocalWallBackdrop provides providedWallBackdrop,
+            LocalContentBackdrop provides providedWallBackdrop,
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -381,8 +382,13 @@ fun LiquidBackdropContainer(
                 )
                 content()
             }
+        }
 
-            // Layer 2 & Layer 3：悬浮导航栏、顶栏、Toast 与模态对话框
+        // Layer 2 & Layer 3：悬浮导航栏、Toast 与模态对话框，位于录制容器之外，安全采样完整 contentBackdrop
+        CompositionLocalProvider(
+            LocalWallBackdrop provides providedWallBackdrop,
+            LocalContentBackdrop provides providedContentBackdrop,
+        ) {
             overlay()
         }
     }

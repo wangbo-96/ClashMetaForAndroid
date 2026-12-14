@@ -3,12 +3,15 @@ package com.github.kr328.clash.design
 import android.content.Context
 import android.graphics.Bitmap
 import android.view.View
-import com.github.kr328.clash.design.databinding.DesignBackgroundCropBinding
-import com.github.kr328.clash.design.util.layoutInflater
-import com.github.kr328.clash.design.util.root
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.github.kr328.clash.design.compose.bridge.createComposeRoot
+import com.github.kr328.clash.design.compose.screen.background.BackgroundCropScreen
+import com.github.kr328.clash.design.compose.screen.background.ImageCropState
 
 /**
- * 相册图片裁剪页设计，承载全屏拖动缩放裁剪视图与底部操作栏。
+ * 相册图片裁剪页设计，承载全屏纯 Compose 拖动缩放裁剪画布与底部操作栏。
  */
 class BackgroundCropDesign(
     context: Context,
@@ -18,13 +21,17 @@ class BackgroundCropDesign(
         Confirm,
     }
 
-    private val binding = DesignBackgroundCropBinding
-        .inflate(context.layoutInflater, context.root, false)
+    private val cropState = ImageCropState()
+    private var savingState: Boolean by mutableStateOf(false)
 
-    private var saving: Boolean = false
-
-    override val root: View
-        get() = binding.root
+    override val root: View = createComposeRoot(showGlobalWallpaper = false) { _, _ ->
+        BackgroundCropScreen(
+            cropState = cropState,
+            saving = savingState,
+            onCancel = { requestCancel() },
+            onConfirm = { requestConfirm() },
+        )
+    }
 
     /**
      * 设置待裁剪的原图，并以当前屏幕宽高比对齐裁剪框。
@@ -36,57 +43,30 @@ class BackgroundCropDesign(
         } else {
             9f / 19.5f
         }
-        binding.cropView.setSourceBitmap(bitmap, screenRatio)
-        syncCropInsets()
+        cropState.setSourceBitmap(bitmap, screenRatio)
     }
 
     /**
      * 按当前画面裁剪导出高清背景图。
      */
     fun renderCroppedBitmap(): Bitmap? {
-        return binding.cropView.renderCroppedBitmap()
+        return cropState.renderCroppedBitmap()
     }
 
     /**
-     * 切换保存中状态，防止重复点击确认按钮。
+     * 切换保存中状态，防止重复点击确认或取消按钮。
      */
     fun setSaving(isSaving: Boolean) {
-        saving = isSaving
-        binding.confirmCard.isEnabled = !isSaving
-        binding.cancelCard.isEnabled = !isSaving
-        binding.savingProgress.visibility = if (isSaving) View.VISIBLE else View.GONE
-        binding.confirmText.text = context.getString(
-            if (isSaving) R.string.crop_background_saving else R.string.crop_background_confirm
-        )
+        savingState = isSaving
     }
 
     fun requestCancel() {
-        if (saving) return
+        if (savingState) return
         requests.trySend(Request.Cancel)
     }
 
     fun requestConfirm() {
-        if (saving) return
+        if (savingState) return
         requests.trySend(Request.Confirm)
-    }
-
-    private fun syncCropInsets() {
-        binding.cropView.post {
-            val topHeight = binding.cropTopBar.height.toFloat()
-            val bottomHeight = binding.cropBottomBar.height.toFloat()
-            if (topHeight > 0f || bottomHeight > 0f) {
-                binding.cropView.setCropInsets(topHeight, bottomHeight)
-            }
-        }
-    }
-
-    init {
-        binding.self = this
-
-        val layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            syncCropInsets()
-        }
-        binding.cropTopBar.addOnLayoutChangeListener(layoutListener)
-        binding.cropBottomBar.addOnLayoutChangeListener(layoutListener)
     }
 }

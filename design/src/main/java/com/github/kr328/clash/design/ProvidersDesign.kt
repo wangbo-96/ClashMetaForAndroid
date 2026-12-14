@@ -2,10 +2,15 @@ package com.github.kr328.clash.design
 
 import android.content.Context
 import android.view.View
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.setValue
 import com.github.kr328.clash.core.model.Provider
-import com.github.kr328.clash.design.adapter.ProviderAdapter
-import com.github.kr328.clash.design.databinding.DesignProvidersBinding
-import com.github.kr328.clash.design.util.*
+import com.github.kr328.clash.design.compose.bridge.createComposeRoot
+import com.github.kr328.clash.design.compose.bridge.navigateBack
+import com.github.kr328.clash.design.compose.screen.providers.ProviderItemUiState
+import com.github.kr328.clash.design.compose.screen.providers.ProvidersScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -17,47 +22,70 @@ class ProvidersDesign(
         data class Update(val index: Int, val provider: Provider) : Request()
     }
 
-    private val binding = DesignProvidersBinding
-        .inflate(context.layoutInflater, context.root, false)
+    private val itemStates = mutableStateListOf<ProviderItemUiState>().apply {
+        providers.forEach { provider ->
+            add(
+                ProviderItemUiState(
+                    provider = provider,
+                    updatedAt = provider.updatedAt,
+                    updating = false,
+                )
+            )
+        }
+    }
 
-    override val root: View
-        get() = binding.root
+    private var currentTimeMs by mutableLongStateOf(System.currentTimeMillis())
 
-    private val adapter = ProviderAdapter(context, providers) { index, provider ->
-        requests.trySend(Request.Update(index, provider))
+    override val root: View = createComposeRoot(frostedForTextPage = true) { _, _ ->
+        ProvidersScreen(
+            items = itemStates,
+            currentTimeMs = currentTimeMs,
+            onBackClick = { context.navigateBack() },
+            onUpdateAllClick = this::requestUpdateAll,
+            onUpdateItemClick = this::requestUpdate,
+        )
     }
 
     fun updateElapsed() {
-        adapter.updateElapsed()
+        currentTimeMs = System.currentTimeMillis()
     }
 
     suspend fun notifyUpdated(index: Int) {
-        withContext(Dispatchers.Main) {
-            adapter.notifyUpdated(index)
+        withContext(Dispatchers.Main.immediate) {
+            if (index in itemStates.indices) {
+                itemStates[index] = itemStates[index].copy(updating = false)
+            }
         }
     }
 
     suspend fun notifyChanged(index: Int) {
-        withContext(Dispatchers.Main) {
-            adapter.notifyChanged(index)
+        withContext(Dispatchers.Main.immediate) {
+            if (index in itemStates.indices) {
+                val now = System.currentTimeMillis()
+                itemStates[index] = itemStates[index].copy(
+                    updating = false,
+                    updatedAt = now,
+                )
+                currentTimeMs = now
+            }
         }
-    }
-
-    init {
-        binding.self = this
-
-        binding.activityBarLayout.applyFrom(context)
-
-        binding.mainList.recyclerList.bindAppBarElevation(binding.activityBarLayout)
-        binding.mainList.recyclerList.applyLinearAdapter(context, adapter)
     }
 
     fun requestUpdateAll() {
-        adapter.states.filter { !it.updating }.forEachIndexed { index, state ->
-            state.updating = true
-            if (state.provider.vehicleType != Provider.VehicleType.Inline) {
+        itemStates.forEachIndexed { index, state ->
+            if (!state.updating && state.provider.vehicleType != Provider.VehicleType.Inline) {
+                itemStates[index] = state.copy(updating = true)
                 requests.trySend(Request.Update(index, state.provider))
             }
         }
+    }
+
+    private fun requestUpdate(index: Int) {
+        val state = itemStates.getOrNull(index) ?: return
+        if (state.updating || state.provider.vehicleType == Provider.VehicleType.Inline) {
+            return
+        }
+        itemStates[index] = state.copy(updating = true)
+        requests.trySend(Request.Update(index, state.provider))
     }
 }

@@ -2,21 +2,21 @@ package com.github.kr328.clash.design
 
 import android.content.Context
 import android.view.View
-import androidx.core.widget.addTextChangedListener
-import com.github.kr328.clash.design.adapter.AppAdapter
-import com.github.kr328.clash.design.component.AccessControlMenu
-import com.github.kr328.clash.design.databinding.DesignAccessControlBinding
-import com.github.kr328.clash.design.databinding.DialogSearchBinding
-import com.github.kr328.clash.design.dialog.FullScreenDialog
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.github.kr328.clash.design.compose.bridge.createComposeRoot
+import com.github.kr328.clash.design.compose.bridge.navigateBack
+import com.github.kr328.clash.design.compose.screen.accesscontrol.AccessControlScreen
 import com.github.kr328.clash.design.model.AppInfo
+import com.github.kr328.clash.design.model.AppInfoSort
 import com.github.kr328.clash.design.store.UiStore
-import com.github.kr328.clash.design.util.*
-import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class AccessControlDesign(
     context: Context,
-    uiStore: UiStore,
+    private val uiStore: UiStore,
     private val selected: MutableSet<String>,
 ) : Design<AccessControlDesign.Request>(context) {
     enum class Request {
@@ -28,107 +28,79 @@ class AccessControlDesign(
         Export,
     }
 
-    private val binding = DesignAccessControlBinding
-        .inflate(context.layoutInflater, context.root, false)
-
-    private val adapter = AppAdapter(context, selected)
-
-    private val menu: AccessControlMenu by lazy {
-        AccessControlMenu(context, binding.menuView, uiStore, requests)
-    }
+    private var appsState by mutableStateOf<List<AppInfo>>(emptyList())
+    private var isLoadingState by mutableStateOf(true)
+    private var selectedPackagesState by mutableStateOf(selected.toSet())
+    // 保留原 AccessControlMenu 的反向布尔语义：菜单勾选态为 !uiStore.accessControlSystemApp
+    private var filterSystemAppsCheckedState by mutableStateOf(!uiStore.accessControlSystemApp)
+    private var sortState by mutableStateOf(uiStore.accessControlSort)
+    private var reverseState by mutableStateOf(uiStore.accessControlReverse)
 
     val apps: List<AppInfo>
-        get() = adapter.apps
+        get() = appsState
 
-    override val root: View
-        get() = binding.root
+    override val root: View = createComposeRoot(frostedForTextPage = true) { _, _ ->
+        AccessControlScreen(
+            apps = appsState,
+            selectedPackages = selectedPackagesState,
+            isLoading = isLoadingState,
+            filterSystemAppsChecked = filterSystemAppsCheckedState,
+            sort = sortState,
+            reverse = reverseState,
+            onBackClick = { context.navigateBack() },
+            onTogglePackage = this::togglePackage,
+            onSelectAll = { requests.trySend(Request.SelectAll) },
+            onSelectNone = { requests.trySend(Request.SelectNone) },
+            onSelectInvert = { requests.trySend(Request.SelectInvert) },
+            onFilterSystemAppsChange = this::updateFilterSystemApps,
+            onSortChange = this::updateSort,
+            onReverseChange = this::updateReverse,
+            onImportClipboard = { requests.trySend(Request.Import) },
+            onExportClipboard = { requests.trySend(Request.Export) },
+        )
+    }
 
     suspend fun patchApps(apps: List<AppInfo>) {
-        adapter.swapDataSet(adapter::apps, apps, false)
+        withContext(Dispatchers.Main.immediate) {
+            appsState = apps
+            isLoadingState = false
+            selectedPackagesState = selected.toSet()
+        }
     }
 
     suspend fun rebindAll() {
-        withContext(Dispatchers.Main) {
-            adapter.rebindAll()
+        withContext(Dispatchers.Main.immediate) {
+            selectedPackagesState = selected.toSet()
         }
     }
 
-    init {
-        binding.self = this
-
-        binding.activityBarLayout.applyFrom(context)
-
-        binding.mainList.recyclerList.also {
-            it.bindAppBarElevation(binding.activityBarLayout)
-            it.applyLinearAdapter(context, adapter)
+    private fun togglePackage(packageName: String) {
+        if (!selected.remove(packageName)) {
+            selected.add(packageName)
         }
+        selectedPackagesState = selected.toSet()
+    }
 
-        binding.menuView.setOnClickListener {
-            menu.show()
-        }
+    private fun updateFilterSystemApps(checked: Boolean) {
+        uiStore.accessControlSystemApp = !checked
+        filterSystemAppsCheckedState = checked
+        isLoadingState = true
+        requests.trySend(Request.ReloadApps)
+    }
 
-        binding.searchView.setOnClickListener {
-            launch {
-                try {
-                    requestSearch()
-                } finally {
-                    withContext(NonCancellable) {
-                        rebindAll()
-                    }
-                }
-            }
+    private fun updateSort(sort: AppInfoSort) {
+        if (sortState != sort) {
+            uiStore.accessControlSort = sort
+            sortState = sort
+            isLoadingState = true
+            requests.trySend(Request.ReloadApps)
         }
     }
 
-    private suspend fun requestSearch() {
-        coroutineScope {
-            val binding = DialogSearchBinding
-                .inflate(context.layoutInflater, context.root, false)
-            val adapter = AppAdapter(context, selected)
-            val dialog = FullScreenDialog(context)
-            val filter = Channel<Unit>(Channel.CONFLATED)
-
-            dialog.setContentView(binding.root)
-
-            binding.surface = dialog.surface
-            binding.mainList.applyLinearAdapter(context, adapter)
-            binding.keywordView.addTextChangedListener {
-                filter.trySend(Unit)
-            }
-            binding.closeView.setOnClickListener {
-                dialog.dismiss()
-            }
-
-            dialog.setOnDismissListener {
-                cancel()
-            }
-
-            dialog.setOnShowListener {
-                binding.keywordView.requestTextInput()
-            }
-
-            dialog.show()
-
-            while (isActive) {
-                filter.receive()
-
-                val keyword = binding.keywordView.text?.toString() ?: ""
-
-                val apps: List<AppInfo> = if (keyword.isEmpty()) {
-                    emptyList()
-                } else {
-                    withContext(Dispatchers.Default) {
-                        apps.filter {
-                            it.label.contains(keyword, ignoreCase = true) ||
-                                    it.packageName.contains(keyword, ignoreCase = true)
-                        }
-                    }
-                }
-
-                adapter.patchDataSet(adapter::apps, apps, false, AppInfo::packageName)
-
-                delay(200)
-            }
-        }
+    private fun updateReverse(reversed: Boolean) {
+        uiStore.accessControlReverse = reversed
+        reverseState = reversed
+        isLoadingState = true
+        requests.trySend(Request.ReloadApps)
     }
 }

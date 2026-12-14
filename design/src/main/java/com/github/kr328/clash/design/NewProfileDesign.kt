@@ -2,10 +2,15 @@ package com.github.kr328.clash.design
 
 import android.content.Context
 import android.view.View
-import com.github.kr328.clash.design.adapter.ProfileProviderAdapter
-import com.github.kr328.clash.design.databinding.DesignNewProfileBinding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.github.kr328.clash.design.compose.bridge.createComposeRoot
+import com.github.kr328.clash.design.compose.bridge.navigateBack
+import com.github.kr328.clash.design.compose.screen.newprofile.NewProfileScreen
 import com.github.kr328.clash.design.model.ProfileProvider
-import com.github.kr328.clash.design.util.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class NewProfileDesign(context: Context) : Design<NewProfileDesign.Request>(context) {
     sealed class Request {
@@ -14,27 +19,20 @@ class NewProfileDesign(context: Context) : Design<NewProfileDesign.Request>(cont
         data class LaunchScanner(val provider: ProfileProvider.QR) : Request()
     }
 
-    private val binding = DesignNewProfileBinding
-        .inflate(context.layoutInflater, context.root, false)
-    private val adapter = ProfileProviderAdapter(context, this::requestCreate, this::requestDetail)
+    private var providersState by mutableStateOf<List<ProfileProvider>>(emptyList())
 
-    override val root: View
-        get() = binding.root
-
-    suspend fun patchProviders(providers: List<ProfileProvider>) {
-        adapter.apply {
-            patchDataSet(this::providers, providers)
-        }
+    override val root: View = createComposeRoot(frostedForTextPage = true) { _, _ ->
+        NewProfileScreen(
+            providers = providersState,
+            onBackClick = { context.navigateBack() },
+            onProviderClick = this::requestCreate,
+            onExternalLongClick = { requestDetail(it) },
+        )
     }
 
-    init {
-        binding.self = this
-
-        binding.activityBarLayout.applyFrom(context)
-
-        binding.mainList.recyclerList.also {
-            it.bindAppBarElevation(binding.activityBarLayout)
-            it.applyLinearAdapter(context, adapter)
+    suspend fun patchProviders(providers: List<ProfileProvider>) {
+        withContext(Dispatchers.Main.immediate) {
+            providersState = providers
         }
     }
 
@@ -44,7 +42,6 @@ class NewProfileDesign(context: Context) : Design<NewProfileDesign.Request>(cont
         } else {
             requests.trySend(Request.Create(provider))
         }
-
     }
 
     private fun requestDetail(provider: ProfileProvider): Boolean {

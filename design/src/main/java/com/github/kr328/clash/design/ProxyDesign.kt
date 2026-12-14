@@ -1,38 +1,30 @@
 package com.github.kr328.clash.design
 
 import android.content.Context
-import android.content.res.ColorStateList
-import android.graphics.Outline
-import android.graphics.Typeface
-import android.util.TypedValue
 import android.view.View
-import android.view.ViewOutlineProvider
-import android.widget.TextView
-import android.widget.Toast
-import androidx.core.widget.ImageViewCompat
-import androidx.viewpager2.widget.ViewPager2
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.github.kr328.clash.core.model.Proxy
+import com.github.kr328.clash.core.model.ProxySort
 import com.github.kr328.clash.core.model.TunnelState
-import com.github.kr328.clash.design.adapter.ProxyAdapter
-import com.github.kr328.clash.design.adapter.ProxyPageAdapter
-import com.github.kr328.clash.design.component.ProxyMenu
-import com.github.kr328.clash.design.component.ProxyViewConfig
-import com.github.kr328.clash.design.databinding.DesignProxyBinding
-import com.github.kr328.clash.design.model.AppBackground
+import com.github.kr328.clash.design.compose.bridge.createComposeRoot
+import com.github.kr328.clash.design.compose.bridge.navigateBack
+import com.github.kr328.clash.design.compose.screen.proxy.ProxyGroupPageUiState
+import com.github.kr328.clash.design.compose.screen.proxy.ProxyScreen
+import com.github.kr328.clash.design.compose.screen.proxy.ProxyScreenActions
+import com.github.kr328.clash.design.compose.screen.proxy.ProxyUiState
+import com.github.kr328.clash.design.compose.screen.proxy.snapshotProxyNodes
 import com.github.kr328.clash.design.model.ProxyState
 import com.github.kr328.clash.design.store.UiStore
-import com.github.kr328.clash.design.util.applyEmbedded
-import com.github.kr328.clash.design.util.applyFrom
-import com.github.kr328.clash.design.util.getPixels
-import com.github.kr328.clash.design.util.layoutInflater
-import com.github.kr328.clash.design.util.resolveThemedColor
-import com.github.kr328.clash.design.util.root
-import com.github.kr328.clash.design.view.SoftGlassDrawable
+import com.github.kr328.clash.design.ui.ToastDuration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * 代理策略组与节点管理界面设计（Liquid Glass 8×2 极细小字号紧凑版），支持独立 ProxyActivity 与主壳内嵌两种模式。
+ * 代理策略组与节点管理界面设计（Jetpack Compose + iOS 26 Liquid Glass）：
+ * - 完整保留 `ProxyDesign` 公共 API，兼容主壳内嵌 (`embeddedInMain = true`) 与独立 `ProxyActivity` 模式；
+ * - 策略组页签使用 `LiquidGlassGroupTabBar` 1:1 跟随 `HorizontalPager`，节点网格采用零离屏绘制的 `ProxyNodeCard` 保障 120Hz 流畅滚动。
  */
 class ProxyDesign(
     context: Context,
@@ -51,26 +43,62 @@ class ProxyDesign(
         data class UrlTest(val index: Int) : Request()
     }
 
-    private val binding = DesignProxyBinding
-        .inflate(context.layoutInflater, context.root, false)
+    private data class GroupRawSnapshot(
+        val proxies: List<Proxy>,
+        val selectable: Boolean,
+        val parent: ProxyState,
+        val links: Map<String, ProxyState>,
+    )
 
-    private val density = context.resources.displayMetrics.density
-    private val colorPrimary = context.resolveThemedColor(com.google.android.material.R.attr.colorPrimary)
-    private val colorOnSurface = context.resolveThemedColor(com.google.android.material.R.attr.colorOnSurface)
-    private val headerButtonRadiusPx = context.getPixels(R.dimen.proxy_header_button_size) * 0.5f
-    private val offlinePillRadiusPx = density * 10f
+    private var rebindGeneration: Long = 0L
+    private var currentGroupIndex: Int = 0
+    private var groupSnapshots: Array<GroupRawSnapshot?> = emptyArray()
 
-    private var config = ProxyViewConfig(context, uiStore.proxyLine)
-    private val bottomClearance = if (embeddedInMain) {
-        context.getPixels(R.dimen.main_bottom_nav_clearance)
-    } else {
-        0
-    }
+    private var uiState by mutableStateOf(
+        ProxyUiState(
+            embeddedInMain = embeddedInMain,
+            overrideMode = overrideMode,
+            proxyLine = uiStore.proxyLine,
+            proxySort = uiStore.proxySort,
+            excludeNotSelectable = uiStore.proxyExcludeNotSelectable,
+        )
+    )
 
-    private var currentOverrideMode: TunnelState.Mode? = overrideMode
-    private var currentGroupNames: List<String> = emptyList()
-    private var menu: ProxyMenu? = null
-    private var isRebinding: Boolean = false
+    private val screenActions = ProxyScreenActions(
+        onBackClick = { context.navigateBack() },
+        onSelectNode = { groupIndex, proxyName ->
+            requests.trySend(Request.Select(groupIndex, proxyName))
+        },
+        onUrlTest = { groupIndex ->
+            requestUrlTestingAt(groupIndex)
+        },
+        onGroupSelected = { groupIndex, groupName ->
+            currentGroupIndex = groupIndex
+            if (uiStore.proxyLastGroup != groupName) {
+                uiStore.proxyLastGroup = groupName
+            }
+        },
+        onToggleExcludeNotSelectable = { exclude ->
+            uiStore.proxyExcludeNotSelectable = exclude
+            uiState = uiState.copy(excludeNotSelectable = exclude)
+            requests.trySend(Request.ReLaunch)
+        },
+        onSelectOverrideMode = { mode ->
+            uiState = uiState.copy(overrideMode = mode)
+            requests.trySend(Request.PatchMode(mode))
+        },
+        onSelectProxyLine = { line ->
+            val safeLine = line.coerceIn(1, 3)
+            uiStore.proxyLine = safeLine
+            uiState = uiState.copy(proxyLine = safeLine)
+            requests.trySend(Request.ReloadAll)
+        },
+        onSelectProxySort = { sort ->
+            uiStore.proxySort = sort
+            uiState = uiState.copy(proxySort = sort)
+            requests.trySend(Request.ReloadAll)
+        },
+    )
 
     /**
      * 当前是否处于服务未启动的离线预览/预选模式。
@@ -78,410 +106,194 @@ class ProxyDesign(
     var isOfflineMode: Boolean = false
         private set
 
-    private val adapter: ProxyPageAdapter?
-        get() = binding.pagesView.adapter as? ProxyPageAdapter
-
-    private var horizontalScrolling = false
-    private val verticalBottomScrolled: Boolean
-        get() = adapter?.states?.getOrNull(binding.pagesView.currentItem)?.bottom ?: false
-    private var urlTesting: Boolean
-        get() = adapter?.states?.getOrNull(binding.pagesView.currentItem)?.urlTesting ?: false
-        set(value) {
-            adapter?.states?.getOrNull(binding.pagesView.currentItem)?.urlTesting = value
-        }
-
-    override val root: View = binding.root
+    override val root: View = createComposeRoot(
+        embeddedInMain = embeddedInMain,
+        frostedForTextPage = false,
+    ) { _, _ ->
+        ProxyScreen(
+            state = uiState,
+            actions = screenActions,
+        )
+    }
 
     suspend fun updateGroup(
         position: Int,
         proxies: List<Proxy>,
         selectable: Boolean,
         parent: ProxyState,
-        links: Map<String, ProxyState>
+        links: Map<String, ProxyState>,
     ) {
-        val targetAdapter = adapter ?: return
-        if (position !in targetAdapter.states.indices) return
+        val generationAtStart = rebindGeneration
+        val nodes = withContext(Dispatchers.Default) {
+            snapshotProxyNodes(proxies, parent, links)
+        }
 
-        targetAdapter.updateAdapter(position, proxies, selectable, parent, links)
+        withContext(Dispatchers.Main.immediate) {
+            if (generationAtStart != rebindGeneration) return@withContext
+            val currentPages = uiState.pages
+            if (position !in currentPages.indices) return@withContext
 
-        withContext(Dispatchers.Main) {
-            if (adapter !== targetAdapter) return@withContext
-            targetAdapter.states.getOrNull(position)?.urlTesting = false
-            updateUrlTestButtonStatus()
+            if (position in groupSnapshots.indices) {
+                groupSnapshots[position] = GroupRawSnapshot(
+                    proxies = proxies,
+                    selectable = selectable,
+                    parent = parent,
+                    links = links,
+                )
+            }
+
+            val updatedPages = currentPages.toMutableList()
+            updatedPages[position] = updatedPages[position].copy(
+                selectable = selectable,
+                urlTesting = false,
+                nodes = nodes,
+            )
+            uiState = uiState.copy(pages = updatedPages)
         }
     }
 
     /**
-     * 在测速异常未能走到 updateGroup 时主动恢复顶部测速按钮状态。
+     * 在测速异常未能走到 [updateGroup] 时主动恢复顶部测速按钮状态。
      */
     suspend fun finishUrlTesting(position: Int) {
-        withContext(Dispatchers.Main) {
-            adapter?.states?.getOrNull(position)?.urlTesting = false
-            updateUrlTestButtonStatus()
+        withContext(Dispatchers.Main.immediate) {
+            val currentPages = uiState.pages
+            if (position !in currentPages.indices) return@withContext
+            if (!currentPages[position].urlTesting) return@withContext
+
+            val updatedPages = currentPages.toMutableList()
+            updatedPages[position] = updatedPages[position].copy(urlTesting = false)
+            uiState = uiState.copy(pages = updatedPages)
         }
     }
 
+    /**
+     * 当宿主 Activity 原地更新 [ProxyState.now] 后，重新快照各分组选中态与嵌套子组副标题，触发最小化重组。
+     */
     suspend fun requestRedrawVisible() {
-        withContext(Dispatchers.Main) {
-            adapter?.requestRedrawVisible()
+        val generationAtStart = rebindGeneration
+        val snapshotsCopy = withContext(Dispatchers.Main.immediate) {
+            groupSnapshots.copyOf()
+        }
+        val rebuiltNodes = withContext(Dispatchers.Default) {
+            snapshotsCopy.map { snap ->
+                snap?.let { snapshotProxyNodes(it.proxies, it.parent, it.links) }
+            }
+        }
+
+        withContext(Dispatchers.Main.immediate) {
+            if (generationAtStart != rebindGeneration) return@withContext
+            val currentPages = uiState.pages
+            if (currentPages.isEmpty()) return@withContext
+
+            var changed = false
+            val updatedPages = currentPages.toMutableList()
+            for (index in currentPages.indices) {
+                val nodes = rebuiltNodes.getOrNull(index) ?: continue
+                if (updatedPages[index].nodes != nodes) {
+                    updatedPages[index] = updatedPages[index].copy(nodes = nodes)
+                    changed = true
+                }
+            }
+            if (changed) {
+                uiState = uiState.copy(pages = updatedPages)
+            }
         }
     }
 
     suspend fun showModeSwitchTips() {
-        withContext(Dispatchers.Main) {
-            Toast.makeText(context, R.string.mode_switch_tips, Toast.LENGTH_LONG).show()
-        }
+        showToast(R.string.mode_switch_tips, ToastDuration.Long)
     }
 
     /**
-     * 原地重建策略组液态玻璃标签栏、页面适配器与右上角菜单，无需销毁重建整个 Activity。
-     * 适用于切换配置文件、启停切换、或切换“隐藏不可选组”后策略组列表发生变化的场景。
+     * 原地重建策略组标签栏与页面列表，无需重建 Activity。
      */
     fun rebindGroups(overrideMode: TunnelState.Mode?, groupNames: List<String>) {
-        currentOverrideMode = overrideMode
-        menu?.dismiss()
-        menu = null
-
-        currentGroupNames = groupNames
-        horizontalScrolling = false
-
-        // 先安全解绑旧 ViewPager2 回调并清空策略组标签，防止重复绑定或残影
-        binding.tabBarView.detachViewPager()
-
-        if (groupNames.isEmpty()) {
-            binding.pagesView.adapter = null
-            binding.tabBarView.setTabs(emptyList())
-            binding.activityBarLayout.setScrolledOverlay(false)
-
-            binding.emptyView.visibility = View.VISIBLE
-            binding.urlTestLayout.visibility = View.GONE
-            binding.urlTestView.visibility = View.GONE
-            binding.urlTestProgressView.visibility = View.GONE
-            binding.tabBarView.visibility = View.GONE
-            binding.pagesView.visibility = View.GONE
-            binding.urlTestFloatView.visibility = View.GONE
-            return
+        rebindGeneration += 1L
+        val safeNames = groupNames.toList()
+        val initialPosition = if (safeNames.isEmpty()) {
+            0
+        } else {
+            safeNames.indexOf(uiStore.proxyLastGroup).coerceAtLeast(0)
         }
 
-        binding.emptyView.visibility = View.GONE
-        binding.urlTestLayout.visibility = View.VISIBLE
-        binding.tabBarView.visibility = View.VISIBLE
-        binding.pagesView.visibility = View.VISIBLE
+        currentGroupIndex = initialPosition
+        groupSnapshots = arrayOfNulls(safeNames.size)
 
-        val initialPosition = groupNames.indexOf(uiStore.proxyLastGroup).coerceAtLeast(0)
-        val newAdapter = ProxyPageAdapter(
-            surface = surface,
-            config = config,
-            adapters = List(groupNames.size) { index ->
-                ProxyAdapter(config) { name ->
-                    requests.trySend(Request.Select(index, name))
-                }
-            },
-            extraBottomPadding = bottomClearance,
-            onTopScrolledChanged = { pageIndex, isTop ->
-                if (pageIndex == binding.pagesView.currentItem) {
-                    binding.activityBarLayout.setScrolledOverlay(!isTop)
-                }
-            },
-        ) { pageIndex ->
-            if (pageIndex == binding.pagesView.currentItem) {
-                updateUrlTestButtonStatus()
-            }
-        }
-
-        isRebinding = true
-        try {
-            binding.pagesView.adapter = newAdapter
-            binding.tabBarView.setTabs(groupNames, initialPosition)
-            binding.tabBarView.attachViewPager(binding.pagesView)
-        } finally {
-            isRebinding = false
-        }
-
-        binding.activityBarLayout.setScrolledOverlay(false)
-
-        if (initialPosition > 0) {
-            binding.pagesView.post {
-                if (binding.pagesView.adapter === newAdapter && initialPosition < currentGroupNames.size) {
-                    binding.pagesView.setCurrentItem(initialPosition, false)
-                    binding.tabBarView.selectTab(initialPosition, animate = false)
-                }
-            }
-        }
-
-        updateUrlTestButtonStatus()
+        uiState = uiState.copy(
+            overrideMode = overrideMode,
+            groupNames = safeNames,
+            initialGroupIndex = initialPosition,
+            pages = safeNames.map { name -> ProxyGroupPageUiState(groupName = name) },
+            proxyLine = uiStore.proxyLine.coerceIn(1, 3),
+            proxySort = uiStore.proxySort,
+            excludeNotSelectable = uiStore.proxyExcludeNotSelectable,
+            rebindGeneration = rebindGeneration,
+        )
     }
 
     /**
      * 仅同步右上角菜单里的覆写模式勾选态，不重建策略组视图。
      */
     fun updateOverrideMode(overrideMode: TunnelState.Mode?) {
-        if (currentOverrideMode == overrideMode) return
-        currentOverrideMode = overrideMode
-        menu?.dismiss()
-        menu = null
+        if (uiState.overrideMode == overrideMode) return
+        uiState = uiState.copy(overrideMode = overrideMode)
     }
 
     /**
-     * 同步离线/在线显示状态；离线时仅显示轻提示徽章，不影响节点点击与延迟测速。
+     * 同步离线/在线显示状态；离线时仅显示轻提示胶囊，不影响节点点击与延迟测速。
      */
     fun setOfflineMode(offline: Boolean) {
         isOfflineMode = offline
-        binding.offlineBadgeView.visibility = if (offline) View.VISIBLE else View.GONE
+        if (uiState.isOfflineMode != offline) {
+            uiState = uiState.copy(isOfflineMode = offline)
+        }
     }
 
     /**
-     * 刷新代理页悬浮顶栏、圆形液态玻璃操作按钮、策略组胶囊栏及所有可见节点卡片的柔光玻璃样式。
+     * 兼容旧版背景更新钩子：Compose 树已通过 `ClashLiquidTheme(uiStore)` 自动响应背景与主题变更。
      */
     fun refreshBackgroundStyle() {
-        config.refreshBackground(uiStore)
-        binding.activityBarLayout.refreshBackgroundStyle()
-        binding.tabBarView.refreshBackgroundStyle(uiStore)
-
-        val effectiveBg = config.background
-        val isNight = config.isNight
-        val glassBg = if (effectiveBg.isCustomVisual) effectiveBg else AppBackground.PureMinimal
-        val version = config.backgroundVersion
-        val buttonElevation = if (isNight) 0f else density * 2.5f
-
-        applyGlassSurface(binding.urlTestLayout, headerButtonRadiusPx, glassBg, isNight, version, buttonElevation)
-        applyGlassSurface(binding.menuView, headerButtonRadiusPx, glassBg, isNight, version, buttonElevation)
-        applyGlassSurface(binding.offlineBadgeView, offlinePillRadiusPx, glassBg, isNight, version, 0f)
-
-        // 浅色模式下闪电测速按钮呈主题薄荷青、暗夜模式呈通透纯白，与参考视觉稿严格对齐
-        val flashTint = ColorStateList.valueOf(if (isNight) colorOnSurface else colorPrimary)
-        ImageViewCompat.setImageTintList(binding.urlTestView, flashTint)
-        binding.urlTestProgressView.indeterminateTintList = flashTint
-        ImageViewCompat.setImageTintList(binding.menuIconView, ColorStateList.valueOf(colorOnSurface))
-
-        adapter?.requestRedrawVisible()
+        val latestLine = uiStore.proxyLine.coerceIn(1, 3)
+        val latestSort = uiStore.proxySort
+        val latestExclude = uiStore.proxyExcludeNotSelectable
+        if (uiState.proxyLine != latestLine ||
+            uiState.proxySort != latestSort ||
+            uiState.excludeNotSelectable != latestExclude
+        ) {
+            uiState = uiState.copy(
+                proxyLine = latestLine,
+                proxySort = latestSort,
+                excludeNotSelectable = latestExclude,
+            )
+        }
     }
 
     /**
      * 将当前正在浏览的策略组节点列表平滑滚动回顶部。
      */
     fun scrollToTop() {
-        val currentAdapter = adapter ?: return
-        if (currentGroupNames.isEmpty()) return
-        currentAdapter.scrollToTop(binding.pagesView.currentItem)
-    }
-
-    init {
-        binding.self = this
-
-        if (embeddedInMain) {
-            binding.activityBarLayout.applyEmbedded(context.getString(R.string.proxy))
-            // 主壳已有底部悬浮导航栏，隐藏右下角重复悬浮测速球，统一使用顶部栏右侧闪电玻璃按钮
-            binding.urlTestFloatContainer.visibility = View.GONE
-            binding.urlTestFloatView.visibility = View.GONE
-        } else {
-            binding.activityBarLayout.applyFrom(context)
-            binding.urlTestFloatView.supportImageTintList = ColorStateList.valueOf(
-                context.resolveThemedColor(com.google.android.material.R.attr.colorOnPrimary)
-            )
-        }
-
-        // 强化顶部标题为 20sp 粗体，与首页及三屏液态玻璃视觉体系一致
-        binding.activityBarLayout.findViewById<TextView>(R.id.activity_bar_title_view)?.apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(colorOnSurface)
-        }
-
-        setupCircularOutline(binding.urlTestLayout)
-        setupCircularOutline(binding.menuView)
-        setupRoundedOutline(binding.offlineBadgeView, offlinePillRadiusPx)
-
-        binding.menuView.setOnClickListener {
-            obtainMenu().show()
-        }
-
-        binding.tabBarView.onTabReselected = {
-            scrollToTop()
-        }
-
-        // 只注册一次翻页回调，rebindGroups 原地重建时共用此监听避免重复叠加
-        binding.pagesView.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
-            override fun onPageScrollStateChanged(state: Int) {
-                horizontalScrolling = state != ViewPager2.SCROLL_STATE_IDLE
-
-                updateUrlTestButtonStatus()
-            }
-
-            override fun onPageSelected(position: Int) {
-                if (!isRebinding) {
-                    currentGroupNames.getOrNull(position)?.let {
-                        uiStore.proxyLastGroup = it
-                    }
-                }
-
-                val isTop = adapter?.isPageAtTop(position) ?: true
-                binding.activityBarLayout.setScrolledOverlay(!isTop)
-
-                updateUrlTestButtonStatus()
-            }
-        })
-
-        rebindGroups(overrideMode, groupNames)
-        refreshBackgroundStyle()
-    }
-
-    private fun setupCircularOutline(view: View) {
-        view.outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(target: View, outline: Outline) {
-                outline.setOval(0, 0, target.width, target.height)
-            }
-        }
-        view.clipToOutline = true
-    }
-
-    private fun setupRoundedOutline(view: View, radiusPx: Float) {
-        view.outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(target: View, outline: Outline) {
-                outline.setRoundRect(0, 0, target.width, target.height, radiusPx)
-            }
-        }
-        view.clipToOutline = true
-    }
-
-    private fun applyGlassSurface(
-        view: View,
-        radiusPx: Float,
-        background: AppBackground,
-        isNight: Boolean,
-        version: Long,
-        elevationPx: Float,
-    ) {
-        view.background = SoftGlassDrawable(
-            hostView = view,
-            cornerRadiusPx = radiusPx,
-            background = background,
-            isNight = isNight,
-            backgroundVersion = version,
-        )
-        view.elevation = elevationPx
-    }
-
-    private fun obtainMenu(): ProxyMenu {
-        val existing = menu
-        if (existing != null) return existing
-
-        return ProxyMenu(context, binding.menuView, currentOverrideMode, uiStore, requests) {
-            config.proxyLine = uiStore.proxyLine
-            adapter?.requestLayoutVisible()
-        }.also {
-            menu = it
-        }
+        if (uiState.groupNames.isEmpty()) return
+        uiState = uiState.copy(scrollToTopToken = uiState.scrollToTopToken + 1)
     }
 
     fun requestUrlTesting() {
-        val currentAdapter = adapter ?: return
-        val currentIndex = binding.pagesView.currentItem
-        if (currentIndex !in currentAdapter.states.indices) return
-        if (currentAdapter.states[currentIndex].urlTesting) return
-
-        currentAdapter.states[currentIndex].urlTesting = true
-
-        requests.trySend(Request.UrlTest(currentIndex))
-
-        updateUrlTestButtonStatus()
+        requestUrlTestingAt(currentGroupIndex)
     }
 
-    private fun updateUrlTestButtonStatus() {
-        if (currentGroupNames.isEmpty() || adapter == null) {
-            binding.urlTestFloatView.visibility = View.GONE
-            binding.urlTestLayout.visibility = View.GONE
-            binding.urlTestView.visibility = View.GONE
-            binding.urlTestProgressView.visibility = View.GONE
-            return
-        }
+    private fun requestUrlTestingAt(groupIndex: Int) {
+        val currentPages = uiState.pages
+        if (groupIndex !in currentPages.indices) return
+        if (currentPages[groupIndex].urlTesting) return
 
-        binding.urlTestLayout.visibility = View.VISIBLE
+        val updatedPages = currentPages.toMutableList()
+        updatedPages[groupIndex] = updatedPages[groupIndex].copy(urlTesting = true)
+        uiState = uiState.copy(pages = updatedPages)
 
-        if (embeddedInMain) {
-            binding.urlTestFloatView.visibility = View.GONE
-        } else if (verticalBottomScrolled || horizontalScrolling || urlTesting) {
-            binding.urlTestFloatView.hide()
-        } else {
-            binding.urlTestFloatView.show()
-        }
+        requests.trySend(Request.UrlTest(groupIndex))
+    }
 
-        val iconView = binding.urlTestView
-        val progressView = binding.urlTestProgressView
-        iconView.animate().cancel()
-        progressView.animate().cancel()
-
-        // 尚未附着到窗口时直接落位，避免属性动画被挂起导致图标停留在透明状态
-        if (!binding.urlTestLayout.isAttachedToWindow) {
-            iconView.alpha = 1f
-            iconView.scaleX = 1f
-            iconView.scaleY = 1f
-            progressView.alpha = 1f
-            progressView.scaleX = 1f
-            progressView.scaleY = 1f
-            iconView.visibility = if (urlTesting) View.GONE else View.VISIBLE
-            progressView.visibility = if (urlTesting) View.VISIBLE else View.GONE
-            return
-        }
-
-        if (urlTesting) {
-            if (iconView.visibility == View.VISIBLE) {
-                iconView.animate()
-                    .alpha(0f)
-                    .scaleX(0.75f)
-                    .scaleY(0.75f)
-                    .setDuration(120L)
-                    .withEndAction {
-                        if (urlTesting) {
-                            iconView.visibility = View.GONE
-                        }
-                    }
-                    .start()
-            } else {
-                iconView.visibility = View.GONE
-            }
-
-            if (progressView.visibility != View.VISIBLE) {
-                progressView.alpha = 0f
-                progressView.scaleX = 0.75f
-                progressView.scaleY = 0.75f
-                progressView.visibility = View.VISIBLE
-            }
-            progressView.animate()
-                .alpha(1f)
-                .scaleX(1f)
-                .scaleY(1f)
-                .setDuration(150L)
-                .start()
-        } else {
-            if (progressView.visibility == View.VISIBLE) {
-                progressView.animate()
-                    .alpha(0f)
-                    .scaleX(0.75f)
-                    .scaleY(0.75f)
-                    .setDuration(120L)
-                    .withEndAction {
-                        if (!urlTesting) {
-                            progressView.visibility = View.GONE
-                        }
-                    }
-                    .start()
-            } else {
-                progressView.visibility = View.GONE
-            }
-
-            if (iconView.visibility != View.VISIBLE) {
-                iconView.alpha = 0f
-                iconView.scaleX = 0.75f
-                iconView.scaleY = 0.75f
-                iconView.visibility = View.VISIBLE
-            }
-            iconView.animate()
-                .alpha(1f)
-                .scaleX(1f)
-                .scaleY(1f)
-                .setDuration(150L)
-                .start()
-        }
+    init {
+        rebindGroups(overrideMode, groupNames)
     }
 }

@@ -4,13 +4,17 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.view.View
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.getSystemService
-import androidx.recyclerview.widget.LinearLayoutManager
 import com.github.kr328.clash.core.model.LogMessage
-import com.github.kr328.clash.design.adapter.LogMessageAdapter
-import com.github.kr328.clash.design.databinding.DesignLogcatBinding
+import com.github.kr328.clash.design.compose.bridge.createComposeRoot
+import com.github.kr328.clash.design.compose.bridge.navigateBack
+import com.github.kr328.clash.design.compose.screen.logs.LogcatEntry
+import com.github.kr328.clash.design.compose.screen.logs.LogcatScreen
 import com.github.kr328.clash.design.ui.ToastDuration
-import com.github.kr328.clash.design.util.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -23,48 +27,55 @@ class LogcatDesign(
         Close, Delete, Export
     }
 
-    private val binding = DesignLogcatBinding
-        .inflate(context.layoutInflater, context.root, false)
-    private val adapter = LogMessageAdapter(context) {
-        launch {
-            val data = ClipData.newPlainText("log_message", it.message)
+    private var baseSequenceId: Long = 0L
+    private var entries: List<LogcatEntry> by mutableStateOf(emptyList())
+    private var streamUpdateToken: Int by mutableIntStateOf(0)
 
-            context.getSystemService<ClipboardManager>()?.setPrimaryClip(data)
-
-            showToast(R.string.copied, ToastDuration.Short)
-        }
+    override val root: View = createComposeRoot(frostedForTextPage = true) { _, _ ->
+        LogcatScreen(
+            streaming = streaming,
+            entries = entries,
+            streamUpdateToken = streamUpdateToken,
+            onBackClick = { context.navigateBack() },
+            onCloseClick = { requests.trySend(Request.Close) },
+            onDeleteClick = { requests.trySend(Request.Delete) },
+            onExportClick = { requests.trySend(Request.Export) },
+            onCopyMessage = { message -> copyMessage(message) },
+        )
     }
 
     suspend fun patchMessages(messages: List<LogMessage>, removed: Int, appended: Int) {
-        withContext(Dispatchers.Main) {
-            adapter.messages = messages
-
-            adapter.notifyItemRangeInserted(adapter.messages.size, appended)
-            adapter.notifyItemRangeRemoved(0, removed)
-
-            if (streaming && binding.recyclerList.isTop) {
-                binding.recyclerList.scrollToPosition(messages.size - 1)
+        withContext(Dispatchers.Main.immediate) {
+            baseSequenceId += removed.coerceAtLeast(0).toLong()
+            val keyed = if (streaming) {
+                val lastIdx = messages.lastIndex
+                List(messages.size) { displayIdx ->
+                    val origIdx = lastIdx - displayIdx
+                    LogcatEntry(
+                        sequenceId = baseSequenceId + origIdx,
+                        message = messages[origIdx],
+                    )
+                }
+            } else {
+                List(messages.size) { origIdx ->
+                    LogcatEntry(
+                        sequenceId = baseSequenceId + origIdx,
+                        message = messages[origIdx],
+                    )
+                }
+            }
+            entries = keyed
+            if (streaming && (appended > 0 || removed > 0 || messages.isNotEmpty())) {
+                streamUpdateToken++
             }
         }
     }
 
-    override val root: View
-        get() = binding.root
-
-    init {
-        binding.self = this
-        binding.streaming = streaming
-
-        binding.activityBarLayout.applyFrom(context)
-
-        binding.recyclerList.bindAppBarElevation(binding.activityBarLayout)
-
-        binding.recyclerList.layoutManager = LinearLayoutManager(context).apply {
-            if (streaming) {
-                reverseLayout = true
-                stackFromEnd = true
-            }
+    private fun copyMessage(message: LogMessage) {
+        launch {
+            val data = ClipData.newPlainText("log_message", message.message)
+            context.getSystemService<ClipboardManager>()?.setPrimaryClip(data)
+            showToast(R.string.copied, ToastDuration.Short)
         }
-        binding.recyclerList.adapter = adapter
     }
 }

@@ -43,6 +43,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -75,6 +76,13 @@ import com.github.kr328.clash.design.compose.components.LiquidGlassCard
 import com.github.kr328.clash.design.compose.components.LiquidIconBadge
 import com.github.kr328.clash.design.compose.components.LiquidTopBar
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
+import com.github.kr328.clash.design.compose.theme.LocalContentBackdrop
+import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
+import com.github.kr328.clash.design.compose.theme.LocalWallBackdrop
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.CoroutineScope
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
@@ -264,9 +272,26 @@ fun LiquidPreferenceScreen(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val topBarClearance = statusBarTop + 74.dp
 
+    val usesRealtimeBackdrop = LocalGlassRenderTier.current.usesRealtimeBackdrop
+    val wallBackdrop = LocalWallBackdrop.current
+    val localScrollBackdrop = if (usesRealtimeBackdrop) rememberLayerBackdrop() else null
+    val topBarBackdrop: Backdrop = if (localScrollBackdrop != null) {
+        rememberCombinedBackdrop(wallBackdrop, localScrollBackdrop)
+    } else {
+        wallBackdrop
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (localScrollBackdrop != null) {
+                        Modifier.layerBackdrop(localScrollBackdrop)
+                    } else {
+                        Modifier
+                    }
+                ),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -294,13 +319,16 @@ fun LiquidPreferenceScreen(
             }
         }
 
-        LiquidTopBar(
-            title = title,
-            subtitle = subtitle,
-            onBackClick = onBackClick,
-            actions = topBarActions,
-            modifier = Modifier.align(Alignment.TopCenter),
-        )
+        CompositionLocalProvider(LocalContentBackdrop provides topBarBackdrop) {
+            LiquidTopBar(
+                title = title,
+                subtitle = subtitle,
+                onBackClick = onBackClick,
+                actions = topBarActions,
+                backdrop = topBarBackdrop,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        }
     }
 }
 

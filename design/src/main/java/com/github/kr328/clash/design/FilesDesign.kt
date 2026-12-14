@@ -3,13 +3,16 @@ package com.github.kr328.clash.design
 import android.app.Dialog
 import android.content.Context
 import android.view.View
-import com.github.kr328.clash.design.adapter.FileAdapter
-import com.github.kr328.clash.design.databinding.DesignFilesBinding
-import com.github.kr328.clash.design.databinding.DialogFilesMenuBinding
-import com.github.kr328.clash.design.dialog.AppBottomSheetDialog
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.github.kr328.clash.design.compose.bridge.createComposeRoot
+import com.github.kr328.clash.design.compose.bridge.navigateBack
+import com.github.kr328.clash.design.compose.screen.files.FilesScreen
 import com.github.kr328.clash.design.dialog.requestModelTextInput
 import com.github.kr328.clash.design.model.File
-import com.github.kr328.clash.design.util.*
+import com.github.kr328.clash.design.util.ValidatorFileName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -25,28 +28,44 @@ class FilesDesign(context: Context) : Design<FilesDesign.Request>(context) {
         object PopStack : Request()
     }
 
-    private val binding = DesignFilesBinding
-        .inflate(context.layoutInflater, context.root, false)
-    private val adapter: FileAdapter = FileAdapter(context, this::requestOpen, this::requestMore)
+    private var filesState by mutableStateOf<List<File>>(emptyList())
+    private var currentInBaseDirState by mutableStateOf(true)
+    private var configurationEditableState by mutableStateOf(false)
+    private var currentTimeMs by mutableLongStateOf(System.currentTimeMillis())
 
-    override val root: View
-        get() = binding.root
+    override val root: View = createComposeRoot(frostedForTextPage = true) { _, _ ->
+        FilesScreen(
+            files = filesState,
+            currentInBaseDir = currentInBaseDirState,
+            configurationEditable = configurationEditableState,
+            currentTimeMs = currentTimeMs,
+            onBackClick = { context.navigateBack() },
+            onNewFileClick = this::requestNew,
+            onOpenFile = { requests.trySend(Request.OpenFile(it)) },
+            onOpenDirectory = { requests.trySend(Request.OpenDirectory(it)) },
+            onImportFile = { requests.trySend(Request.ImportFile(it)) },
+            onExportFile = { requests.trySend(Request.ExportFile(it)) },
+            onRenameFile = { requests.trySend(Request.RenameFile(it)) },
+            onDeleteFile = { requests.trySend(Request.DeleteFile(it)) },
+        )
+    }
 
     var configurationEditable: Boolean
-        get() = binding.configurationEditable
+        get() = configurationEditableState
         set(value) {
-            binding.configurationEditable = value
+            configurationEditableState = value
         }
 
     suspend fun swapFiles(files: List<File>, currentInBaseDir: Boolean) {
-        withContext(Dispatchers.Main) {
-            adapter.swapDataSet(adapter::files, files)
-            binding.currentInBaseDir = currentInBaseDir
+        withContext(Dispatchers.Main.immediate) {
+            filesState = files
+            currentInBaseDirState = currentInBaseDir
+            currentTimeMs = System.currentTimeMillis()
         }
     }
 
     fun updateElapsed() {
-        adapter.updateElapsed()
+        currentTimeMs = System.currentTimeMillis()
     }
 
     suspend fun requestFileName(name: String): String {
@@ -57,25 +76,6 @@ class FilesDesign(context: Context) : Design<FilesDesign.Request>(context) {
             error = context.getText(R.string.invalid_file_name),
             validator = ValidatorFileName,
         )
-    }
-
-    init {
-        binding.self = this
-
-        binding.activityBarLayout.applyFrom(context)
-
-        binding.mainList.recyclerList.also {
-            it.applyLinearAdapter(context, adapter)
-            it.bindAppBarElevation(binding.activityBarLayout)
-        }
-    }
-
-    private fun requestOpen(file: File) {
-        if (file.isDirectory) {
-            requests.trySend(Request.OpenDirectory(file))
-        } else {
-            requests.trySend(Request.OpenFile(file))
-        }
     }
 
     fun requestRename(dialog: Dialog, file: File) {
@@ -104,20 +104,5 @@ class FilesDesign(context: Context) : Design<FilesDesign.Request>(context) {
 
     fun requestNew() {
         requests.trySend(Request.ImportFile(null))
-    }
-
-    private fun requestMore(file: File) {
-        val dialog = AppBottomSheetDialog(context)
-
-        val binding = DialogFilesMenuBinding.inflate(context.layoutInflater)
-
-        binding.master = this
-        binding.self = dialog
-        binding.file = file
-        binding.currentInBase = this.binding.currentInBaseDir
-        binding.configurationEditable = this.binding.configurationEditable
-
-        dialog.setContentView(binding.root)
-        dialog.show()
     }
 }
