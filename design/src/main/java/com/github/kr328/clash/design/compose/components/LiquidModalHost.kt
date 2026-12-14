@@ -37,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
@@ -50,8 +51,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
@@ -91,11 +96,12 @@ sealed interface LiquidTextInputResult {
  */
 @Immutable
 data class LiquidProgressState(
-    val title: String,
+    val title: String = "",
     val message: String = "",
     /** `null` 表示不确定进度条；`0f..1f` 表示确定进度 */
     val progress: Float? = null,
     val cancellable: Boolean = false,
+    val cancelLabel: String? = null,
 )
 
 /**
@@ -173,6 +179,9 @@ class LiquidModalHostState {
 
     val currentModal: LiquidModalRequest?
         get() = modalStack.lastOrNull()
+
+    val modals: List<LiquidModalRequest>
+        get() = modalStack
 
     val modalCount: Int
         get() = modalStack.size
@@ -314,7 +323,7 @@ class LiquidModalHostState {
         cancellable: Boolean = true,
         onDismissed: () -> Unit = {},
         content: @Composable (backdrop: Backdrop, dismiss: () -> Unit) -> Unit,
-    ) {
+    ): () -> Unit {
         val id = idGenerator.getAndIncrement()
         modalStack.add(
             LiquidModalRequest.Custom(
@@ -328,6 +337,9 @@ class LiquidModalHostState {
                 content = content,
             )
         )
+        return {
+            removeById(id)
+        }
     }
 
     fun dismiss() {
@@ -391,7 +403,11 @@ fun LiquidModalHost(
         exit = fadeOut(animationSpec = tween(150)),
         modifier = modifier.fillMaxSize(),
     ) {
-        val modal = activeModal ?: lastRenderedModal ?: return@AnimatedVisibility
+        val visibleModals = hostState.modals.ifEmpty {
+            listOfNotNull(lastRenderedModal)
+        }
+        if (visibleModals.isEmpty()) return@AnimatedVisibility
+        val topModal = visibleModals.last()
         val isInteractive = activeModal != null
 
         // 当退场动画完全结束、AnimatedVisibility 卸载子树时释放缓存引用，防止强引用泄漏
@@ -412,117 +428,151 @@ fun LiquidModalHost(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                 ) {
-                    if (modal.dismissOnClickOutside) {
+                    if (topModal.dismissOnClickOutside) {
                         hostState.dismiss()
                     }
                 }
                 .imePadding(),
-            contentAlignment = if (modal is LiquidModalRequest.BottomSheet) {
-                Alignment.BottomCenter
-            } else {
-                Alignment.Center
-            },
         ) {
-            val panelModifier = if (modal is LiquidModalRequest.BottomSheet) {
-                Modifier.animateEnterExit(
-                    enter = slideInVertically(
-                        animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f),
-                        initialOffsetY = { it / 2 },
-                    ),
-                    exit = slideOutVertically(
-                        animationSpec = tween(160),
-                        targetOffsetY = { it / 2 },
-                    ),
-                )
-            } else {
-                Modifier.animateEnterExit(
-                    enter = scaleIn(
-                        animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f),
-                        initialScale = 0.92f,
-                    ),
-                    exit = scaleOut(
-                        animationSpec = tween(140),
-                        targetScale = 0.94f,
-                    ),
-                )
-            }
+            visibleModals.forEachIndexed { index, modal ->
+                val isTop = index == visibleModals.lastIndex
+                val modalInteractive = isInteractive && isTop
+                val alignment = if (modal is LiquidModalRequest.BottomSheet) {
+                    Alignment.BottomCenter
+                } else {
+                    Alignment.Center
+                }
+                val panelModifier = if (modal is LiquidModalRequest.BottomSheet) {
+                    Modifier.animateEnterExit(
+                        enter = slideInVertically(
+                            animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f),
+                            initialOffsetY = { it / 2 },
+                        ),
+                        exit = slideOutVertically(
+                            animationSpec = tween(160),
+                            targetOffsetY = { it / 2 },
+                        ),
+                    )
+                } else {
+                    Modifier.animateEnterExit(
+                        enter = scaleIn(
+                            animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f),
+                            initialScale = 0.92f,
+                        ),
+                        exit = scaleOut(
+                            animationSpec = tween(140),
+                            targetScale = 0.94f,
+                        ),
+                    )
+                }
 
-            key(modal.id) {
-                when (modal) {
-                    is LiquidModalRequest.Alert -> {
-                        LiquidAlertDialogSurface(
-                            title = modal.title,
-                            message = modal.message,
-                            confirmLabel = modal.confirmLabel,
-                            dismissLabel = modal.dismissLabel,
-                            neutralLabel = modal.neutralLabel,
-                            onConfirm = { if (isInteractive) modal.onResult(LiquidAlertResult.Confirmed) },
-                            onDismiss = { if (isInteractive) modal.onResult(LiquidAlertResult.Dismissed) },
-                            onNeutral = { if (isInteractive) modal.onResult(LiquidAlertResult.Neutral) },
-                            modifier = panelModifier,
-                            backdrop = backdrop,
-                        )
-                    }
-
-                    is LiquidModalRequest.TextInput -> {
-                        LiquidTextInputDialogSurface(
-                            title = modal.title,
-                            initialValue = modal.initialValue,
-                            label = modal.label,
-                            placeholder = modal.placeholder,
-                            hint = modal.hint,
-                            singleLine = modal.singleLine,
-                            confirmLabel = modal.confirmLabel,
-                            dismissLabel = modal.dismissLabel,
-                            resetLabel = modal.resetLabel,
-                            validator = modal.validator,
-                            onConfirm = { value ->
-                                if (isInteractive) modal.onResult(LiquidTextInputResult.Confirmed(value))
-                            },
-                            onReset = {
-                                if (isInteractive) modal.onResult(LiquidTextInputResult.Reset)
-                            },
-                            onDismiss = {
-                                if (isInteractive) modal.onResult(LiquidTextInputResult.Dismissed)
-                            },
-                            modifier = panelModifier,
-                            backdrop = backdrop,
-                        )
-                    }
-
-                    is LiquidModalRequest.Progress -> {
-                        val progressState by modal.stateFlow.collectAsState()
-                        LiquidProgressDialogSurface(
-                            state = progressState,
-                            modifier = panelModifier,
-                            backdrop = backdrop,
-                        )
-                    }
-
-                    is LiquidModalRequest.BottomSheet -> {
-                        LiquidBottomSheetSurface(
-                            title = modal.title,
-                            subtitle = modal.subtitle,
-                            modifier = panelModifier,
-                            backdrop = backdrop,
-                            content = {
-                                modal.content(this) {
-                                    if (isInteractive) modal.onDismissed()
-                                }
-                            },
-                        )
-                    }
-
-                    is LiquidModalRequest.Custom -> {
+                key(modal.id) {
+                    // 堆叠第二层弹窗时在底层与顶层之间铺一层柔和隔断遮罩，既保活底层状态与协程又突出顶层焦点
+                    if (index > 0) {
                         Box(
-                            modifier = panelModifier.clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = {},
-                            )
-                        ) {
-                            modal.content(backdrop) {
-                                if (isInteractive) modal.onDismissed()
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(scrimColor.copy(alpha = scrimColor.alpha * 0.65f))
+                                .clickable(
+                                    enabled = modalInteractive,
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) {
+                                    if (modal.dismissOnClickOutside) {
+                                        hostState.dismiss()
+                                    }
+                                }
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = alignment,
+                    ) {
+                        when (modal) {
+                            is LiquidModalRequest.Alert -> {
+                                LiquidAlertDialogSurface(
+                                    title = modal.title,
+                                    message = modal.message,
+                                    confirmLabel = modal.confirmLabel,
+                                    dismissLabel = modal.dismissLabel,
+                                    neutralLabel = modal.neutralLabel,
+                                    onConfirm = { if (modalInteractive) modal.onResult(LiquidAlertResult.Confirmed) },
+                                    onDismiss = { if (modalInteractive) modal.onResult(LiquidAlertResult.Dismissed) },
+                                    onNeutral = { if (modalInteractive) modal.onResult(LiquidAlertResult.Neutral) },
+                                    modifier = panelModifier,
+                                    backdrop = backdrop,
+                                )
+                            }
+
+                            is LiquidModalRequest.TextInput -> {
+                                LiquidTextInputDialogSurface(
+                                    title = modal.title,
+                                    initialValue = modal.initialValue,
+                                    label = modal.label,
+                                    placeholder = modal.placeholder,
+                                    hint = modal.hint,
+                                    singleLine = modal.singleLine,
+                                    confirmLabel = modal.confirmLabel,
+                                    dismissLabel = modal.dismissLabel,
+                                    resetLabel = modal.resetLabel,
+                                    validator = modal.validator,
+                                    onConfirm = { value ->
+                                        if (modalInteractive) modal.onResult(LiquidTextInputResult.Confirmed(value))
+                                    },
+                                    onReset = {
+                                        if (modalInteractive) modal.onResult(LiquidTextInputResult.Reset)
+                                    },
+                                    onDismiss = {
+                                        if (modalInteractive) modal.onResult(LiquidTextInputResult.Dismissed)
+                                    },
+                                    modifier = panelModifier,
+                                    backdrop = backdrop,
+                                )
+                            }
+
+                            is LiquidModalRequest.Progress -> {
+                                val progressState by modal.stateFlow.collectAsState()
+                                LiquidProgressDialogSurface(
+                                    state = progressState,
+                                    onCancel = modal.onCancel?.let { cancelAction ->
+                                        {
+                                            if (modalInteractive) {
+                                                cancelAction()
+                                            }
+                                        }
+                                    },
+                                    modifier = panelModifier,
+                                    backdrop = backdrop,
+                                )
+                            }
+
+                            is LiquidModalRequest.BottomSheet -> {
+                                LiquidBottomSheetSurface(
+                                    title = modal.title,
+                                    subtitle = modal.subtitle,
+                                    modifier = panelModifier,
+                                    backdrop = backdrop,
+                                    content = {
+                                        modal.content(this) {
+                                            if (modalInteractive) modal.onDismissed()
+                                        }
+                                    },
+                                )
+                            }
+
+                            is LiquidModalRequest.Custom -> {
+                                Box(
+                                    modifier = panelModifier.clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        onClick = {},
+                                    )
+                                ) {
+                                    modal.content(backdrop) {
+                                        if (modalInteractive) modal.onDismissed()
+                                    }
+                                }
                             }
                         }
                     }
@@ -632,8 +682,21 @@ fun LiquidTextInputDialogSurface(
     backdrop: Backdrop = LocalContentBackdrop.current,
 ) {
     val colors = ClashLiquidTheme.colors
-    var text by remember(initialValue) { mutableStateOf(initialValue) }
-    val errorText = remember(text, validator) { validator(text) }
+    var fieldValue by remember(initialValue) {
+        mutableStateOf(
+            TextFieldValue(
+                text = initialValue,
+                selection = TextRange(0, initialValue.length),
+            )
+        )
+    }
+    val focusRequester = remember { FocusRequester() }
+    val errorText = remember(fieldValue.text, validator) { validator(fieldValue.text) }
+    val isValid = errorText == null
+
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+    }
 
     Column(
         modifier = modifier
@@ -662,17 +725,17 @@ fun LiquidTextInputDialogSurface(
         )
         Spacer(modifier = Modifier.height(14.dp))
         OutlinedTextField(
-            value = text,
-            onValueChange = { text = it },
+            value = fieldValue,
+            onValueChange = { fieldValue = it },
             singleLine = singleLine,
-            isError = errorText != null,
+            isError = !isValid,
             label = label?.let { { Text(text = it) } },
             placeholder = placeholder?.let { { Text(text = it) } },
-            supportingText = (errorText ?: hint)?.let { msg ->
+            supportingText = (errorText?.takeIf { it.isNotEmpty() } ?: hint)?.let { msg ->
                 {
                     Text(
                         text = msg,
-                        color = if (errorText != null) colors.error else colors.textSecondary,
+                        color = if (!isValid && !errorText.isNullOrEmpty()) colors.error else colors.textSecondary,
                     )
                 }
             },
@@ -684,7 +747,9 @@ fun LiquidTextInputDialogSurface(
                 unfocusedTextColor = colors.textPrimary,
                 cursorColor = colors.primary,
             ),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(focusRequester),
         )
         Spacer(modifier = Modifier.height(16.dp))
         Row(
@@ -704,8 +769,8 @@ fun LiquidTextInputDialogSurface(
             Spacer(modifier = Modifier.width(6.dp))
             LiquidCapsuleButton(
                 text = confirmLabel,
-                onClick = { if (errorText == null) onConfirm(text) },
-                enabled = errorText == null,
+                onClick = { if (isValid) onConfirm(fieldValue.text) },
+                enabled = isValid,
                 emphasized = true,
                 backdrop = backdrop,
             )
@@ -720,6 +785,7 @@ fun LiquidTextInputDialogSurface(
 fun LiquidProgressDialogSurface(
     state: LiquidProgressState,
     modifier: Modifier = Modifier,
+    onCancel: (() -> Unit)? = null,
     backdrop: Backdrop = LocalContentBackdrop.current,
 ) {
     val colors = ClashLiquidTheme.colors
@@ -740,19 +806,23 @@ fun LiquidProgressDialogSurface(
             )
             .padding(horizontal = 22.dp, vertical = 20.dp),
     ) {
-        Text(
-            text = state.title,
-            color = colors.textPrimary,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 17.sp,
-            ),
-        )
+        if (state.title.isNotBlank()) {
+            Text(
+                text = state.title,
+                color = colors.textPrimary,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 17.sp,
+                ),
+            )
+        }
         if (state.message.isNotBlank()) {
-            Spacer(modifier = Modifier.height(8.dp))
+            if (state.title.isNotBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+            }
             Text(
                 text = state.message,
-                color = colors.textSecondary,
+                color = if (state.title.isNotBlank()) colors.textSecondary else colors.textPrimary,
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -777,6 +847,21 @@ fun LiquidProgressDialogSurface(
                     .height(6.dp)
                     .clip(RoundedCornerShape(50)),
             )
+        }
+        if (!state.cancelLabel.isNullOrBlank() && onCancel != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(onClick = onCancel) {
+                    Text(
+                        text = state.cancelLabel,
+                        color = colors.primary,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
         }
     }
 }

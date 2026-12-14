@@ -1,12 +1,9 @@
 package com.github.kr328.clash.design.preference
 
 import android.graphics.drawable.Drawable
-import android.view.View
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import com.github.kr328.clash.design.databinding.PreferenceSwitchBinding
-import com.github.kr328.clash.design.util.layoutInflater
-import com.github.kr328.clash.design.view.IosIconBadgeDrawable
+import com.github.kr328.clash.design.compose.preference.SwitchNode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -26,73 +23,57 @@ fun PreferenceScreen.switch(
     @StringRes summary: Int? = null,
     configure: SwitchPreference.() -> Unit = {},
 ): SwitchPreference {
-    val binding = PreferenceSwitchBinding
-        .inflate(context.layoutInflater, root, false)
+    val node = SwitchNode(
+        id = state.nextId(),
+        initialTitle = title?.let { context.getString(it) },
+        initialIconRes = icon,
+        initialSummary = summary?.let { context.getString(it) },
+    )
 
     val impl = object : SwitchPreference {
-        override val view: View
-            get() = binding.root
         override var icon: Drawable?
-            get() = binding.iconView.background
+            get() = node.iconDrawable
             set(value) {
-                binding.iconView.background = IosIconBadgeDrawable.wrapForRow(context, value)
+                node.iconRes = null
+                node.iconDrawable = value
             }
         override var title: CharSequence?
-            get() = binding.titleView.text
+            get() = node.title
             set(value) {
-                binding.titleView.text = value
+                node.title = value
             }
         override var summary: CharSequence?
-            get() = binding.summaryView.text
+            get() = node.summary
             set(value) {
-                binding.summaryView.text = value
+                node.summary = value
             }
         override var listener: OnChangedListener? = null
         override var enabled: Boolean
-            get() = binding.root.isEnabled
+            get() = node.enabled
             set(value) {
-                binding.root.isEnabled = value
-                binding.root.isFocusable = value
-                binding.root.isClickable = value
-                binding.root.alpha = if (value) 1.0f else 0.33f
+                node.enabled = value
             }
-
-    }
-
-    if (icon != null) {
-        impl.icon = IosIconBadgeDrawable.createFromRes(context, icon)
-    }
-
-    if (title != null) {
-        impl.title = context.getString(title)
-    }
-
-    if (summary != null) {
-        impl.summary = context.getString(summary)
     }
 
     impl.configure()
 
-    addElement(impl)
+    addNode(node)
 
     launch(Dispatchers.Main) {
         val initialValue = withContext(Dispatchers.IO) {
             value.get()
         }
+        node.checked = initialValue
 
-        binding.switchView.apply {
-            isChecked = initialValue
+        node.onToggle = {
+            val next = !node.checked
+            node.checked = next
 
-            binding.root.setOnClickListener {
-                isChecked = !isChecked
-
-                this@switch.launch(Dispatchers.Main) {
-                    withContext(Dispatchers.IO) {
-                        value.set(isChecked)
-                    }
-
-                    impl.listener?.onChanged()
+            this@switch.launch(Dispatchers.Main) {
+                withContext(Dispatchers.IO) {
+                    value.set(next)
                 }
+                impl.listener?.onChanged()
             }
         }
     }

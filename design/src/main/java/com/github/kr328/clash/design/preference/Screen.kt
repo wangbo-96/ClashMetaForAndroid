@@ -1,31 +1,29 @@
 package com.github.kr328.clash.design.preference
 
 import android.content.Context
-import android.view.ViewGroup
-import android.widget.LinearLayout
-import android.widget.LinearLayout.LayoutParams
-import android.widget.LinearLayout.LayoutParams.MATCH_PARENT
-import android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+import com.github.kr328.clash.design.compose.preference.ComposePreferenceScreenState
+import com.github.kr328.clash.design.compose.preference.PreferenceNode
 import kotlinx.coroutines.CoroutineScope
 
 interface PreferenceScreen : CoroutineScope {
     val context: Context
-    val root: ViewGroup
+    val state: ComposePreferenceScreenState
 }
 
 fun CoroutineScope.preferenceScreen(
     context: Context,
-    configure: PreferenceScreen.() -> Unit
+    configure: PreferenceScreen.() -> Unit,
 ): PreferenceScreen {
-    val root = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-    }
+    val state = ComposePreferenceScreenState(
+        scope = this,
+        context = context,
+    )
 
     val impl = object : PreferenceScreen, CoroutineScope by this {
         override val context: Context
             get() = context
-        override val root: ViewGroup
-            get() = root
+        override val state: ComposePreferenceScreenState
+            get() = state
     }
 
     impl.configure()
@@ -33,6 +31,6 @@ fun CoroutineScope.preferenceScreen(
     return impl
 }
 
-fun PreferenceScreen.addElement(preference: Preference) {
-    root.addView(preference.view, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+fun PreferenceScreen.addNode(node: PreferenceNode) {
+    state.addNode(node)
 }

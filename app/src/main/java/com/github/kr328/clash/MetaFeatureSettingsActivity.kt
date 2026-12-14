@@ -6,10 +6,10 @@ import android.provider.OpenableColumns
 import androidx.activity.result.contract.ActivityResultContracts
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.design.MetaFeatureSettingsDesign
+import com.github.kr328.clash.design.compose.dialog.showLiquidAlertDialog
 import com.github.kr328.clash.design.ui.ToastDuration
 import com.github.kr328.clash.util.clashDir
 import com.github.kr328.clash.util.withClash
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.selects.select
@@ -99,12 +99,14 @@ class MetaFeatureSettingsActivity : BaseActivity<MetaFeatureSettingsDesign>() {
                 val ext = "." + displayName.substringAfterLast(".")
 
                 if (!validDatabaseExtensions.contains(ext)) {
-                    MaterialAlertDialogBuilder(this)
-                        .setTitle(R.string.geofile_unknown_db_format)
-                        .setMessage(getString(R.string.geofile_unknown_db_format_message,
-                            validDatabaseExtensions.joinToString("/")))
-                        .setPositiveButton("OK") { _, _ -> }
-                        .show()
+                    showLiquidAlertDialog(
+                        title = getString(R.string.geofile_unknown_db_format),
+                        message = getString(
+                            R.string.geofile_unknown_db_format_message,
+                            validDatabaseExtensions.joinToString("/"),
+                        ),
+                        positiveText = getString(R.string.ok),
+                    )
                     return
                 }
                 val outputFileName = when (importType) {

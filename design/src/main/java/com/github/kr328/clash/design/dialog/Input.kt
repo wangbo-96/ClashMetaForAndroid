@@ -1,14 +1,11 @@
 package com.github.kr328.clash.design.dialog
 
 import android.content.Context
-import androidx.appcompat.app.AlertDialog
-import androidx.core.widget.doOnTextChanged
 import com.github.kr328.clash.design.R
-import com.github.kr328.clash.design.databinding.DialogTextFieldBinding
-import com.github.kr328.clash.design.util.*
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
+import com.github.kr328.clash.design.compose.components.LiquidTextInputResult
+import com.github.kr328.clash.design.compose.dialog.withLiquidModalHost
+import com.github.kr328.clash.design.util.Validator
+import com.github.kr328.clash.design.util.ValidatorAcceptAll
 
 suspend fun Context.requestModelTextInput(
     initial: String,
@@ -28,69 +25,29 @@ suspend fun Context.requestModelTextInput(
     error: CharSequence? = null,
     validator: Validator = ValidatorAcceptAll,
 ): String? {
-    return suspendCancellableCoroutine {
-        val binding = DialogTextFieldBinding
-            .inflate(layoutInflater, this.root, false)
+    val okLabel = getString(R.string.ok)
+    val cancelLabel = getString(R.string.cancel)
+    val errorStr = error?.toString()
 
-        val builder = MaterialAlertDialogBuilder(this)
-            .setTitle(title)
-            .setView(binding.root)
-            .setCancelable(true)
-            .setPositiveButton(R.string.ok) { _, _ ->
-                val text = binding.textField.text?.toString() ?: ""
-
-                if (validator(text))
-                    it.resume(text)
-                else
-                    it.resume(initial)
+    return withLiquidModalHost { hostState ->
+        val result = hostState.requestTextInput(
+            title = title.toString(),
+            confirmLabel = okLabel,
+            dismissLabel = cancelLabel,
+            initialValue = initial.orEmpty(),
+            label = hint?.toString(),
+            resetLabel = reset?.toString(),
+            singleLine = true,
+            validator = { candidate ->
+                if (validator(candidate)) null else (errorStr ?: "")
+            },
+        )
+        when (result) {
+            is LiquidTextInputResult.Confirmed -> {
+                if (validator(result.value)) result.value else initial
             }
-            .setNegativeButton(R.string.cancel) { _, _ -> }
-            .setOnDismissListener { _ ->
-                if (!it.isCompleted)
-                    it.resume(initial)
-            }
-
-        if (reset != null) {
-            builder.setNeutralButton(reset) { _, _ ->
-                it.resume(null)
-            }
+            LiquidTextInputResult.Reset -> null
+            LiquidTextInputResult.Dismissed -> initial
         }
-
-        val dialog = builder.create()
-
-        it.invokeOnCancellation {
-            dialog.dismiss()
-        }
-
-        dialog.setOnShowListener {
-            if (hint != null)
-                binding.textLayout.hint = hint
-
-            binding.textField.apply {
-                binding.textLayout.isErrorEnabled = error != null
-
-                doOnTextChanged { text, _, _, _ ->
-                    if (!validator(text?.toString() ?: "")) {
-                        if (error != null)
-                            binding.textLayout.error = error
-
-                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
-                    } else {
-                        if (error != null)
-                            binding.textLayout.error = null
-
-                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
-                    }
-                }
-
-                setText(initial)
-
-                setSelection(0, initial?.length ?: 0)
-
-                requestTextInput()
-            }
-        }
-
-        dialog.show()
     }
 }

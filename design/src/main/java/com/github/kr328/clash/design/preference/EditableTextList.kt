@@ -1,17 +1,16 @@
 package com.github.kr328.clash.design.preference
 
-import android.content.Context
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.github.kr328.clash.design.R
-import com.github.kr328.clash.design.adapter.EditableTextListAdapter
-import com.github.kr328.clash.design.dialog.requestModelTextInput
-import kotlinx.coroutines.*
+import com.github.kr328.clash.design.compose.preference.requestLiquidEditableTextList
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.reflect.KMutableProperty0
 
 interface EditableTextListPreference<T> : ClickablePreference {
     var placeholder: CharSequence?
-
     var list: List<T>?
 }
 
@@ -59,11 +58,10 @@ fun <T> PreferenceScreen.editableTextList(
 
         impl.clicked {
             this@editableTextList.launch(Dispatchers.Main) {
-                val newList = requestEditTextList(
-                    impl.list,
-                    context,
-                    adapter,
-                    impl.title
+                val newList = context.requestLiquidEditableTextList(
+                    initialValue = impl.list,
+                    adapter = adapter,
+                    title = impl.title,
                 )
 
                 withContext(Dispatchers.IO) {
@@ -76,35 +74,4 @@ fun <T> PreferenceScreen.editableTextList(
     }
 
     return impl
-}
-
-private suspend fun <T> requestEditTextList(
-    initialValue: List<T>?,
-    context: Context,
-    adapter: TextAdapter<T>,
-    title: CharSequence,
-): List<T>? {
-    val recyclerAdapter = EditableTextListAdapter(
-        context,
-        initialValue?.toMutableList() ?: mutableListOf(),
-        adapter
-    )
-
-    val result = requestEditableListOverlay(context, recyclerAdapter, title) {
-        val text = context.requestModelTextInput(
-            initial = "",
-            title = title,
-            hint = title
-        )
-
-        if (text.isNotBlank()) {
-            recyclerAdapter.addElement(text)
-        }
-    }
-
-    return when (result) {
-        EditableListOverlayResult.Cancel -> initialValue
-        EditableListOverlayResult.Apply -> recyclerAdapter.values
-        EditableListOverlayResult.Reset -> null
-    }
 }

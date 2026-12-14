@@ -1,16 +1,12 @@
 package com.github.kr328.clash.design.preference
 
 import android.graphics.drawable.Drawable
-import android.view.View
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import com.github.kr328.clash.design.databinding.PreferenceClickableBinding
-import com.github.kr328.clash.design.util.layoutInflater
-import com.github.kr328.clash.design.view.IosIconBadgeDrawable
+import com.github.kr328.clash.design.compose.preference.ClickableNode
 
 interface ClickablePreference : Preference {
     var title: CharSequence
-
     var icon: Drawable?
     var summary: CharSequence?
 
@@ -21,55 +17,46 @@ fun PreferenceScreen.clickable(
     @StringRes title: Int,
     @DrawableRes icon: Int? = null,
     @StringRes summary: Int? = null,
-    configure: ClickablePreference.() -> Unit = {}
+    configure: ClickablePreference.() -> Unit = {},
 ): ClickablePreference {
-    val binding = PreferenceClickableBinding
-        .inflate(context.layoutInflater, root, false)
+    val node = ClickableNode(
+        id = state.nextId(),
+        initialTitle = context.getText(title),
+        initialIconRes = icon,
+        initialSummary = summary?.let { context.getText(it) },
+    )
 
     val impl = object : ClickablePreference {
-        override var icon: Drawable?
-            get() = binding.iconView.background
+        override var enabled: Boolean
+            get() = node.enabled
             set(value) {
-                // 统一套用 iOS 26 液态玻璃圆角徽章，让二级设置页图标与首页、设置页视觉一致
-                binding.iconView.background = IosIconBadgeDrawable.wrapForRow(context, value)
-                binding.iconView.visibility = if (value == null) View.GONE else View.VISIBLE
+                node.enabled = value
             }
         override var title: CharSequence
-            get() = binding.titleView.text
+            get() = node.title
             set(value) {
-                binding.titleView.text = value
+                node.title = value
+            }
+        override var icon: Drawable?
+            get() = node.iconDrawable
+            set(value) {
+                node.iconRes = null
+                node.iconDrawable = value
             }
         override var summary: CharSequence?
-            get() = binding.summaryView.text
+            get() = node.summary
             set(value) {
-                binding.summaryView.text = value
-                binding.summaryView.visibility = if (value == null) View.GONE else View.VISIBLE
+                node.summary = value
             }
-        override val view: View
-            get() = binding.root
 
         override fun clicked(clicked: () -> Unit) {
-            binding.root.setOnClickListener {
-                clicked()
-            }
+            node.onClick = clicked
         }
-    }
-
-    impl.title = context.getText(title)
-
-    if (icon != null) {
-        impl.icon = IosIconBadgeDrawable.createFromRes(context, icon)
-    }
-
-    if (summary != null) {
-        impl.summary = context.getText(summary)
-    } else {
-        impl.summary = null
     }
 
     impl.configure()
 
-    addElement(impl)
+    addNode(node)
 
     return impl
 }

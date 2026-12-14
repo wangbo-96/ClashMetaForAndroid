@@ -19,6 +19,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.ViewCompat
+import com.github.kr328.clash.design.compose.components.LiquidToastHostState
 import com.github.kr328.clash.design.ui.Surface
 import com.github.kr328.clash.design.ui.ToastDuration
 import com.github.kr328.clash.design.util.AppBackgroundManager
@@ -41,10 +42,46 @@ abstract class Design<R>(val context: Context) :
     val surface = Surface()
     val requests: Channel<R> = Channel(Channel.UNLIMITED)
 
+    @Volatile
+    private var attachedToastHostState: LiquidToastHostState? = null
+
+    internal fun attachLiquidToastHost(hostState: LiquidToastHostState) {
+        attachedToastHostState = hostState
+    }
+
+    internal fun detachLiquidToastHost(hostState: LiquidToastHostState) {
+        if (attachedToastHostState === hostState) {
+            attachedToastHostState = null
+        }
+    }
+
+    suspend fun showLiquidToast(
+        message: CharSequence,
+        duration: ToastDuration,
+        actionLabel: String? = null,
+        onAction: (() -> Unit)? = null,
+    ) {
+        val host = attachedToastHostState
+        if (host != null) {
+            host.showToast(
+                message = message.toString(),
+                duration = duration,
+                actionLabel = actionLabel,
+                onAction = onAction,
+            )
+            return
+        }
+        showToast(message, duration) {
+            if (!actionLabel.isNullOrBlank() && onAction != null) {
+                setAction(actionLabel) { onAction() }
+            }
+        }
+    }
+
     suspend fun showToast(
         resId: Int,
         duration: ToastDuration,
-        configure: Snackbar.() -> Unit = {}
+        configure: Snackbar.() -> Unit = EMPTY_SNACKBAR_CONFIG
     ) {
         return showToast(context.getString(resId), duration, configure)
     }
@@ -52,8 +89,19 @@ abstract class Design<R>(val context: Context) :
     suspend fun showToast(
         message: CharSequence,
         duration: ToastDuration,
-        configure: Snackbar.() -> Unit = {}
+        configure: Snackbar.() -> Unit = EMPTY_SNACKBAR_CONFIG
     ) {
+        val composeHost = attachedToastHostState
+        if (configure === EMPTY_SNACKBAR_CONFIG && composeHost != null) {
+            withContext(Dispatchers.Main.immediate) {
+                composeHost.showToast(
+                    message = message.toString(),
+                    duration = duration,
+                )
+            }
+            return
+        }
+
         withContext(Dispatchers.Main) {
             Snackbar.make(
                 root,
@@ -283,5 +331,9 @@ abstract class Design<R>(val context: Context) :
                 }
             }
         }
+    }
+
+    companion object {
+        private val EMPTY_SNACKBAR_CONFIG: Snackbar.() -> Unit = {}
     }
 }

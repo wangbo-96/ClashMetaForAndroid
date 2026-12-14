@@ -4,18 +4,19 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.github.kr328.clash.BaseActivity
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.design.R as DesignR
-import com.github.kr328.clash.design.databinding.DialogFetchStatusBinding
+import com.github.kr328.clash.design.compose.dialog.AlertDialogAction
+import com.github.kr328.clash.design.compose.dialog.showLiquidAlertDialog
+import com.github.kr328.clash.design.compose.dialog.withLiquidProgressDialog
 import com.github.kr328.clash.design.store.UiStore
-import com.github.kr328.clash.design.util.layoutInflater
 import com.github.kr328.clash.design.util.toBytesString
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
-import kotlin.coroutines.resume
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 承载发现新版本后的用户选择结果。
@@ -62,7 +63,7 @@ object AppUpdateFlow {
     }
 
     /**
-     * 展示新版本详情对话框（版本号、包大小、更新日志及 3 个操作按钮）。
+     * 展示新版本详情液态玻璃对话框（版本号、包大小、更新日志及 3 个操作按钮）。
      */
     private suspend fun showUpdateAvailableDialog(
         activity: BaseActivity<*>,
@@ -85,45 +86,24 @@ object AppUpdateFlow {
         }
         messageBuilder.append(notes)
 
-        suspendCancellableCoroutine { continuation ->
-            var settled = false
-            fun finishWith(action: UpdatePromptAction) {
-                if (settled) return
-                settled = true
-                if (continuation.isActive) {
-                    continuation.resume(action)
-                }
-            }
-
-            val dialog = MaterialAlertDialogBuilder(activity)
-                .setTitle(activity.getString(DesignR.string.update_available_title, info.versionName))
-                .setMessage(messageBuilder.toString())
-                .setPositiveButton(DesignR.string.update_now) { _, _ ->
-                    finishWith(UpdatePromptAction.UpdateNow)
-                }
-                .setNegativeButton(DesignR.string.update_later) { _, _ ->
-                    finishWith(UpdatePromptAction.Later)
-                }
-                .setNeutralButton(DesignR.string.update_ignore_version) { _, _ ->
-                    finishWith(UpdatePromptAction.IgnoreVersion)
-                }
-                .setOnCancelListener {
-                    finishWith(UpdatePromptAction.Later)
-                }
-                .create()
-
-            continuation.invokeOnCancellation {
-                if (dialog.isShowing) {
-                    dialog.dismiss()
-                }
-            }
-
-            dialog.show()
+        when (
+            activity.showLiquidAlertDialog(
+                title = activity.getString(DesignR.string.update_available_title, info.versionName),
+                message = messageBuilder.toString(),
+                positiveText = activity.getString(DesignR.string.update_now),
+                negativeText = activity.getString(DesignR.string.update_later),
+                neutralText = activity.getString(DesignR.string.update_ignore_version),
+                cancelable = true,
+            )
+        ) {
+            AlertDialogAction.Positive -> UpdatePromptAction.UpdateNow
+            AlertDialogAction.Neutral -> UpdatePromptAction.IgnoreVersion
+            AlertDialogAction.Negative, AlertDialogAction.Dismissed -> UpdatePromptAction.Later
         }
     }
 
     /**
-     * 展示带进度条和取消按钮的下载对话框，在后台下载并校验 APK。
+     * 展示带进度条和取消按钮的液态玻璃下载对话框，在后台下载并校验 APK。
      * 用户取消或失败时返回 null。
      */
     private suspend fun downloadWithProgressDialog(
@@ -135,103 +115,97 @@ object AppUpdateFlow {
             return@withContext null
         }
 
-        val progressBinding = DialogFetchStatusBinding.inflate(activity.layoutInflater)
-        progressBinding.progressIndicator.isIndeterminate = true
-        progressBinding.text.text = activity.getString(
-            DesignR.string.update_downloading_progress_unknown,
-            0L.toBytesString()
-        )
+        val userCancelled = AtomicBoolean(false)
+        var downloadJob: Job? = null
+        var downloadedFile: File? = null
+        var failure: Exception? = null
 
-        var userCancelled = false
-        var downloadJob: kotlinx.coroutines.Job? = null
-
-        val dialog = MaterialAlertDialogBuilder(activity)
-            .setTitle(DesignR.string.update_downloading_title)
-            .setView(progressBinding.root)
-            .setCancelable(false)
-            .setNegativeButton(DesignR.string.cancel) { _, _ ->
-                userCancelled = true
+        activity.withLiquidProgressDialog(
+            title = activity.getString(DesignR.string.update_downloading_title),
+            cancelText = activity.getString(DesignR.string.cancel),
+            onCancel = {
+                userCancelled.set(true)
                 downloadJob?.cancel()
+            },
+        ) {
+            configure {
+                isIndeterminate = true
+                text = activity.getString(
+                    DesignR.string.update_downloading_progress_unknown,
+                    0L.toBytesString()
+                )
             }
-            .create()
 
-        dialog.show()
-
-        try {
-            var downloadedFile: File? = null
-            var failure: Exception? = null
-
-            val job = activity.launch {
-                try {
-                    downloadedFile = AppUpdater.downloadAndVerifyApk(
-                        context = activity,
-                        info = info,
-                    ) { progress ->
-                        activity.runOnUiThread {
-                            if (!dialog.isShowing) {
-                                return@runOnUiThread
-                            }
-                            if (progress.totalBytes > 0L) {
-                                val percent = ((progress.downloadedBytes * 100L) / progress.totalBytes)
-                                    .toInt()
-                                    .coerceIn(0, 100)
-                                progressBinding.progressIndicator.isIndeterminate = false
-                                progressBinding.progressIndicator.max = 100
-                                progressBinding.progressIndicator.setProgressCompat(percent, true)
-                                if (percent >= 100) {
-                                    progressBinding.text.text = activity.getString(DesignR.string.update_verifying)
-                                } else {
-                                    progressBinding.text.text = activity.getString(
-                                        DesignR.string.update_downloading_progress,
-                                        progress.downloadedBytes.toBytesString(),
-                                        progress.totalBytes.toBytesString(),
-                                        percent
-                                    )
+            coroutineScope {
+                val uiUpdateScope = this
+                val job = launch {
+                    try {
+                        downloadedFile = AppUpdater.downloadAndVerifyApk(
+                            context = activity,
+                            info = info,
+                        ) { progress ->
+                            if (userCancelled.get()) return@downloadAndVerifyApk
+                            uiUpdateScope.launch(Dispatchers.Main.immediate) {
+                                if (userCancelled.get()) return@launch
+                                configure {
+                                    if (progress.totalBytes > 0L) {
+                                        val percent = ((progress.downloadedBytes * 100L) / progress.totalBytes)
+                                            .toInt()
+                                            .coerceIn(0, 100)
+                                        isIndeterminate = false
+                                        max = 100
+                                        this.progress = percent
+                                        text = if (percent >= 100) {
+                                            activity.getString(DesignR.string.update_verifying)
+                                        } else {
+                                            activity.getString(
+                                                DesignR.string.update_downloading_progress,
+                                                progress.downloadedBytes.toBytesString(),
+                                                progress.totalBytes.toBytesString(),
+                                                percent
+                                            )
+                                        }
+                                    } else {
+                                        isIndeterminate = true
+                                        text = activity.getString(
+                                            DesignR.string.update_downloading_progress_unknown,
+                                            progress.downloadedBytes.toBytesString()
+                                        )
+                                    }
                                 }
-                            } else {
-                                progressBinding.progressIndicator.isIndeterminate = true
-                                progressBinding.text.text = activity.getString(
-                                    DesignR.string.update_downloading_progress_unknown,
-                                    progress.downloadedBytes.toBytesString()
-                                )
                             }
                         }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        failure = e
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    failure = e
                 }
-            }
-            downloadJob = job
-            job.join()
-
-            if (userCancelled) {
-                return@withContext null
-            }
-
-            val error = failure
-            if (error != null) {
-                Log.w("Download update APK failed", error)
-                val message = if (error is UpdateVerificationException) {
-                    activity.getString(DesignR.string.update_verify_failed)
-                } else {
-                    activity.getString(
-                        DesignR.string.update_download_failed,
-                        error.message ?: activity.getString(DesignR.string.error)
-                    )
-                }
-                showMessage(message)
-                return@withContext null
-            }
-
-            return@withContext downloadedFile
-        } finally {
-            downloadJob?.cancel()
-            if (dialog.isShowing) {
-                dialog.dismiss()
+                downloadJob = job
+                job.join()
             }
         }
+
+        if (userCancelled.get()) {
+            return@withContext null
+        }
+
+        val error = failure
+        if (error != null) {
+            Log.w("Download update APK failed", error)
+            val message = if (error is UpdateVerificationException) {
+                activity.getString(DesignR.string.update_verify_failed)
+            } else {
+                activity.getString(
+                    DesignR.string.update_download_failed,
+                    error.message ?: activity.getString(DesignR.string.error)
+                )
+            }
+            showMessage(message)
+            return@withContext null
+        }
+
+        return@withContext downloadedFile
     }
 
     /**
@@ -291,37 +265,12 @@ object AppUpdateFlow {
             return@withContext false
         }
 
-        suspendCancellableCoroutine { continuation ->
-            var settled = false
-            fun finishWith(confirmed: Boolean) {
-                if (settled) return
-                settled = true
-                if (continuation.isActive) {
-                    continuation.resume(confirmed)
-                }
-            }
-
-            val dialog = MaterialAlertDialogBuilder(activity)
-                .setTitle(DesignR.string.update_install_permission_title)
-                .setMessage(DesignR.string.update_install_permission_message)
-                .setPositiveButton(DesignR.string.update_go_settings) { _, _ ->
-                    finishWith(true)
-                }
-                .setNegativeButton(DesignR.string.cancel) { _, _ ->
-                    finishWith(false)
-                }
-                .setOnCancelListener {
-                    finishWith(false)
-                }
-                .create()
-
-            continuation.invokeOnCancellation {
-                if (dialog.isShowing) {
-                    dialog.dismiss()
-                }
-            }
-
-            dialog.show()
-        }
+        activity.showLiquidAlertDialog(
+            title = activity.getString(DesignR.string.update_install_permission_title),
+            message = activity.getString(DesignR.string.update_install_permission_message),
+            positiveText = activity.getString(DesignR.string.update_go_settings),
+            negativeText = activity.getString(DesignR.string.cancel),
+            cancelable = true,
+        ) == AlertDialogAction.Positive
     }
 }
