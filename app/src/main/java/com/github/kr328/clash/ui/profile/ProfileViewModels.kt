@@ -340,13 +340,18 @@ class PropertiesViewModel(
     }
 
     suspend fun requestExitWithoutSaving(activityContext: Context): Boolean {
-        return activityContext.showLiquidAlertDialog(
+        val confirmed = activityContext.showLiquidAlertDialog(
             title = activityContext.getString(DesignR.string.exit_without_save),
             message = activityContext.getString(DesignR.string.exit_without_save_warning),
             positiveText = activityContext.getString(DesignR.string.ok),
             negativeText = activityContext.getString(DesignR.string.cancel),
             cancelable = true,
         ) == AlertDialogAction.Positive
+        if (confirmed) {
+            // 立即标记已放弃编辑，避免紧随 popBackStack 触发的 ON_STOP 误调用 patch() 与 onCleared() 的 release() 竞态
+            canceledOrCleared = true
+        }
+        return confirmed
     }
 
     private suspend fun withProcessing(

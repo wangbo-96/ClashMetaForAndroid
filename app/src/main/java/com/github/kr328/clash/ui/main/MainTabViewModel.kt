@@ -228,21 +228,6 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
         updateTickers()
     }
 
-    /**
-     * 从二级路由返回主壳时刷新摘要（如日志数、配置列表、设置项、代理同步）。
-     */
-    fun onReturnToMain() {
-        refreshSettingsSummary()
-        viewModelScope.launch {
-            refreshHomeLogsSummary()
-            fetchHome()
-            fetchProfiles()
-            if (mainState.currentTab == MainTab.Proxy && proxyNeedsSync) {
-                refreshProxyTab(forceRebind = false, reloadIfUnchanged = true)
-            }
-        }
-    }
-
     private fun updateTickers() {
         val shouldRunTraffic = isForeground && ClashRuntimeBus.clashRunning.value
         if (shouldRunTraffic && trafficTickerJob?.isActive != true) {

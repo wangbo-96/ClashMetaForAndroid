@@ -222,10 +222,6 @@ fun ClashNavHost(
             }
 
             LaunchedEffect(Unit) {
-                vm.onReturnToMain()
-            }
-
-            LaunchedEffect(Unit) {
                 ClashRuntimeBus.events.collect { event ->
                     if (event == ClashRuntimeEvent.ClashStart) {
                         vm.maybeRetrySilentUpdate(

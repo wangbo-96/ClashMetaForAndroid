@@ -29,7 +29,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -40,23 +39,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
 import com.github.kr328.clash.design.R
-import com.github.kr328.clash.design.compose.dialog.findActivity
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
 
 /**
- * 可复用的 Compose “调整背景画面” 全屏裁剪页入口（供 [com.github.kr328.clash.design.BackgroundCropDesign]
- * 与 Phase 6 `NavHost` 直接调用）：
- * - 固定不透明 `#0B0E0E` 画布，并自动在挂载期间将状态栏与导航栏图标切换为亮色（白色）以保证暗底清晰可见；
+ * 可复用的 Compose “调整背景画面” 全屏裁剪页入口：
+ * - 固定不透明 `#0B0E0E` 画布（系统栏图标亮暗态由单 Activity `MainActivity` 按当前路由统一管理）；
  * - 实时测量顶部与底部栏高度同步至 [ImageCropState.updateInsets]，防止裁剪框被按钮遮挡。
  */
 @Composable
@@ -68,37 +62,9 @@ fun BackgroundCropScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = ClashLiquidTheme.colors
-    val context = LocalContext.current
-    val view = LocalView.current
 
     var topBarHeightPx by remember { mutableFloatStateOf(0f) }
     var bottomBarHeightPx by remember { mutableFloatStateOf(0f) }
-
-    // 深色不透明全屏画布期间强制白色系统栏图标，退出时恢复原状态（兼容单 Activity NavHost）
-    DisposableEffect(context, view) {
-        val window = context.findActivity()?.window
-        val controller = if (window != null) {
-            WindowCompat.getInsetsController(window, view)
-        } else {
-            null
-        }
-        val prevLightStatus = controller?.isAppearanceLightStatusBars
-        val prevLightNav = controller?.isAppearanceLightNavigationBars
-        if (controller != null) {
-            controller.isAppearanceLightStatusBars = false
-            controller.isAppearanceLightNavigationBars = false
-        }
-        onDispose {
-            if (controller != null) {
-                if (prevLightStatus != null) {
-                    controller.isAppearanceLightStatusBars = prevLightStatus
-                }
-                if (prevLightNav != null) {
-                    controller.isAppearanceLightNavigationBars = prevLightNav
-                }
-            }
-        }
-    }
 
     Box(
         modifier = modifier

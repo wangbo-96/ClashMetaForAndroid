@@ -33,8 +33,11 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.view.WindowCompat
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import com.github.kr328.clash.common.compat.isAllowForceDarkCompat
 import com.github.kr328.clash.common.compat.isSystemBarsTranslucentCompat
 import com.github.kr328.clash.common.constants.Intents
@@ -152,9 +155,7 @@ class MainActivity : ComponentActivity() {
                     pendingDeepLinkState.value = null
                     when (val target = event.target) {
                         is DeepLinkTarget.PushOverMain -> {
-                            navController.navigate(target.route) {
-                                launchSingleTop = true
-                            }
+                            navigateAvoidingStaleTop(navController, target.route)
                         }
                         is DeepLinkTarget.ReplaceRoot -> {
                             navController.navigate(target.route) {
@@ -219,9 +220,10 @@ class MainActivity : ComponentActivity() {
                                         duration = ToastDuration.Long,
                                         actionLabel = getString(DesignR.string.edit),
                                         onAction = {
-                                            navController.navigate(AppRoute.Properties(uuid.toString())) {
-                                                launchSingleTop = true
-                                            }
+                                            navigateAvoidingStaleTop(
+                                                navController,
+                                                AppRoute.Properties(uuid.toString()),
+                                            )
                                         },
                                     )
                                 }
@@ -312,6 +314,32 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         ClashRuntimeBus.detach()
         super.onStop()
+    }
+
+    private fun navigateAvoidingStaleTop(
+        navController: NavHostController,
+        route: AppRoute,
+    ) {
+        val currentEntry = navController.currentBackStackEntry
+        val currentDest = currentEntry?.destination
+        val sameTopRoute = when (route) {
+            is AppRoute.Properties ->
+                currentDest?.hasRoute<AppRoute.Properties>() == true &&
+                    runCatching { currentEntry.toRoute<AppRoute.Properties>().uuid }.getOrNull() == route.uuid
+            is AppRoute.Logcat ->
+                currentDest?.hasRoute<AppRoute.Logcat>() == true &&
+                    runCatching { currentEntry.toRoute<AppRoute.Logcat>().fileName }.getOrNull() == route.fileName
+            is AppRoute.Files ->
+                currentDest?.hasRoute<AppRoute.Files>() == true &&
+                    runCatching { currentEntry.toRoute<AppRoute.Files>().uuid }.getOrNull() == route.uuid
+            is AppRoute.BackgroundCrop ->
+                currentDest?.hasRoute<AppRoute.BackgroundCrop>() == true &&
+                    runCatching { currentEntry.toRoute<AppRoute.BackgroundCrop>().imageUri }.getOrNull() == route.imageUri
+            else -> false
+        }
+        if (sameTopRoute) return
+        // 带参目标不使用 launchSingleTop，避免在栈顶同类型不同参数时复用旧 ViewModel 与旧参数
+        navController.navigate(route)
     }
 
     @Suppress("DEPRECATION")
