@@ -21,6 +21,7 @@ class SettingsActivity : BaseActivity<SettingsDesign>() {
 
     override fun onGlobalBackgroundUpdated() {
         design?.refreshBackgroundStyle(uiStore)
+        design?.refreshSummary(uiStore, uiStore.enableVpn)
     }
 
     private var checkingUpdate: Boolean = false
@@ -30,14 +31,19 @@ class SettingsActivity : BaseActivity<SettingsDesign>() {
 
         setContentDesign(design)
         design.setAppVersion(queryAppShortVersionName())
+        design.refreshSummary(uiStore, uiStore.enableVpn)
 
         while (isActive) {
             select<Unit> {
-                events.onReceive {
-
+                events.onReceive { event ->
+                    if (event == Event.ActivityStart) {
+                        design.refreshSummary(uiStore, uiStore.enableVpn)
+                    }
                 }
                 design.requests.onReceive {
                     when (it) {
+                        SettingsDesign.Request.StartBackground ->
+                            startActivity(BackgroundSettingsActivity::class.intent)
                         SettingsDesign.Request.StartApp ->
                             startActivity(AppSettingsActivity::class.intent)
                         SettingsDesign.Request.StartNetwork ->

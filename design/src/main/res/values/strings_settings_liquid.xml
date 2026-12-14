@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_liquid_appearance_title">Appearance &amp; Background</string>
+    <string name="settings_liquid_appearance_subtitle_format">%1$s · %2$s</string>
+    <string name="settings_liquid_mode_light">Light Mode</string>
+    <string name="settings_liquid_mode_dark">Dark Mode</string>
+    <string name="settings_liquid_dark_mode_auto">Follow System</string>
+    <string name="settings_liquid_network_vpn">VPN Mode</string>
+    <string name="settings_liquid_network_proxy">Proxy Mode</string>
+</resources>

@@ -76,6 +76,7 @@ class MainActivity : BaseActivity<MainDesign>() {
         proxyDesignRef?.refreshBackgroundStyle()
         profilesDesignRef?.refreshBackgroundStyle(uiStore)
         settingsDesignRef?.refreshBackgroundStyle(uiStore)
+        settingsDesignRef?.refreshSummary(uiStore, uiStore.enableVpn)
     }
 
     // 首页当前模式记录，用于辅助首页节点卡片判断 Global / Direct 模式展示
@@ -180,6 +181,7 @@ class MainActivity : BaseActivity<MainDesign>() {
             refreshHomeNodeSummary(mainDesign)
             refreshHomeLogsSummary(mainDesign)
             settingsDesign.setAppVersion(queryAppShortVersionName())
+            settingsDesign.refreshSummary(uiStore, uiStore.enableVpn)
             profilesDesign.fetch()
             profilesInitialized = true
             refreshProxyTab(
@@ -220,6 +222,7 @@ class MainActivity : BaseActivity<MainDesign>() {
                                     mainDesign.fetch()
                                     refreshHomeNodeSummary(mainDesign)
                                     refreshHomeLogsSummary(mainDesign)
+                                    settingsDesign.refreshSummary(uiStore, uiStore.enableVpn)
                                     profilesDesign.fetch()
                                     profilesInitialized = true
 
@@ -308,7 +311,9 @@ class MainActivity : BaseActivity<MainDesign>() {
                                 mainDesign.updateActiveProfileElapsed()
                                 refreshHomeLogsSummary(mainDesign)
                             }
-                            MainDesign.MainTab.Settings -> Unit
+                            MainDesign.MainTab.Settings -> {
+                                settingsDesign.refreshSummary(uiStore, uiStore.enableVpn)
+                            }
                         }
                     }
 
@@ -625,6 +630,8 @@ class MainActivity : BaseActivity<MainDesign>() {
         request: SettingsDesign.Request,
     ) {
         when (request) {
+            SettingsDesign.Request.StartBackground ->
+                startActivity(BackgroundSettingsActivity::class.intent)
             SettingsDesign.Request.StartApp ->
                 startActivity(AppSettingsActivity::class.intent)
             SettingsDesign.Request.StartNetwork ->

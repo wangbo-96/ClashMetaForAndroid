@@ -29,8 +29,23 @@ subprojects {
 
     val isApp = name == "app"
 
-    // 支持通过 -PtargetAbi=arm64-v8a 指定单架构或部分架构构建，避免重复编译多余 ABI
-    val targetAbiProperty = (rootProject.findProperty("targetAbi") as? String)?.trim().orEmpty()
+    fun queryConfigProperty(key: String): Any? {
+        val localProperties = Properties()
+        val localPropertiesFile = rootProject.file("local.properties")
+        if (localPropertiesFile.exists()) {
+            localPropertiesFile.inputStream().use { localProperties.load(it) }
+        } else {
+            return null
+        }
+        return localProperties.getProperty(key)
+    }
+
+    // 优先读取命令行 -PtargetAbi；未显式传入时回退读取 local.properties 中的 target.abi
+    val targetAbiProperty = if (rootProject.hasProperty("targetAbi")) {
+        (rootProject.findProperty("targetAbi") as? String)?.trim().orEmpty()
+    } else {
+        (queryConfigProperty("target.abi") as? String)?.trim().orEmpty()
+    }
     val enabledAbis = if (targetAbiProperty.isNotEmpty()) {
         targetAbiProperty.split(",").map { it.trim() }.filter { it.isNotEmpty() }
     } else {
@@ -40,19 +55,9 @@ subprojects {
 
     apply(plugin = if (isApp) "com.android.application" else "com.android.library")
 
-    fun queryConfigProperty(key: String): Any? {
-        val localProperties = Properties()
-        val localPropertiesFile = rootProject.file("local.properties")
-        if (localPropertiesFile.exists()) {
-            localProperties.load(localPropertiesFile.inputStream())
-        } else {
-            return null
-        }
-        return localProperties.getProperty(key)
-    }
-
     extensions.configure<BaseExtension> {
-        buildFeatures.buildConfig = true
+        // 仅 app 模块使用 BuildConfig，避免库模块生成无意义的 BuildConfig 类
+        buildFeatures.buildConfig = isApp
         defaultConfig {
             if (isApp) {
                 val customApplicationId = queryConfigProperty("custom.application.id") as? String?
@@ -75,8 +80,10 @@ subprojects {
             versionName = "2.11.38.2"
             versionCode = 211040
 
-            resValue("string", "release_name", "v$versionName")
-            resValue("integer", "release_code", "$versionCode")
+            if (isApp) {
+                resValue("string", "release_name", "v$versionName")
+                resValue("integer", "release_code", "$versionCode")
+            }
 
             // AGP 在 app 模块关闭 universalApk 时禁止同时设置 ndk.abiFilters 与 splits.abi；
             // 单架构构建时 app 交由 splits.abi 过滤，library（如 core）保留 ndk.abiFilters
@@ -124,7 +131,9 @@ subprojects {
                 }
 
 
-                buildConfigField("boolean", "PREMIUM", "Boolean.parseBoolean(\"false\")")
+                if (isApp) {
+                    buildConfigField("boolean", "PREMIUM", "Boolean.parseBoolean(\"false\")")
+                }
 
                 resValue("string", "launch_name", "@string/launch_name_alpha")
                 resValue("string", "application_name", "@string/application_name_alpha")
@@ -141,7 +150,9 @@ subprojects {
                     versionNameSuffix = ".Meta"
                 }
 
-                buildConfigField("boolean", "PREMIUM", "Boolean.parseBoolean(\"false\")")
+                if (isApp) {
+                    buildConfigField("boolean", "PREMIUM", "Boolean.parseBoolean(\"false\")")
+                }
 
                 resValue("string", "launch_name", "@string/launch_name_meta")
                 resValue("string", "application_name", "@string/application_name_meta")

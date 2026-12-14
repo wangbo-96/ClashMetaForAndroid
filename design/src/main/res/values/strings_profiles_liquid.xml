@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_active_badge">Active</string>
+    <string name="profile_type_url_subscription">URL Subscription</string>
+    <string name="profile_type_local_file">Local File</string>
+    <string name="profile_type_external">External</string>
+    <string name="profile_format_updated_ago">Updated %s</string>
+    <string name="profile_updated_recently">Updated recently</string>
+    <string name="profile_traffic_used_of_total">Used %1$s / %2$s</string>
+    <string name="profile_traffic_used_only">Used %s</string>
+    <string name="profile_expire_date">Expires %s</string>
+</resources>

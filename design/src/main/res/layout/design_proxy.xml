@@ -19,7 +19,8 @@
             android:layout_height="wrap_content"
             android:layout_gravity="center"
             android:text="@string/proxy_empty_tips"
-            android:textAppearance="@style/TextAppearance.MaterialComponents.Headline6"
+            android:textColor="?attr/colorClashTextSecondary"
+            android:textSize="15sp"
             android:visibility="gone" />
 
         <androidx.viewpager2.widget.ViewPager2
@@ -28,28 +29,36 @@
             android:layout_height="match_parent"
             android:orientation="horizontal" />
 
-        <LinearLayout
+        <!-- 顶部悬浮透明标题栏 + 液态玻璃分段策略组胶囊栏（顶部时完全透明，滚过后显现柔和液态玻璃遮罩） -->
+        <com.github.kr328.clash.design.view.ActivityBarLayout
+            android:id="@+id/activity_bar_layout"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:paddingTop="@{self.surface.insets.top}">
 
-            <com.github.kr328.clash.design.view.ActivityBarLayout
-                android:id="@+id/activity_bar_layout"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingTop="@{self.surface.insets.top}">
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:orientation="vertical">
 
                 <RelativeLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:paddingEnd="@dimen/item_tailing_margin">
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:minHeight="@dimen/toolbar_height"
+                    android:paddingEnd="@dimen/main_padding_horizontal">
 
                     <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_alignParentStart="true"
                         android:layout_centerVertical="true"
-                        android:layout_toStartOf="@id/url_test_layout"
+                        android:layout_toStartOf="@id/header_actions_container"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
@@ -58,95 +67,99 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content" />
 
-                        <!-- 服务未启动离线浏览时的轻提示徽章，不影响节点预选与测速 -->
-                        <com.google.android.material.card.MaterialCardView
+                        <!-- 服务未启动离线浏览时的柔光玻璃轻提示胶囊，不影响节点预选与测速 -->
+                        <FrameLayout
                             android:id="@+id/offline_badge_view"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="8dp"
-                            android:visibility="gone"
-                            app:cardBackgroundColor="?attr/colorClashSurfaceVariant"
-                            app:cardCornerRadius="10dp"
-                            app:cardElevation="0dp"
-                            app:strokeWidth="0dp">
+                            android:visibility="gone">
 
                             <TextView
+                                android:id="@+id/offline_badge_text"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:paddingHorizontal="8dp"
                                 android:paddingVertical="3dp"
                                 android:text="@string/offline"
                                 android:textColor="?attr/colorClashTextSecondary"
-                                android:textSize="11sp"
+                                android:textSize="10.5sp"
                                 android:textStyle="bold" />
-                        </com.google.android.material.card.MaterialCardView>
+                        </FrameLayout>
                     </LinearLayout>
 
-                    <FrameLayout
-                        android:id="@+id/url_test_layout"
+                    <!-- 右侧两枚独立 36dp 圆形液态玻璃快捷按钮（延迟测速 / 更多菜单） -->
+                    <LinearLayout
+                        android:id="@+id/header_actions_container"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_alignParentEnd="true"
                         android:layout_centerVertical="true"
-                        android:layout_marginStart="@dimen/item_tailing_margin"
-                        android:layout_toStartOf="@id/menu_view">
+                        android:layout_marginStart="12dp"
+                        android:clipChildren="false"
+                        android:clipToPadding="false"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
-                        <ImageView
-                            android:id="@+id/url_test_view"
-                            android:layout_width="@dimen/item_tailing_component_size"
-                            android:layout_height="@dimen/item_tailing_component_size"
-                            android:layout_gravity="center"
-                            android:background="?attr/selectableItemBackgroundBorderless"
+                        <FrameLayout
+                            android:id="@+id/url_test_layout"
+                            android:layout_width="@dimen/proxy_header_button_size"
+                            android:layout_height="@dimen/proxy_header_button_size"
+                            android:layout_marginEnd="10dp"
                             android:clickable="true"
                             android:contentDescription="@string/delay_test"
                             android:focusable="true"
-                            android:onClick="@{() -> self.requestUrlTesting()}"
-                            android:padding="@dimen/toolbar_image_action_padding"
-                            android:src="@drawable/ic_baseline_flash_on" />
+                            android:foreground="@drawable/bg_proxy_liquid_circle_ripple"
+                            android:onClick="@{() -> self.requestUrlTesting()}">
 
-                        <ProgressBar
-                            android:id="@+id/url_test_progress_view"
-                            android:layout_width="@dimen/item_tailing_component_size"
-                            android:layout_height="@dimen/item_tailing_component_size"
-                            android:visibility="gone" />
-                    </FrameLayout>
+                            <ImageView
+                                android:id="@+id/url_test_view"
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
+                                android:layout_gravity="center"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_baseline_flash_on" />
 
-                    <ImageView
-                        android:id="@+id/menu_view"
-                        android:layout_width="@dimen/item_tailing_component_size"
-                        android:layout_height="@dimen/item_tailing_component_size"
-                        android:layout_alignParentEnd="true"
-                        android:layout_centerVertical="true"
-                        android:layout_marginStart="@dimen/item_tailing_margin"
-                        android:background="?attr/selectableItemBackgroundBorderless"
-                        android:clickable="true"
-                        android:contentDescription="@string/more"
-                        android:focusable="true"
-                        android:padding="@dimen/toolbar_image_action_padding"
-                        android:src="@drawable/ic_baseline_more_vert" />
+                            <ProgressBar
+                                android:id="@+id/url_test_progress_view"
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
+                                android:layout_gravity="center"
+                                android:indeterminate="true"
+                                android:visibility="gone" />
+                        </FrameLayout>
 
+                        <FrameLayout
+                            android:id="@+id/menu_view"
+                            android:layout_width="@dimen/proxy_header_button_size"
+                            android:layout_height="@dimen/proxy_header_button_size"
+                            android:clickable="true"
+                            android:contentDescription="@string/more"
+                            android:focusable="true"
+                            android:foreground="@drawable/bg_proxy_liquid_circle_ripple">
+
+                            <ImageView
+                                android:id="@+id/menu_icon_view"
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
+                                android:layout_gravity="center"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_baseline_more_vert" />
+                        </FrameLayout>
+                    </LinearLayout>
                 </RelativeLayout>
-            </com.github.kr328.clash.design.view.ActivityBarLayout>
 
-            <com.google.android.material.tabs.TabLayout
-                android:id="@+id/tab_layout_view"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/tab_layout_height"
-                android:alpha="0.98"
-                android:background="?android:windowBackground"
-                app:tabBackground="@android:color/transparent"
-                app:tabIndicatorColor="?attr/colorPrimary"
-                app:tabIndicatorFullWidth="false"
-                app:tabIndicatorHeight="3dp"
-                app:tabMode="scrollable"
-                app:tabSelectedTextColor="?attr/colorPrimary"
-                app:tabTextColor="?attr/colorClashTextSecondary" />
-
-            <View
-                android:id="@+id/elevation_view"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/divider_size"
-                android:background="?attr/colorClashCardBorder" />
-        </LinearLayout>
+                <!-- 悬浮液态玻璃分段策略组栏（替代旧 TabLayout 与硬分割线） -->
+                <com.github.kr328.clash.design.view.LiquidGlassTabBar
+                    android:id="@+id/tab_bar_view"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/proxy_tab_bar_height"
+                    android:layout_marginStart="@dimen/main_padding_horizontal"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginEnd="@dimen/main_padding_horizontal"
+                    android:layout_marginBottom="8dp" />
+            </LinearLayout>
+        </com.github.kr328.clash.design.view.ActivityBarLayout>
 
         <FrameLayout
             android:id="@+id/url_test_float_container"

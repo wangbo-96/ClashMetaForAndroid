@@ -19,6 +19,7 @@
             android:id="@+id/scroll_root"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:overScrollMode="ifContentScrolls"
             android:scrollbars="none">
 
             <LinearLayout
@@ -27,8 +28,77 @@
                 android:clipToPadding="false"
                 android:orientation="vertical"
                 android:paddingHorizontal="@dimen/main_padding_horizontal"
-                android:paddingTop="@{(float) self.surface.insets.top + @dimen/toolbar_height + 6}"
+                android:paddingTop="@{(float) self.surface.insets.top + @dimen/toolbar_height + @dimen/main_card_margin_vertical}"
                 android:paddingBottom="@{(float) self.surface.insets.bottom + self.bottomClearance}">
+
+                <!-- 顶部快捷预览卡：外观与背景（实时色块/壁纸缩略图 + 当前预设与日夜模式） -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/settings_appearance_card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:onClick="@{() -> self.request(Request.StartBackground)}"
+                    app:cardBackgroundColor="?attr/colorSurface"
+                    app:cardCornerRadius="@dimen/main_section_card_radius"
+                    app:cardElevation="0dp"
+                    app:strokeColor="?attr/colorClashCardBorder"
+                    app:strokeWidth="@dimen/card_stroke_width">
+
+                    <LinearLayout
+                        android:id="@+id/settings_appearance_container"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:minHeight="68dp"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="14dp">
+
+                        <View
+                            android:id="@+id/settings_appearance_swatch"
+                            android:layout_width="40dp"
+                            android:layout_height="40dp" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_marginEnd="10dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="@string/settings_liquid_appearance_title"
+                                android:textColor="?attr/colorOnSurface"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/settings_appearance_subtitle"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2.5dp"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:textColor="?attr/colorClashTextSecondary"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:alpha="0.72"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_baseline_chevron_right"
+                            app:tint="?attr/colorClashTextSecondary" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
 
                 <!-- 分组卡片一：核心设置（应用 / 网络 / 覆写 / Meta 特性） -->
                 <com.google.android.material.card.MaterialCardView
@@ -56,21 +126,21 @@
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:minHeight="62dp"
+                            android:minHeight="55dp"
                             android:onClick="@{() -> self.request(Request.StartApp)}"
                             android:orientation="horizontal"
                             android:paddingHorizontal="16dp"
-                            android:paddingVertical="12dp">
+                            android:paddingVertical="10dp">
 
                             <FrameLayout
                                 android:id="@+id/settings_app_badge"
-                                android:layout_width="36dp"
-                                android:layout_height="36dp">
+                                android:layout_width="@dimen/ios_row_badge_size"
+                                android:layout_height="@dimen/ios_row_badge_size">
 
                                 <ImageView
                                     android:id="@+id/settings_app_icon"
-                                    android:layout_width="20dp"
-                                    android:layout_height="20dp"
+                                    android:layout_width="18dp"
+                                    android:layout_height="18dp"
                                     android:layout_gravity="center"
                                     android:importantForAccessibility="no"
                                     android:src="@drawable/ic_baseline_settings"
@@ -78,21 +148,39 @@
                             </FrameLayout>
 
                             <TextView
-                                android:layout_width="0dp"
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="14dp"
-                                android:layout_marginEnd="8dp"
-                                android:layout_weight="1"
                                 android:ellipsize="end"
                                 android:maxLines="1"
                                 android:text="@string/app"
                                 android:textColor="?attr/colorOnSurface"
-                                android:textSize="15sp"
+                                android:textSize="14sp"
                                 android:textStyle="bold" />
+
+                            <FrameLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="10dp"
+                                android:layout_marginEnd="4dp"
+                                android:layout_weight="1">
+
+                                <TextView
+                                    android:id="@+id/settings_app_status"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:gravity="end"
+                                    android:maxLines="1"
+                                    android:text="@string/settings_liquid_dark_mode_auto"
+                                    android:textColor="?attr/colorClashTextSecondary"
+                                    android:textSize="11.5sp" />
+                            </FrameLayout>
 
                             <ImageView
                                 android:layout_width="18dp"
                                 android:layout_height="18dp"
+                                android:alpha="0.72"
                                 android:importantForAccessibility="no"
                                 android:src="@drawable/ic_baseline_chevron_right"
                                 app:tint="?attr/colorClashTextSecondary" />
@@ -101,8 +189,8 @@
                         <View
                             android:id="@+id/divider_1"
                             android:layout_width="match_parent"
-                            android:layout_height="1dp"
-                            android:layout_marginStart="66dp"
+                            android:layout_height="0.75dp"
+                            android:layout_marginStart="64dp"
                             android:layout_marginEnd="16dp"
                             android:background="?attr/colorClashCardBorder" />
 
@@ -114,21 +202,21 @@
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:minHeight="62dp"
+                            android:minHeight="55dp"
                             android:onClick="@{() -> self.request(Request.StartNetwork)}"
                             android:orientation="horizontal"
                             android:paddingHorizontal="16dp"
-                            android:paddingVertical="12dp">
+                            android:paddingVertical="10dp">
 
                             <FrameLayout
                                 android:id="@+id/settings_network_badge"
-                                android:layout_width="36dp"
-                                android:layout_height="36dp">
+                                android:layout_width="@dimen/ios_row_badge_size"
+                                android:layout_height="@dimen/ios_row_badge_size">
 
                                 <ImageView
                                     android:id="@+id/settings_network_icon"
-                                    android:layout_width="20dp"
-                                    android:layout_height="20dp"
+                                    android:layout_width="18dp"
+                                    android:layout_height="18dp"
                                     android:layout_gravity="center"
                                     android:importantForAccessibility="no"
                                     android:src="@drawable/ic_baseline_dns"
@@ -136,21 +224,39 @@
                             </FrameLayout>
 
                             <TextView
-                                android:layout_width="0dp"
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="14dp"
-                                android:layout_marginEnd="8dp"
-                                android:layout_weight="1"
                                 android:ellipsize="end"
                                 android:maxLines="1"
                                 android:text="@string/network"
                                 android:textColor="?attr/colorOnSurface"
-                                android:textSize="15sp"
+                                android:textSize="14sp"
                                 android:textStyle="bold" />
+
+                            <FrameLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="10dp"
+                                android:layout_marginEnd="4dp"
+                                android:layout_weight="1">
+
+                                <TextView
+                                    android:id="@+id/settings_network_status"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:gravity="end"
+                                    android:maxLines="1"
+                                    android:text="@string/settings_liquid_network_vpn"
+                                    android:textColor="?attr/colorClashTextSecondary"
+                                    android:textSize="11.5sp" />
+                            </FrameLayout>
 
                             <ImageView
                                 android:layout_width="18dp"
                                 android:layout_height="18dp"
+                                android:alpha="0.72"
                                 android:importantForAccessibility="no"
                                 android:src="@drawable/ic_baseline_chevron_right"
                                 app:tint="?attr/colorClashTextSecondary" />
@@ -159,8 +265,8 @@
                         <View
                             android:id="@+id/divider_2"
                             android:layout_width="match_parent"
-                            android:layout_height="1dp"
-                            android:layout_marginStart="66dp"
+                            android:layout_height="0.75dp"
+                            android:layout_marginStart="64dp"
                             android:layout_marginEnd="16dp"
                             android:background="?attr/colorClashCardBorder" />
 
@@ -172,21 +278,21 @@
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:minHeight="62dp"
+                            android:minHeight="55dp"
                             android:onClick="@{() -> self.request(Request.StartOverride)}"
                             android:orientation="horizontal"
                             android:paddingHorizontal="16dp"
-                            android:paddingVertical="12dp">
+                            android:paddingVertical="10dp">
 
                             <FrameLayout
                                 android:id="@+id/settings_override_badge"
-                                android:layout_width="36dp"
-                                android:layout_height="36dp">
+                                android:layout_width="@dimen/ios_row_badge_size"
+                                android:layout_height="@dimen/ios_row_badge_size">
 
                                 <ImageView
                                     android:id="@+id/settings_override_icon"
-                                    android:layout_width="20dp"
-                                    android:layout_height="20dp"
+                                    android:layout_width="18dp"
+                                    android:layout_height="18dp"
                                     android:layout_gravity="center"
                                     android:importantForAccessibility="no"
                                     android:src="@drawable/ic_baseline_extension"
@@ -203,12 +309,13 @@
                                 android:maxLines="1"
                                 android:text="@string/override"
                                 android:textColor="?attr/colorOnSurface"
-                                android:textSize="15sp"
+                                android:textSize="14sp"
                                 android:textStyle="bold" />
 
                             <ImageView
                                 android:layout_width="18dp"
                                 android:layout_height="18dp"
+                                android:alpha="0.72"
                                 android:importantForAccessibility="no"
                                 android:src="@drawable/ic_baseline_chevron_right"
                                 app:tint="?attr/colorClashTextSecondary" />
@@ -217,8 +324,8 @@
                         <View
                             android:id="@+id/divider_3"
                             android:layout_width="match_parent"
-                            android:layout_height="1dp"
-                            android:layout_marginStart="66dp"
+                            android:layout_height="0.75dp"
+                            android:layout_marginStart="64dp"
                             android:layout_marginEnd="16dp"
                             android:background="?attr/colorClashCardBorder" />
 
@@ -230,21 +337,21 @@
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:minHeight="62dp"
+                            android:minHeight="55dp"
                             android:onClick="@{() -> self.request(Request.StartMetaFeature)}"
                             android:orientation="horizontal"
                             android:paddingHorizontal="16dp"
-                            android:paddingVertical="12dp">
+                            android:paddingVertical="10dp">
 
                             <FrameLayout
                                 android:id="@+id/settings_meta_badge"
-                                android:layout_width="36dp"
-                                android:layout_height="36dp">
+                                android:layout_width="@dimen/ios_row_badge_size"
+                                android:layout_height="@dimen/ios_row_badge_size">
 
                                 <ImageView
                                     android:id="@+id/settings_meta_icon"
-                                    android:layout_width="20dp"
-                                    android:layout_height="20dp"
+                                    android:layout_width="18dp"
+                                    android:layout_height="18dp"
                                     android:layout_gravity="center"
                                     android:importantForAccessibility="no"
                                     android:src="@drawable/ic_baseline_meta"
@@ -261,12 +368,13 @@
                                 android:maxLines="1"
                                 android:text="@string/meta_features"
                                 android:textColor="?attr/colorOnSurface"
-                                android:textSize="15sp"
+                                android:textSize="14sp"
                                 android:textStyle="bold" />
 
                             <ImageView
                                 android:layout_width="18dp"
                                 android:layout_height="18dp"
+                                android:alpha="0.72"
                                 android:importantForAccessibility="no"
                                 android:src="@drawable/ic_baseline_chevron_right"
                                 app:tint="?attr/colorClashTextSecondary" />
@@ -300,21 +408,21 @@
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:minHeight="62dp"
+                            android:minHeight="55dp"
                             android:onClick="@{() -> self.request(Request.StartHelp)}"
                             android:orientation="horizontal"
                             android:paddingHorizontal="16dp"
-                            android:paddingVertical="12dp">
+                            android:paddingVertical="10dp">
 
                             <FrameLayout
                                 android:id="@+id/settings_help_badge"
-                                android:layout_width="36dp"
-                                android:layout_height="36dp">
+                                android:layout_width="@dimen/ios_row_badge_size"
+                                android:layout_height="@dimen/ios_row_badge_size">
 
                                 <ImageView
                                     android:id="@+id/settings_help_icon"
-                                    android:layout_width="20dp"
-                                    android:layout_height="20dp"
+                                    android:layout_width="18dp"
+                                    android:layout_height="18dp"
                                     android:layout_gravity="center"
                                     android:importantForAccessibility="no"
                                     android:src="@drawable/ic_baseline_help_center"
@@ -331,12 +439,13 @@
                                 android:maxLines="1"
                                 android:text="@string/help"
                                 android:textColor="?attr/colorOnSurface"
-                                android:textSize="15sp"
+                                android:textSize="14sp"
                                 android:textStyle="bold" />
 
                             <ImageView
                                 android:layout_width="18dp"
                                 android:layout_height="18dp"
+                                android:alpha="0.72"
                                 android:importantForAccessibility="no"
                                 android:src="@drawable/ic_baseline_chevron_right"
                                 app:tint="?attr/colorClashTextSecondary" />
@@ -345,8 +454,8 @@
                         <View
                             android:id="@+id/divider_4"
                             android:layout_width="match_parent"
-                            android:layout_height="1dp"
-                            android:layout_marginStart="66dp"
+                            android:layout_height="0.75dp"
+                            android:layout_marginStart="64dp"
                             android:layout_marginEnd="16dp"
                             android:background="?attr/colorClashCardBorder" />
 
@@ -358,60 +467,61 @@
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:minHeight="66dp"
+                            android:minHeight="55dp"
                             android:onClick="@{() -> self.request(Request.CheckUpdate)}"
                             android:orientation="horizontal"
                             android:paddingHorizontal="16dp"
-                            android:paddingVertical="12dp">
+                            android:paddingVertical="10dp">
 
                             <FrameLayout
                                 android:id="@+id/settings_update_badge"
-                                android:layout_width="36dp"
-                                android:layout_height="36dp">
+                                android:layout_width="@dimen/ios_row_badge_size"
+                                android:layout_height="@dimen/ios_row_badge_size">
 
                                 <ImageView
                                     android:id="@+id/settings_update_icon"
-                                    android:layout_width="20dp"
-                                    android:layout_height="20dp"
+                                    android:layout_width="18dp"
+                                    android:layout_height="18dp"
                                     android:layout_gravity="center"
                                     android:importantForAccessibility="no"
                                     android:src="@drawable/ic_baseline_update"
                                     app:tint="?attr/colorClashOnPrimaryContainer" />
                             </FrameLayout>
 
-                            <LinearLayout
-                                android:layout_width="0dp"
+                            <TextView
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="14dp"
-                                android:layout_marginEnd="8dp"
-                                android:layout_weight="1"
-                                android:orientation="vertical">
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="@string/check_update"
+                                android:textColor="?attr/colorOnSurface"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
 
-                                <TextView
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:ellipsize="end"
-                                    android:maxLines="1"
-                                    android:text="@string/check_update"
-                                    android:textColor="?attr/colorOnSurface"
-                                    android:textSize="15sp"
-                                    android:textStyle="bold" />
+                            <FrameLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="10dp"
+                                android:layout_marginEnd="4dp"
+                                android:layout_weight="1">
 
                                 <TextView
                                     android:id="@+id/check_update_subtext"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
                                     android:ellipsize="end"
+                                    android:gravity="end"
                                     android:maxLines="1"
                                     android:text="@string/check_update_summary_idle"
                                     android:textColor="?attr/colorClashTextSecondary"
-                                    android:textSize="12sp" />
-                            </LinearLayout>
+                                    android:textSize="11.5sp" />
+                            </FrameLayout>
 
                             <ImageView
                                 android:layout_width="18dp"
                                 android:layout_height="18dp"
+                                android:alpha="0.72"
                                 android:importantForAccessibility="no"
                                 android:src="@drawable/ic_baseline_chevron_right"
                                 app:tint="?attr/colorClashTextSecondary" />
@@ -420,8 +530,8 @@
                         <View
                             android:id="@+id/divider_5"
                             android:layout_width="match_parent"
-                            android:layout_height="1dp"
-                            android:layout_marginStart="66dp"
+                            android:layout_height="0.75dp"
+                            android:layout_marginStart="64dp"
                             android:layout_marginEnd="16dp"
                             android:background="?attr/colorClashCardBorder" />
 
@@ -433,60 +543,61 @@
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center_vertical"
-                            android:minHeight="66dp"
+                            android:minHeight="55dp"
                             android:onClick="@{() -> self.request(Request.StartAbout)}"
                             android:orientation="horizontal"
                             android:paddingHorizontal="16dp"
-                            android:paddingVertical="12dp">
+                            android:paddingVertical="10dp">
 
                             <FrameLayout
                                 android:id="@+id/settings_about_badge"
-                                android:layout_width="36dp"
-                                android:layout_height="36dp">
+                                android:layout_width="@dimen/ios_row_badge_size"
+                                android:layout_height="@dimen/ios_row_badge_size">
 
                                 <ImageView
                                     android:id="@+id/settings_about_icon"
-                                    android:layout_width="20dp"
-                                    android:layout_height="20dp"
+                                    android:layout_width="18dp"
+                                    android:layout_height="18dp"
                                     android:layout_gravity="center"
                                     android:importantForAccessibility="no"
                                     android:src="@drawable/ic_baseline_info"
                                     app:tint="?attr/colorClashOnPrimaryContainer" />
                             </FrameLayout>
 
-                            <LinearLayout
-                                android:layout_width="0dp"
+                            <TextView
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="14dp"
-                                android:layout_marginEnd="8dp"
-                                android:layout_weight="1"
-                                android:orientation="vertical">
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="@string/about"
+                                android:textColor="?attr/colorOnSurface"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
 
-                                <TextView
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:ellipsize="end"
-                                    android:maxLines="1"
-                                    android:text="@string/about"
-                                    android:textColor="?attr/colorOnSurface"
-                                    android:textSize="15sp"
-                                    android:textStyle="bold" />
+                            <FrameLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="10dp"
+                                android:layout_marginEnd="4dp"
+                                android:layout_weight="1">
 
                                 <TextView
                                     android:id="@+id/about_subtext"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
                                     android:ellipsize="end"
+                                    android:gravity="end"
                                     android:maxLines="1"
                                     android:textColor="?attr/colorClashTextSecondary"
-                                    android:textSize="12sp"
+                                    android:textSize="11.5sp"
                                     android:visibility="gone" />
-                            </LinearLayout>
+                            </FrameLayout>
 
                             <ImageView
                                 android:layout_width="18dp"
                                 android:layout_height="18dp"
+                                android:alpha="0.72"
                                 android:importantForAccessibility="no"
                                 android:src="@drawable/ic_baseline_chevron_right"
                                 app:tint="?attr/colorClashTextSecondary" />

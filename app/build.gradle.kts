@@ -47,27 +47,30 @@ val forceDownloadGeoFiles = (rootProject.findProperty("forceDownloadGeoFiles") a
     ?.equals("true", ignoreCase = true) == true
 
 tasks.register("downloadGeoFiles") {
-    val targetFiles = geoFilesUrls.values.map { File(geoFilesDir, it) }
+    val targetDir = geoFilesDir
+    val urls = geoFilesUrls.toMap()
+    val forceDownload = forceDownloadGeoFiles
+    val targetFiles = urls.values.map { File(targetDir, it) }
 
     // 本地全部规则文件均已存在且非空时直接跳过，避免每次打包重复下载约 31MB
     onlyIf {
-        if (forceDownloadGeoFiles) {
+        if (forceDownload) {
             return@onlyIf true
         }
         targetFiles.any { !it.exists() || it.length() == 0L }
     }
 
     doLast {
-        geoFilesDir.mkdirs()
+        targetDir.mkdirs()
 
-        geoFilesUrls.forEach { (downloadUrl, outputFileName) ->
-            val outputPath = File(geoFilesDir, outputFileName)
-            if (!forceDownloadGeoFiles && outputPath.exists() && outputPath.length() > 0L) {
+        urls.forEach { (downloadUrl, outputFileName) ->
+            val outputPath = File(targetDir, outputFileName)
+            if (!forceDownload && outputPath.exists() && outputPath.length() > 0L) {
                 return@forEach
             }
 
             // 先下载到临时文件再原子替换，避免网络中断留下不完整的损坏文件
-            val tempPath = File(geoFilesDir, "$outputFileName.tmp")
+            val tempPath = File(targetDir, "$outputFileName.tmp")
             val url = URL(downloadUrl)
             try {
                 url.openStream().use { input ->

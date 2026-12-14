@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto">
+<layout xmlns:android="http://schemas.android.com/apk/res/android">
     <data>
         <variable
             name="master"
@@ -16,53 +15,329 @@
         <import type="android.view.View" />
     </data>
 
-    <LinearLayout
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical">
+        android:paddingHorizontal="16dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="14dp">
 
-        <com.github.kr328.clash.design.view.LargeActionLabel
+        <LinearLayout
+            android:id="@+id/sheet_panel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:onClick="@{() -> master.requestUpdate(self, profile)}"
-            android:padding="@dimen/bottom_sheet_menu_items_padding"
-            android:visibility="@{profile.imported &amp;&amp; profile.type != Type.File ? View.VISIBLE : View.GONE}"
-            app:icon="@drawable/ic_baseline_update"
-            app:text="@string/update" />
+            android:orientation="vertical"
+            android:paddingBottom="8dp">
 
-        <com.github.kr328.clash.design.view.LargeActionLabel
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:onClick="@{() -> master.requestEdit(self, profile)}"
-            android:padding="@dimen/bottom_sheet_menu_items_padding"
-            app:icon="@drawable/ic_baseline_edit"
-            app:text="@string/edit" />
+            <!-- 顶部轻盈悬浮拖拽条 -->
+            <View
+                android:id="@+id/sheet_handle"
+                android:layout_width="38dp"
+                android:layout_height="4dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="10dp"
+                android:layout_marginBottom="8dp" />
 
-        <com.github.kr328.clash.design.view.LargeActionLabel
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:onClick="@{() -> master.requestDuplicate(self, profile)}"
-            android:padding="@dimen/bottom_sheet_menu_items_padding"
-            android:visibility="@{profile.imported ? View.VISIBLE : View.GONE}"
-            app:icon="@drawable/ic_baseline_content_copy"
-            app:text="@string/duplicate" />
+            <!-- 配置标题头 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="20dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="12dp">
 
-        <com.github.kr328.clash.design.view.LargeActionLabel
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:onClick="@{() -> master.requestShareQrCode(self, profile)}"
-            android:padding="@dimen/bottom_sheet_menu_items_padding"
-            android:visibility="@{profile.imported &amp;&amp; profile.type == Type.Url &amp;&amp; !profile.source.isEmpty() ? View.VISIBLE : View.GONE}"
-            app:icon="@drawable/baseline_qr_code_scanner"
-            app:text="@string/share_qr_code" />
+                <TextView
+                    android:id="@+id/sheet_profile_name"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@{profile.name}"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
 
-        <com.github.kr328.clash.design.view.LargeActionLabel
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:onClick="@{() -> master.requestDelete(self, profile)}"
-            android:padding="@dimen/bottom_sheet_menu_items_padding"
-            android:theme="@style/ThemeOverlay.ControlColorError"
-            app:icon="@drawable/ic_outline_delete"
-            app:text="@string/delete" />
-    </LinearLayout>
+                <TextView
+                    android:id="@+id/sheet_profile_subtitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="?attr/colorClashTextSecondary"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <View
+                android:id="@+id/divider_header"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginHorizontal="18dp" />
+
+            <androidx.core.widget.NestedScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:overScrollMode="never"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingTop="6dp">
+
+                    <!-- 更新 -->
+                    <LinearLayout
+                        android:id="@+id/action_update"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="6dp"
+                        android:background="@drawable/bg_profile_liquid_row_ripple"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:minHeight="54dp"
+                        android:onClick="@{() -> master.requestUpdate(self, profile)}"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="9dp"
+                        android:visibility="@{profile.imported &amp;&amp; profile.type != Type.File ? View.VISIBLE : View.GONE}">
+
+                        <FrameLayout
+                            android:id="@+id/icon_update_badge"
+                            android:layout_width="@dimen/ios_row_badge_size"
+                            android:layout_height="@dimen/ios_row_badge_size">
+
+                            <ImageView
+                                android:id="@+id/icon_update"
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
+                                android:layout_gravity="center"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_baseline_update" />
+                        </FrameLayout>
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:fontFamily="sans-serif-medium"
+                            android:maxLines="1"
+                            android:text="@string/update"
+                            android:textColor="?attr/colorOnSurface"
+                            android:textSize="14.5sp" />
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/divider_update"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginStart="68dp"
+                        android:layout_marginEnd="20dp"
+                        android:visibility="@{profile.imported &amp;&amp; profile.type != Type.File ? View.VISIBLE : View.GONE}" />
+
+                    <!-- 编辑 -->
+                    <LinearLayout
+                        android:id="@+id/action_edit"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="6dp"
+                        android:background="@drawable/bg_profile_liquid_row_ripple"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:minHeight="54dp"
+                        android:onClick="@{() -> master.requestEdit(self, profile)}"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="9dp">
+
+                        <FrameLayout
+                            android:id="@+id/icon_edit_badge"
+                            android:layout_width="@dimen/ios_row_badge_size"
+                            android:layout_height="@dimen/ios_row_badge_size">
+
+                            <ImageView
+                                android:id="@+id/icon_edit"
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
+                                android:layout_gravity="center"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_baseline_edit" />
+                        </FrameLayout>
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:fontFamily="sans-serif-medium"
+                            android:maxLines="1"
+                            android:text="@string/edit"
+                            android:textColor="?attr/colorOnSurface"
+                            android:textSize="14.5sp" />
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/divider_duplicate"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginStart="68dp"
+                        android:layout_marginEnd="20dp"
+                        android:visibility="@{profile.imported ? View.VISIBLE : View.GONE}" />
+
+                    <!-- 复制 -->
+                    <LinearLayout
+                        android:id="@+id/action_duplicate"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="6dp"
+                        android:background="@drawable/bg_profile_liquid_row_ripple"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:minHeight="54dp"
+                        android:onClick="@{() -> master.requestDuplicate(self, profile)}"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="9dp"
+                        android:visibility="@{profile.imported ? View.VISIBLE : View.GONE}">
+
+                        <FrameLayout
+                            android:id="@+id/icon_duplicate_badge"
+                            android:layout_width="@dimen/ios_row_badge_size"
+                            android:layout_height="@dimen/ios_row_badge_size">
+
+                            <ImageView
+                                android:id="@+id/icon_duplicate"
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
+                                android:layout_gravity="center"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_baseline_content_copy" />
+                        </FrameLayout>
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:fontFamily="sans-serif-medium"
+                            android:maxLines="1"
+                            android:text="@string/duplicate"
+                            android:textColor="?attr/colorOnSurface"
+                            android:textSize="14.5sp" />
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/divider_share_qr"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginStart="68dp"
+                        android:layout_marginEnd="20dp"
+                        android:visibility="@{profile.imported &amp;&amp; profile.type == Type.Url &amp;&amp; !profile.source.isEmpty() ? View.VISIBLE : View.GONE}" />
+
+                    <!-- 二维码分享 -->
+                    <LinearLayout
+                        android:id="@+id/action_share_qr"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="6dp"
+                        android:background="@drawable/bg_profile_liquid_row_ripple"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:minHeight="54dp"
+                        android:onClick="@{() -> master.requestShareQrCode(self, profile)}"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="9dp"
+                        android:visibility="@{profile.imported &amp;&amp; profile.type == Type.Url &amp;&amp; !profile.source.isEmpty() ? View.VISIBLE : View.GONE}">
+
+                        <FrameLayout
+                            android:id="@+id/icon_share_qr_badge"
+                            android:layout_width="@dimen/ios_row_badge_size"
+                            android:layout_height="@dimen/ios_row_badge_size">
+
+                            <ImageView
+                                android:id="@+id/icon_share_qr"
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
+                                android:layout_gravity="center"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/baseline_qr_code_scanner" />
+                        </FrameLayout>
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:fontFamily="sans-serif-medium"
+                            android:maxLines="1"
+                            android:text="@string/share_qr_code"
+                            android:textColor="?attr/colorOnSurface"
+                            android:textSize="14.5sp" />
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/divider_delete"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginHorizontal="18dp"
+                        android:layout_marginVertical="3dp" />
+
+                    <!-- 删除（危险操作红） -->
+                    <LinearLayout
+                        android:id="@+id/action_delete"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="6dp"
+                        android:background="@drawable/bg_profile_liquid_row_ripple"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:minHeight="54dp"
+                        android:onClick="@{() -> master.requestDelete(self, profile)}"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="9dp">
+
+                        <FrameLayout
+                            android:id="@+id/icon_delete_badge"
+                            android:layout_width="@dimen/ios_row_badge_size"
+                            android:layout_height="@dimen/ios_row_badge_size">
+
+                            <ImageView
+                                android:id="@+id/icon_delete"
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
+                                android:layout_gravity="center"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_outline_delete" />
+                        </FrameLayout>
+
+                        <TextView
+                            android:id="@+id/text_delete"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:fontFamily="sans-serif-medium"
+                            android:maxLines="1"
+                            android:text="@string/delete"
+                            android:textColor="@color/color_error"
+                            android:textSize="14.5sp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </androidx.core.widget.NestedScrollView>
+        </LinearLayout>
+    </FrameLayout>
 </layout>

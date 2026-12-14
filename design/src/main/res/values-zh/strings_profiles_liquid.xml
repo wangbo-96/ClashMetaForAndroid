@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_active_badge">使用中</string>
+    <string name="profile_type_url_subscription">URL 订阅</string>
+    <string name="profile_type_local_file">本地文件</string>
+    <string name="profile_type_external">外部配置</string>
+    <string name="profile_format_updated_ago">%s更新</string>
+    <string name="profile_updated_recently">刚刚更新</string>
+    <string name="profile_traffic_used_of_total">已用 %1$s / %2$s</string>
+    <string name="profile_traffic_used_only">已用 %s</string>
+    <string name="profile_expire_date">%s 到期</string>
+</resources>

@@ -88,16 +88,23 @@
     <!-- 首页滚动区域底部预留空间，避免最底部入口被悬浮导航栏遮挡 -->
     <dimen name="main_bottom_nav_clearance">96dp</dimen>
 
-    <!-- 代理节点卡片（大圆角柔和网格） -->
-    <dimen name="proxy_layout_padding">5dp</dimen>
-    <dimen name="proxy_content_padding">16dp</dimen>
-    <dimen name="proxy_content_padding_grid3">12dp</dimen>
-    <dimen name="proxy_text_margin">10dp</dimen>
-    <dimen name="proxy_text_margin_grid3">5dp</dimen>
-    <dimen name="proxy_text_size">12sp</dimen>
-    <dimen name="proxy_text_size_grid3">11sp</dimen>
-    <dimen name="proxy_card_radius">16dp</dimen>
+    <!-- 代理节点卡片（Liquid Glass 8×2 极细小字号紧凑网格） -->
+    <dimen name="proxy_layout_padding">4dp</dimen>
+    <dimen name="proxy_content_padding">10dp</dimen>
+    <dimen name="proxy_content_padding_vertical">7dp</dimen>
+    <dimen name="proxy_content_padding_grid3">8dp</dimen>
+    <dimen name="proxy_content_padding_vertical_grid3">6dp</dimen>
+    <dimen name="proxy_text_margin">5dp</dimen>
+    <dimen name="proxy_text_margin_grid3">4dp</dimen>
+    <dimen name="proxy_text_size">11sp</dimen>
+    <dimen name="proxy_text_size_grid3">10sp</dimen>
+    <dimen name="proxy_subtitle_size">9.5sp</dimen>
+    <dimen name="proxy_subtitle_size_grid3">9sp</dimen>
+    <dimen name="proxy_card_radius">14dp</dimen>
     <dimen name="proxy_card_offset">0dp</dimen>
+    <dimen name="proxy_header_button_size">36dp</dimen>
+    <dimen name="proxy_tab_bar_height">38dp</dimen>
+    <dimen name="proxy_header_extra_height">48dp</dimen>
 
     <!-- 属性页 -->
     <dimen name="properties_element_margin_vertical">2.5dp</dimen>

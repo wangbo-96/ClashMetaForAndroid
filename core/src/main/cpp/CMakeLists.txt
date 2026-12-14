@@ -40,7 +40,7 @@ message(STATUS "version info = ${GIT_VERSION}")
 string(REGEX REPLACE "[ ]+" "" GIT_VERSION "${GIT_VERSION}")
 
 # 保存变量到文件
-configure_file(${CMAKE_CURRENT_SOURCE_DIR}/version.h.in ${CMAKE_CURRENT_SOURCE_DIR}/version.h @ONLY)
+configure_file(${CMAKE_CURRENT_SOURCE_DIR}/version.h.in ${CMAKE_CURRENT_BINARY_DIR}/version.h @ONLY)
 
 project(clash-bridge C)
 
@@ -66,4 +66,5 @@ include_directories("${GO_SOURCE}")
 link_directories("${GO_OUTPUT_BASE}/${CMAKE_ANDROID_ARCH_ABI}")
 
 add_library(bridge SHARED main.c jni_helper.c bridge_helper.c)
+target_include_directories(bridge PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(bridge log clash)

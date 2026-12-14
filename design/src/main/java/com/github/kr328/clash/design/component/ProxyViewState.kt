@@ -8,16 +8,16 @@ import androidx.core.graphics.ColorUtils
 import com.github.kr328.clash.core.model.Proxy
 import com.github.kr328.clash.design.model.ProxyState
 import kotlin.math.absoluteValue
-import kotlin.math.max
 
 /**
- * 代理节点卡片的绘制状态，负责跟踪选中态颜色过渡及延迟语义着色。
+ * 代理节点卡片的绘制状态：
+ * 负责跟踪选中态的液态宝石平滑过渡进度，以及延迟语义胶囊的文字/填充/描边着色。
  */
 class ProxyViewState(
     val config: ProxyViewConfig,
     val proxy: Proxy,
     private val parent: ProxyState,
-    private val link: ProxyState?
+    private val link: ProxyState?,
 ) {
     val paint = TextPaint()
     val rect = Rect()
@@ -30,9 +30,12 @@ class ProxyViewState(
     var controls: Int = config.unselectedControl
     var subtextControls: Int = config.unselectedSubtextControl
     var delayColor: Int = config.unselectedSubtextControl
+    var delayPillBackground: Int = Color.TRANSPARENT
+    var delayPillStroke: Int = Color.TRANSPARENT
     var isSelected: Boolean = false
+    var selectedProgress: Float = 0f
 
-    private var delay: Int = 0
+    private var delay: Int = Int.MIN_VALUE
     private var selected: Boolean = false
     private var parentNow: String = ""
     private var linkNow: String? = null
@@ -65,7 +68,7 @@ class ProxyViewState(
 
         if (delay != proxy.delay) {
             delay = proxy.delay
-            delayText = if (proxy.delay in 0..Short.MAX_VALUE) proxy.delay.toString() else ""
+            delayText = if (proxy.delay in 1..Short.MAX_VALUE) "${proxy.delay} ms" else ""
         }
 
         if (parentNow !== parent.now) {
@@ -74,85 +77,77 @@ class ProxyViewState(
         }
 
         isSelected = selected
-        controls = if (selected) config.selectedControl else config.unselectedControl
-        subtextControls = if (selected) {
-            ColorUtils.setAlphaComponent(config.selectedControl, 210)
-        } else {
-            config.unselectedSubtextControl
-        }
-        delayColor = resolveDelayColor()
-
+        val targetProgress = if (selected) 1f else 0f
         if (snap) {
-            background = if (selected) config.selectedBackground else config.unselectedBackground
-        } else {
-            val target = if (selected) config.selectedBackground else config.unselectedBackground
-
-            if (background != target) {
-                val sa = Color.alpha(background)
-                val sr = Color.red(background)
-                val sg = Color.green(background)
-                val sb = Color.blue(background)
-
-                val ta = Color.alpha(target)
-                val tr = Color.red(target)
-                val tg = Color.green(target)
-                val tb = Color.blue(target)
-
-                val da = ta - sa
-                val dr = tr - sr
-                val dg = tg - sg
-                val db = tb - sb
-
-                val max = max(
-                    da.absoluteValue,
-                    max(
-                        dr.absoluteValue,
-                        max(
-                            dg.absoluteValue,
-                            db.absoluteValue
-                        )
-                    )
-                )
-
-                val frameOffset = frameTime - lastFrameTime
-
-                val colorOffset = (frameOffset / max.toFloat().coerceAtLeast(0.001f))
-                    .coerceIn(0.0f, 1.0f)
-
-                background = if (colorOffset > 0.999f) {
-                    target
-                } else {
-                    Color.argb(
-                        (sa + da * colorOffset).toInt(),
-                        (sr + dr * colorOffset).toInt(),
-                        (sg + dg * colorOffset).toInt(),
-                        (sb + db * colorOffset).toInt()
-                    )
-                }
-
+            selectedProgress = targetProgress
+        } else if (selectedProgress != targetProgress) {
+            val deltaMs = (frameTime - lastFrameTime).coerceIn(1L, 48L)
+            val step = deltaMs / TRANSITION_DURATION_MS
+            val diff = targetProgress - selectedProgress
+            selectedProgress = if (diff.absoluteValue <= step) {
+                targetProgress
+            } else {
+                (selectedProgress + if (diff > 0f) step else -step).coerceIn(0f, 1f)
+            }
+            if (selectedProgress != targetProgress) {
                 invalidate = true
             }
         }
 
-        lastFrameTime = frameTime
+        val p = selectedProgress
+        background = ColorUtils.blendARGB(config.unselectedBackground, config.selectedBackground, p)
+        controls = ColorUtils.blendARGB(config.unselectedControl, config.selectedControl, p)
+        val selectedSubtext = ColorUtils.setAlphaComponent(config.selectedControl, 218)
+        subtextControls = ColorUtils.blendARGB(config.unselectedSubtextControl, selectedSubtext, p)
+        resolveDelayPillStyle(p)
 
+        lastFrameTime = frameTime
         return invalidate
     }
 
     /**
-     * 未选中卡片按延迟区间区分语义色，选中卡片保持高对比度主文字色。
+     * 按延迟区间计算胶囊语义色：
+     * - 未选中：≤100ms 薄荷绿 / ≤300ms 琥珀黄 / >300ms 珊瑚红（浅色加深、暗夜提亮保证锐利对比）；
+     * - 选中态：切换为透白磨砂玻璃胶囊 + 纯白文字，并随 selectedProgress 平滑过渡。
      */
-    private fun resolveDelayColor(): Int {
-        if (selected) {
-            return config.selectedControl
-        }
+    private fun resolveDelayPillStyle(progress: Float) {
         if (delay !in 1..Short.MAX_VALUE) {
-            return config.unselectedSubtextControl
+            delayColor = config.unselectedSubtextControl
+            delayPillBackground = Color.TRANSPARENT
+            delayPillStroke = Color.TRANSPARENT
+            return
         }
-        return when {
+
+        val semanticBase = when {
             delay <= 100 -> config.delayFastColor
             delay <= 300 -> config.delayMediumColor
             else -> config.delaySlowColor
         }
+
+        val unselectedText = if (config.isNight) {
+            ColorUtils.blendARGB(semanticBase, Color.WHITE, 0.30f)
+        } else {
+            ColorUtils.blendARGB(semanticBase, Color.BLACK, 0.22f)
+        }
+        val unselectedBg = ColorUtils.setAlphaComponent(
+            semanticBase,
+            if (config.isNight) 46 else 34
+        )
+        val unselectedStroke = ColorUtils.setAlphaComponent(
+            semanticBase,
+            if (config.isNight) 72 else 48
+        )
+
+        val selectedText = config.selectedControl
+        val selectedBg = Color.argb(if (config.isNight) 62 else 68, 255, 255, 255)
+        val selectedStroke = Color.argb(if (config.isNight) 104 else 118, 255, 255, 255)
+
+        delayColor = ColorUtils.blendARGB(unselectedText, selectedText, progress)
+        delayPillBackground = ColorUtils.blendARGB(unselectedBg, selectedBg, progress)
+        delayPillStroke = ColorUtils.blendARGB(unselectedStroke, selectedStroke, progress)
+    }
+
+    companion object {
+        private const val TRANSITION_DURATION_MS = 180f
     }
 }
