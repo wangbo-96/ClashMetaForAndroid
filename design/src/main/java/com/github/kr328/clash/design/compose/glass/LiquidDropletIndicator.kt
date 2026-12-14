@@ -1,0 +1,942 @@
+package com.github.kr328.clash.design.compose.glass
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
+import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
+import com.github.kr328.clash.design.compose.theme.LocalIsNight
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.emptyBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/**
+ * 仿 iOS 26 三段三次贝塞尔液态水滴物理状态机（忠实移植自 `LiquidGlassIndicatorView`）：
+ * - 第一段：快速聚拢为饱满圆珠 `(0.40, 0.00, 0.20, 1.00)`；
+ * - 第二段：随速度带拖尾张力顺滑滚滑 `(0.36, 0.00, 0.22, 1.00)`；
+ * - 第三段：带 `y1 = 1.28` 过冲弹性回弹舒展落位 `(0.22, 1.28, 0.36, 1.00)`；
+ * - 支持按压蓄势、指尖跟手横向拖拽选页与 60/120Hz `withFrameNanos` 零分配帧驱动。
+ */
+@Stable
+class LiquidDropletState(
+    internal val density: Float,
+    var restInsetVerticalDp: Float = 5f,
+    var maxCornerRadiusDp: Float = 20f,
+) {
+    private enum class MotionMode {
+        Idle,
+        RollingTransition,
+        SpreadOnly,
+        Dragging,
+        Pressing,
+    }
+
+    var initialized by mutableStateOf(false)
+        private set
+    var currentCenterX by mutableFloatStateOf(0f)
+        private set
+    var currentWidth by mutableFloatStateOf(0f)
+        private set
+    var beadFactor by mutableFloatStateOf(0f)
+        private set
+    var rollPhaseRad by mutableFloatStateOf(0f)
+        private set
+    var smoothedVelocityX by mutableFloatStateOf(0f)
+        private set
+    var isDragging by mutableStateOf(false)
+        private set
+
+    internal var trackHeightPx: Float = 0f
+    internal var animationToken by mutableIntStateOf(0)
+        private set
+    internal var isAnimating by mutableStateOf(false)
+        private set
+
+    private var motionMode: MotionMode = MotionMode.Idle
+    private var animStartTimeMs: Long = 0L
+    private var animDurationMs: Long = 450L
+    private var lastFrameNanos: Long = 0L
+    private var animStartCenterX: Float = 0f
+    private var animStartWidth: Float = 0f
+    private var animStartBeadFactor: Float = 0f
+    private var targetCenterX: Float = 0f
+    private var targetWidth: Float = 0f
+
+    /**
+     * 瞬间落位到指定槽位区间（初次布局、配置变化或随 ViewPager/HorizontalPager 1:1 滑动时使用）。
+     */
+    fun snapTo(left: Float, right: Float) {
+        if (right <= left) return
+        val center = (left + right) * 0.5f
+        val width = right - left
+        currentCenterX = center
+        currentWidth = width
+        targetCenterX = center
+        targetWidth = width
+        beadFactor = 0f
+        smoothedVelocityX = 0f
+        isDragging = false
+        motionMode = MotionMode.Idle
+        isAnimating = false
+        initialized = true
+    }
+
+    /**
+     * 启动三段三次贝塞尔液态切换动画（缩珠 → 滚滑 → 弹性过冲摊开）。
+     */
+    fun animateTo(left: Float, right: Float, nowMs: Long = android.os.SystemClock.uptimeMillis()) {
+        if (right <= left) return
+        if (!initialized) {
+            snapTo(left, right)
+            return
+        }
+
+        val newCenter = (left + right) * 0.5f
+        val newWidth = right - left
+        val distance = abs(newCenter - currentCenterX)
+
+        animStartTimeMs = nowMs
+        animStartCenterX = currentCenterX
+        animStartWidth = currentWidth
+        animStartBeadFactor = beadFactor
+        targetCenterX = newCenter
+        targetWidth = newWidth
+        isDragging = false
+
+        if (distance < density * 8f) {
+            motionMode = MotionMode.SpreadOnly
+            animDurationMs = 250L
+        } else {
+            val slotsMoved = (distance / newWidth.coerceAtLeast(1f)).coerceIn(1f, 3f)
+            motionMode = MotionMode.RollingTransition
+            animDurationMs = 440L + ((slotsMoved - 1f) * 55f).toLong()
+        }
+        startAnimationLoop()
+    }
+
+    /**
+     * 按住横向拖动时聚拢为紧贴指尖滚动的小液珠。
+     */
+    fun dragTo(centerX: Float, slotWidth: Float, minLeft: Float, maxRight: Float) {
+        if (slotWidth <= 0f) return
+        val beadW = computeBeadWidth(slotWidth)
+        val half = beadW * 0.5f
+        val clampedCenter = centerX.coerceIn(
+            minLeft + half,
+            (maxRight - half).coerceAtLeast(minLeft + half)
+        )
+
+        targetCenterX = clampedCenter
+        targetWidth = slotWidth
+        isDragging = true
+        motionMode = MotionMode.Dragging
+        if (!initialized) {
+            currentCenterX = clampedCenter
+            currentWidth = beadW
+            beadFactor = 1f
+            initialized = true
+        }
+        startAnimationLoop()
+    }
+
+    /**
+     * 手指轻按蓄势交互：按下时向内微微聚拢，松开未切换时回弹摊开。
+     */
+    fun setPressing(pressing: Boolean) {
+        if (!initialized) return
+        if (pressing) {
+            if (motionMode == MotionMode.Idle || motionMode == MotionMode.SpreadOnly) {
+                motionMode = MotionMode.Pressing
+                startAnimationLoop()
+            }
+        } else if (motionMode == MotionMode.Pressing) {
+            animateTo(targetCenterX - targetWidth * 0.5f, targetCenterX + targetWidth * 0.5f)
+        }
+    }
+
+    /**
+     * 计算指定槽位 `[slotLeft, slotRight]` 当前受液滴中心覆盖的接近度 `[0f, 1f]`，
+     * 用于平滑插值文字/图标高亮色与轻弹微缩放。
+     */
+    fun proximityForSlot(slotLeft: Float, slotRight: Float): Float {
+        if (!initialized) return 0f
+        val span = (slotRight - slotLeft).coerceAtLeast(1f)
+        val slotCenter = (slotLeft + slotRight) * 0.5f
+        return (1f - abs(currentCenterX - slotCenter) / span).coerceIn(0f, 1f)
+    }
+
+    private fun computeBeadWidth(slotWidth: Float): Float {
+        val restHeight = (trackHeightPx - density * restInsetVerticalDp * 2f)
+            .coerceAtLeast(density * 30f)
+        val idealBead = restHeight * 1.12f
+        return idealBead.coerceIn(density * 34f, (slotWidth * 0.62f).coerceAtLeast(density * 34f))
+    }
+
+    private fun startAnimationLoop() {
+        if (!isAnimating) {
+            lastFrameNanos = 0L
+            isAnimating = true
+            animationToken++
+        }
+    }
+
+    internal fun stepFrame(frameNanos: Long): Boolean {
+        val dt = if (lastFrameNanos == 0L) {
+            1f / 60f
+        } else {
+            (((frameNanos - lastFrameNanos) / 1_000_000f).coerceIn(1f, 32f)) / 1000f
+        }
+        lastFrameNanos = frameNanos
+
+        val nowMs = android.os.SystemClock.uptimeMillis()
+        val prevCenterX = currentCenterX
+        var finished = false
+
+        when (motionMode) {
+            MotionMode.RollingTransition -> {
+                val rawT = ((nowMs - animStartTimeMs).toFloat() / animDurationMs.toFloat()).coerceIn(0f, 1f)
+                val beadW = computeBeadWidth(targetWidth)
+                val totalDelta = targetCenterX - animStartCenterX
+
+                val shrinkEnd = if (animStartBeadFactor > 0.7f) 0.08f else 0.25f
+                val rollEnd = 0.72f
+
+                if (rawT < shrinkEnd) {
+                    val u = rawT / shrinkEnd
+                    val k = evaluateCubicBezierY(u, 0.40f, 0.00f, 0.20f, 1.00f)
+                    currentWidth = lerpFloat(animStartWidth, beadW, k)
+                    currentCenterX = animStartCenterX + totalDelta * (0.06f * k * k)
+                    beadFactor = lerpFloat(animStartBeadFactor, 1f, k)
+                } else if (rawT < rollEnd) {
+                    val u = (rawT - shrinkEnd) / (rollEnd - shrinkEnd)
+                    val k = evaluateCubicBezierY(u, 0.36f, 0.00f, 0.22f, 1.00f)
+                    currentCenterX = lerpFloat(animStartCenterX + totalDelta * 0.06f, targetCenterX, k)
+                    val stretch = 1f + 0.10f * sin(u * PI).toFloat()
+                    currentWidth = beadW * stretch
+                    beadFactor = 1f
+                } else {
+                    val u = ((rawT - rollEnd) / (1f - rollEnd)).coerceIn(0f, 1f)
+                    val spread = evaluateCubicBezierY(u, 0.22f, 1.28f, 0.36f, 1.00f)
+                    val relax = evaluateCubicBezierY(u, 0.25f, 0.10f, 0.25f, 1.00f)
+                    currentCenterX = targetCenterX
+                    currentWidth = lerpFloat(beadW, targetWidth, spread).coerceAtLeast(beadW * 0.9f)
+                    beadFactor = (1f - relax).coerceIn(0f, 1f)
+                }
+
+                if (rawT >= 1f) {
+                    currentCenterX = targetCenterX
+                    currentWidth = targetWidth
+                    beadFactor = 0f
+                    smoothedVelocityX = 0f
+                    motionMode = MotionMode.Idle
+                    finished = true
+                }
+            }
+
+            MotionMode.SpreadOnly -> {
+                val rawT = ((nowMs - animStartTimeMs).toFloat() / animDurationMs.toFloat()).coerceIn(0f, 1f)
+                val spread = evaluateCubicBezierY(rawT, 0.22f, 1.24f, 0.36f, 1.00f)
+                val relax = evaluateCubicBezierY(rawT, 0.25f, 0.10f, 0.25f, 1.00f)
+                currentCenterX = lerpFloat(animStartCenterX, targetCenterX, relax)
+                currentWidth = lerpFloat(animStartWidth, targetWidth, spread)
+                beadFactor = lerpFloat(animStartBeadFactor, 0f, relax)
+
+                if (rawT >= 1f) {
+                    currentCenterX = targetCenterX
+                    currentWidth = targetWidth
+                    beadFactor = 0f
+                    smoothedVelocityX = 0f
+                    motionMode = MotionMode.Idle
+                    finished = true
+                }
+            }
+
+            MotionMode.Dragging -> {
+                val beadW = computeBeadWidth(targetWidth) * 1.06f
+                val followLerp = (dt * 24f).coerceAtMost(1f)
+                val shapeLerp = (dt * 18f).coerceAtMost(1f)
+                currentCenterX += (targetCenterX - currentCenterX) * followLerp
+                currentWidth += (beadW - currentWidth) * shapeLerp
+                beadFactor += (1f - beadFactor) * shapeLerp
+            }
+
+            MotionMode.Pressing -> {
+                val pressedWidth = targetWidth * 0.88f
+                val lerpStep = (dt * 18f).coerceAtMost(1f)
+                currentWidth += (pressedWidth - currentWidth) * lerpStep
+                beadFactor += (0.38f - beadFactor) * lerpStep
+                if (abs(pressedWidth - currentWidth) < 0.4f && abs(0.38f - beadFactor) < 0.01f) {
+                    finished = true
+                }
+            }
+
+            MotionMode.Idle -> {
+                finished = true
+            }
+        }
+
+        val deltaX = currentCenterX - prevCenterX
+        val instantVelocityX = deltaX / dt.coerceAtLeast(0.001f)
+        smoothedVelocityX += (instantVelocityX - smoothedVelocityX) * (dt * 18f).coerceAtMost(1f)
+
+        val beadRadius = (computeBeadWidth(targetWidth) * 0.5f).coerceAtLeast(10f)
+        rollPhaseRad = (rollPhaseRad + deltaX / beadRadius) % (2f * PI.toFloat())
+
+        if (finished) {
+            isAnimating = false
+        }
+        return !finished
+    }
+}
+
+@Composable
+fun rememberLiquidDropletState(
+    restInsetVertical: Dp = 5.dp,
+    maxCornerRadius: Dp = 20.dp,
+): LiquidDropletState {
+    val density = LocalDensity.current.density
+    return remember(density, restInsetVertical, maxCornerRadius) {
+        LiquidDropletState(
+            density = density,
+            restInsetVerticalDp = restInsetVertical.value,
+            maxCornerRadiusDp = maxCornerRadius.value,
+        )
+    }
+}
+
+/**
+ * 独立的三次贝塞尔液态水滴指示器绘制层：
+ * 既可单独挂载在自定义槽位轨道（如策略组横向滚动标签栏）中，也可配合 [LiquidDropletTrack] 叠加内层透镜折射。
+ */
+@Composable
+fun LiquidDropletIndicator(
+    state: LiquidDropletState,
+    modifier: Modifier = Modifier,
+    emphasized: Boolean = false,
+) {
+    val colors = ClashLiquidTheme.colors
+    val isNight = LocalIsNight.current
+    val density = LocalDensity.current.density
+
+    LaunchedEffect(state, state.animationToken) {
+        while (state.isAnimating) {
+            val keepGoing = withFrameNanos { frameNanos ->
+                state.stepFrame(frameNanos)
+            }
+            if (!keepGoing) break
+        }
+    }
+
+    val dropletPath = remember { Path() }
+    val shadowPath = remember { Path() }
+    val innerRimPath = remember { Path() }
+    val outerRimPath = remember { Path() }
+
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .onSizeChanged { size -> state.trackHeightPx = size.height.toFloat() }
+    ) {
+        if (!state.initialized || size.height <= 0f || state.currentWidth <= 1f) return@Canvas
+
+        val w = size.width
+        val h = size.height
+        val bead = state.beadFactor
+        val restInsetVertical = density * state.restInsetVerticalDp
+        val extraVertical = density * 2.6f * bead
+
+        val halfWidth = state.currentWidth * 0.5f
+        val left = (state.currentCenterX - halfWidth).coerceAtLeast(density * 2.5f)
+        val right = (state.currentCenterX + halfWidth).coerceAtMost(w - density * 2.5f)
+        val top = (restInsetVertical - extraVertical).coerceAtLeast(density * 2.0f)
+        val bottom = (h - restInsetVertical + extraVertical).coerceAtMost(h - density * 2.0f)
+
+        val pillWidth = (right - left).coerceAtLeast(2f)
+        val pillHeight = (bottom - top).coerceAtLeast(2f)
+
+        val restRadius = min(pillHeight * 0.5f, density * state.maxCornerRadiusDp)
+        val beadRadius = min(pillWidth, pillHeight) * 0.5f
+        val radius = lerpFloat(restRadius, beadRadius, bead)
+        val velocityBias = (state.smoothedVelocityX / (density * 1100f)).coerceIn(-1f, 1f)
+
+        // 1. 贝塞尔柔光底影
+        val shadowOffsetY = density * (2.0f + 1.8f * bead)
+        buildLiquidDropletPath(
+            outPath = shadowPath,
+            left = left + density * 1.2f,
+            top = top + shadowOffsetY,
+            right = right - density * 1.2f,
+            bottom = bottom + shadowOffsetY,
+            cornerRadius = radius,
+            bead = bead,
+            velocityBias = velocityBias,
+            density = density,
+        )
+        val shadowColor = if (isNight) {
+            Color.Black.copy(alpha = (72f + 34f * bead) / 255f)
+        } else {
+            colors.primary.copy(alpha = (22f + 20f * bead) / 255f)
+        }
+        drawPath(path = shadowPath, color = shadowColor)
+
+        // 2. 主三次贝塞尔液滴轮廓与水晶内体
+        buildLiquidDropletPath(
+            outPath = dropletPath,
+            left = left,
+            top = top,
+            right = right,
+            bottom = bottom,
+            cornerRadius = radius,
+            bead = bead,
+            velocityBias = velocityBias,
+            density = density,
+        )
+
+        val bodyTop: Color
+        val bodyMid: Color
+        val bodyBottom: Color
+        if (emphasized) {
+            bodyTop = lerp(colors.primary, Color.White, 0.24f)
+                .copy(alpha = ((224f + 22f * bead).coerceAtMost(255f)) / 255f)
+            bodyMid = colors.primary
+                .copy(alpha = ((204f + 26f * bead).coerceAtMost(245f)) / 255f)
+            bodyBottom = lerp(colors.primary, Color.Black, if (isNight) 0.16f else 0.08f)
+                .copy(alpha = ((226f + 20f * bead).coerceAtMost(255f)) / 255f)
+        } else if (isNight) {
+            bodyTop = lerp(Color.White, colors.primary, 0.34f)
+                .copy(alpha = (80f + 28f * bead) / 255f)
+            bodyMid = colors.primary.copy(alpha = (46f + 18f * bead) / 255f)
+            bodyBottom = lerp(colors.primaryContainer, colors.primary, 0.48f)
+                .copy(alpha = (86f + 28f * bead) / 255f)
+        } else {
+            bodyTop = lerp(Color.White, colors.primaryContainer, 0.42f)
+                .copy(alpha = (178f + 28f * bead) / 255f)
+            bodyMid = colors.primaryContainer.copy(alpha = (112f + 24f * bead) / 255f)
+            bodyBottom = lerp(Color.White, colors.primary, 0.18f)
+                .copy(alpha = (154f + 28f * bead) / 255f)
+        }
+
+        drawPath(
+            path = dropletPath,
+            brush = Brush.verticalGradient(
+                0f to bodyTop,
+                0.52f to bodyMid,
+                1f to bodyBottom,
+                startY = top,
+                endY = bottom,
+            ),
+        )
+
+        // 3. 滚动液珠流转光斑 + 4. 顶部弧形液面高光
+        clipPath(dropletPath) {
+            val cx = (left + right) * 0.5f
+            val rollOffsetX = sin(state.rollPhaseRad) * (pillWidth * 0.18f * bead) +
+                velocityBias * pillWidth * 0.16f
+            val rollOffsetY = (0.28f + 0.07f * cos(state.rollPhaseRad) * bead) * pillHeight
+            val glowRadius = max(pillWidth * 0.60f, pillHeight * 0.85f).coerceAtLeast(1f)
+
+            drawPath(
+                path = dropletPath,
+                brush = Brush.radialGradient(
+                    0f to Color.White.copy(
+                        alpha = (if (isNight) 94f + 44f * bead else 206f + 38f * bead) / 255f
+                    ),
+                    0.54f to colors.primary.copy(alpha = (if (isNight) 42f else 28f) / 255f),
+                    1f to Color.Transparent,
+                    center = Offset(cx + rollOffsetX, top + rollOffsetY),
+                    radius = glowRadius,
+                ),
+            )
+
+            val domeInsetX = min(density * 5f, pillWidth * 0.16f)
+            val domeTop = top + density * 1.4f
+            val domeBottom = top + pillHeight * 0.46f
+            if (domeBottom > domeTop && right - left > domeInsetX * 2f) {
+                val domeCorner = radius * 0.7f
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(
+                                alpha = (if (isNight) 84f + 34f * bead else 216f + 32f * bead) / 255f
+                            ),
+                            Color.Transparent,
+                        ),
+                        startY = domeTop,
+                        endY = domeBottom,
+                    ),
+                    topLeft = Offset(left + domeInsetX, domeTop),
+                    size = Size(right - left - domeInsetX * 2f, domeBottom - domeTop),
+                    cornerRadius = CornerRadius(domeCorner, domeCorner),
+                )
+            }
+        }
+
+        // 5. 内部下缘主题色焦散光带
+        val innerInset = density * 1.6f
+        buildLiquidDropletPath(
+            outPath = innerRimPath,
+            left = left + innerInset,
+            top = top + innerInset,
+            right = right - innerInset,
+            bottom = bottom - innerInset,
+            cornerRadius = (radius - innerInset).coerceAtLeast(2f),
+            bead = bead,
+            velocityBias = velocityBias,
+            density = density,
+        )
+        drawPath(
+            path = innerRimPath,
+            brush = Brush.linearGradient(
+                0f to Color.Transparent,
+                0.65f to colors.primary.copy(alpha = (if (isNight) 96f else 72f) / 255f),
+                1f to Color.White.copy(alpha = (if (isNight) 88f else 192f) / 255f),
+                start = Offset(left, top),
+                end = Offset(right, bottom),
+            ),
+            style = Stroke(width = density * 1.0f),
+        )
+
+        // 6. 外圈双面菲涅尔反光细边
+        val outerStrokeWidth = density * 1.25f
+        val halfStroke = outerStrokeWidth * 0.5f
+        buildLiquidDropletPath(
+            outPath = outerRimPath,
+            left = left + halfStroke,
+            top = top + halfStroke,
+            right = right - halfStroke,
+            bottom = bottom - halfStroke,
+            cornerRadius = (radius - halfStroke).coerceAtLeast(2f),
+            bead = bead,
+            velocityBias = velocityBias,
+            density = density,
+        )
+        drawPath(
+            path = outerRimPath,
+            brush = Brush.linearGradient(
+                0f to Color.White.copy(
+                    alpha = (if (isNight) 168f + 48f * bead else 255f) / 255f
+                ),
+                0.5f to colors.primary.copy(alpha = (if (isNight) 74f else 52f) / 255f),
+                1f to Color.White.copy(
+                    alpha = (if (isNight) 126f + 44f * bead else 242f) / 255f
+                ),
+                start = Offset(left, top),
+                end = Offset(right, bottom),
+            ),
+            style = Stroke(width = outerStrokeWidth),
+        )
+    }
+}
+
+/**
+ * 完整的等宽分段液态玻璃轨道（供底部 4 页签悬浮导航栏、首页 3 段模式条直接复用）：
+ * - 完整支持点击三段贝塞尔滚滑、按压蓄势、按住横向拖拽滑珠选页与重复点击回调；
+ * - 在 Android 13+ ([GlassRenderTier.FullRefraction]) 下通过内层嵌套 `itemsBackdrop` + `lens`
+ *   对下方图标与文案施加实时透镜放大折光与轻微边缘色散，复刻 iOS 26 悬浮胶囊滚珠物理观感。
+ */
+@Composable
+fun LiquidDropletTrack(
+    itemCount: Int,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    onReselect: ((Int) -> Unit)? = null,
+    state: LiquidDropletState = rememberLiquidDropletState(),
+    emphasized: Boolean = false,
+    horizontalPadding: Dp = 4.dp,
+    enableNestedLensRefraction: Boolean = true,
+    itemContent: @Composable (index: Int, proximity: Float, swell: Float) -> Unit,
+) {
+    if (itemCount <= 0) return
+
+    val densityObj = LocalDensity.current
+    val glassTier = LocalGlassRenderTier.current
+    val padPx = with(densityObj) { horizontalPadding.toPx() }
+    var trackSize by remember { mutableStateOf(IntSize.Zero) }
+
+    val currentSelectedIndex by rememberUpdatedState(selectedIndex.coerceIn(0, itemCount - 1))
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val currentOnReselect by rememberUpdatedState(onReselect)
+
+    // 外部 selectedIndex 或尺寸变化时自动校准或触发滚滑动效
+    LaunchedEffect(trackSize.width, currentSelectedIndex, itemCount) {
+        val totalW = trackSize.width.toFloat()
+        val contentW = (totalW - padPx * 2f).coerceAtLeast(0f)
+        if (contentW <= 0f) return@LaunchedEffect
+        val slotW = contentW / itemCount.toFloat()
+        val left = padPx + slotW * currentSelectedIndex
+        val right = left + slotW
+        if (!state.initialized) {
+            state.snapTo(left, right)
+        } else if (!state.isDragging) {
+            state.animateTo(left, right)
+        }
+    }
+
+    val nestedItemsBackdrop = rememberLayerBackdrop()
+    val useNestedLens = enableNestedLensRefraction &&
+        !emphasized &&
+        glassTier.usesLensRefraction
+
+    Box(
+        modifier = modifier
+            .onSizeChanged {
+                trackSize = it
+                state.trackHeightPx = it.height.toFloat()
+            }
+            .pointerInput(itemCount, padPx) {
+                val touchSlop = viewConfiguration.touchSlop
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val totalW = size.width.toFloat()
+                    val contentW = (totalW - padPx * 2f).coerceAtLeast(1f)
+                    val slotW = contentW / itemCount.toFloat()
+
+                    val downX = down.position.x
+                    var dragging = false
+                    var lastX = downX
+                    state.setPressing(true)
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                            ?: event.changes.firstOrNull()
+                            ?: break
+
+                        if (!change.pressed) {
+                            val clampedX = lastX.coerceIn(padPx, padPx + contentW)
+                            val targetIndex = ((clampedX - padPx) / slotW)
+                                .toInt()
+                                .coerceIn(0, itemCount - 1)
+                            val left = padPx + slotW * targetIndex
+                            val right = left + slotW
+
+                            state.setPressing(false)
+                            if (dragging) {
+                                state.animateTo(left, right)
+                                if (targetIndex == currentSelectedIndex) {
+                                    currentOnReselect?.invoke(targetIndex)
+                                } else {
+                                    currentOnSelect(targetIndex)
+                                }
+                            } else if (targetIndex == currentSelectedIndex) {
+                                state.animateTo(left, right)
+                                currentOnReselect?.invoke(targetIndex)
+                            } else {
+                                state.animateTo(left, right)
+                                currentOnSelect(targetIndex)
+                            }
+                            break
+                        }
+
+                        lastX = change.position.x
+                        if (!dragging && abs(lastX - downX) > touchSlop) {
+                            dragging = true
+                        }
+                        if (dragging) {
+                            change.consume()
+                            val clampedX = lastX.coerceIn(padPx, padPx + contentW)
+                            state.dragTo(
+                                centerX = clampedX,
+                                slotWidth = slotW,
+                                minLeft = padPx,
+                                maxRight = padPx + contentW,
+                            )
+                        }
+                    }
+                }
+            }
+    ) {
+        // 底层：将液滴内体 + 槽位内容合入嵌套 Backdrop，以便 AGSL 透镜产生真实的图标/文字边缘折射
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (useNestedLens) Modifier.layerBackdrop(nestedItemsBackdrop) else Modifier
+                )
+        ) {
+            LiquidDropletIndicator(
+                state = state,
+                emphasized = emphasized,
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = horizontalPadding),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val totalW = trackSize.width.toFloat()
+                val contentW = (totalW - padPx * 2f).coerceAtLeast(1f)
+                val slotW = contentW / itemCount.toFloat()
+
+                for (index in 0 until itemCount) {
+                    val slotLeft = padPx + slotW * index
+                    val slotRight = slotLeft + slotW
+                    val proximity = if (state.initialized) {
+                        state.proximityForSlot(slotLeft, slotRight)
+                    } else if (index == currentSelectedIndex) {
+                        1f
+                    } else {
+                        0f
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        itemContent(index, proximity, state.beadFactor)
+                    }
+                }
+            }
+        }
+
+        // 顶层透明光学透镜层（仅 Android 13+ FullRefraction 且非强调色模式）：
+        // 中心保持文字锐利可读，边缘与滚珠移动时产生真实透镜折光与微妙色散
+        if (useNestedLens && state.initialized && trackSize.height > 0 && state.currentWidth > 2f) {
+            NestedDropletLensOverlay(
+                state = state,
+                trackSize = trackSize,
+                itemsBackdrop = nestedItemsBackdrop,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NestedDropletLensOverlay(
+    state: LiquidDropletState,
+    trackSize: IntSize,
+    itemsBackdrop: Backdrop,
+) {
+    if (itemsBackdrop === emptyBackdrop()) return
+    val densityObj = LocalDensity.current
+    val density = densityObj.density
+    val bead = state.beadFactor
+    val w = trackSize.width.toFloat()
+    val h = trackSize.height.toFloat()
+
+    val restInsetVertical = density * state.restInsetVerticalDp
+    val extraVertical = density * 2.6f * bead
+    val halfWidth = state.currentWidth * 0.5f
+
+    val left = (state.currentCenterX - halfWidth).coerceAtLeast(density * 2.5f)
+    val right = (state.currentCenterX + halfWidth).coerceAtMost(w - density * 2.5f)
+    val top = (restInsetVertical - extraVertical).coerceAtLeast(density * 2.0f)
+    val bottom = (h - restInsetVertical + extraVertical).coerceAtMost(h - density * 2.0f)
+
+    val pillW = (right - left).coerceAtLeast(2f)
+    val pillH = (bottom - top).coerceAtLeast(2f)
+    val restRadius = min(pillH * 0.5f, density * state.maxCornerRadiusDp)
+    val beadRadius = min(pillW, pillH) * 0.5f
+    val cornerRadiusPx = lerpFloat(restRadius, beadRadius, bead)
+
+    val widthDp = with(densityObj) { pillW.toDp() }
+    val heightDp = with(densityObj) { pillH.toDp() }
+    val cornerDp = with(densityObj) { cornerRadiusPx.toDp() }
+
+    Box(
+        modifier = Modifier
+            .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
+            .size(width = widthDp, height = heightDp)
+            .drawBackdrop(
+                backdrop = itemsBackdrop,
+                shape = { RoundedCornerShape(cornerDp) },
+                effects = {
+                    // 静止时仅边缘微折光不糊字；滑动聚珠时增强透镜折射与轻微边缘色散
+                    val dynamicBlur = (0.35f + 1.4f * bead) * density
+                    if (dynamicBlur > 0.5f) {
+                        blur(radius = dynamicBlur)
+                    }
+                    lens(
+                        refractionHeight = (7.5f + 5.5f * bead) * density,
+                        refractionAmount = (14f + 14f * bead) * density,
+                        depthEffect = true,
+                        chromaticAberration = bead > 0.12f,
+                    )
+                },
+                highlight = null,
+                shadow = null,
+            )
+    )
+}
+
+private fun lerpFloat(start: Float, end: Float, fraction: Float): Float {
+    return start + (end - start) * fraction
+}
+
+/**
+ * 标准三次贝塞尔时间缓动求值器（牛顿迭代反解 `Bx(u) = x` 并返回 `By(u)`，支持 `y1 > 1` 的弹性过冲）。
+ */
+internal fun evaluateCubicBezierY(x: Float, x1: Float, y1: Float, x2: Float, y2: Float): Float {
+    val clampedX = x.coerceIn(0f, 1f)
+    if (clampedX <= 0f) return 0f
+    if (clampedX >= 1f) return 1f
+
+    val cx = 3f * x1
+    val bx = 3f * (x2 - x1) - cx
+    val ax = 1f - cx - bx
+
+    val cy = 3f * y1
+    val by = 3f * (y2 - y1) - cy
+    val ay = 1f - cy - by
+
+    var u = clampedX
+    repeat(6) {
+        val currentX = ((ax * u + bx) * u + cx) * u - clampedX
+        if (abs(currentX) < 1e-5f) return@repeat
+        val derivative = (3f * ax * u + 2f * bx) * u + cx
+        if (abs(derivative) < 1e-5f) return@repeat
+        u = (u - currentX / derivative).coerceIn(0f, 1f)
+    }
+    return ((ay * u + by) * u + cy) * u
+}
+
+/**
+ * 忠实移植自 `LiquidGlassIndicatorView.buildLiquidDropletPath` 的 6 段三次贝塞尔有机液滴轮廓。
+ */
+private fun buildLiquidDropletPath(
+    outPath: Path,
+    left: Float,
+    top: Float,
+    right: Float,
+    bottom: Float,
+    cornerRadius: Float,
+    bead: Float,
+    velocityBias: Float,
+    density: Float,
+) {
+    outPath.reset()
+    val width = (right - left).coerceAtLeast(2f)
+    val height = (bottom - top).coerceAtLeast(2f)
+    val midY = (top + bottom) * 0.5f
+    val r = cornerRadius.coerceIn(1f, min(width, height) * 0.5f)
+
+    val kappa = 0.5522848f
+    val k = r * kappa
+
+    val absBias = abs(velocityBias).coerceIn(0f, 1f)
+    val movingRight = velocityBias >= 0f
+    val tailPinchY = height * 0.10f * absBias * bead
+    val frontBulgeX = min(width * 0.06f, density * 3.0f) * absBias * bead
+    val topBottomArch = height * 0.055f * bead
+
+    val leftApexX = if (movingRight) left else left - frontBulgeX
+    val rightApexX = if (movingRight) right + frontBulgeX else right
+
+    val leftTopY = top + if (movingRight) tailPinchY else 0f
+    val leftBottomY = bottom - if (movingRight) tailPinchY else 0f
+    val rightTopY = top + if (!movingRight) tailPinchY else 0f
+    val rightBottomY = bottom - if (!movingRight) tailPinchY else 0f
+
+    val topLeftX = left + r
+    val topRightX = right - r
+    val topMidX = (topLeftX + topRightX) * 0.5f
+
+    outPath.moveTo(topLeftX, leftTopY)
+
+    outPath.cubicTo(
+        lerpFloat(topLeftX, topMidX, 0.55f),
+        leftTopY - topBottomArch,
+        lerpFloat(topRightX, topMidX, 0.55f),
+        rightTopY - topBottomArch,
+        topRightX,
+        rightTopY,
+    )
+
+    outPath.cubicTo(
+        topRightX + k,
+        rightTopY,
+        rightApexX,
+        midY - (midY - rightTopY) * (1f - kappa),
+        rightApexX,
+        midY,
+    )
+
+    outPath.cubicTo(
+        rightApexX,
+        midY + (rightBottomY - midY) * (1f - kappa),
+        topRightX + k,
+        rightBottomY,
+        topRightX,
+        rightBottomY,
+    )
+
+    outPath.cubicTo(
+        lerpFloat(topRightX, topMidX, 0.55f),
+        rightBottomY + topBottomArch,
+        lerpFloat(topLeftX, topMidX, 0.55f),
+        leftBottomY + topBottomArch,
+        topLeftX,
+        leftBottomY,
+    )
+
+    outPath.cubicTo(
+        topLeftX - k,
+        leftBottomY,
+        leftApexX,
+        midY + (leftBottomY - midY) * (1f - kappa),
+        leftApexX,
+        midY,
+    )
+
+    outPath.cubicTo(
+        leftApexX,
+        midY - (midY - leftTopY) * (1f - kappa),
+        topLeftX - k,
+        leftTopY,
+        topLeftX,
+        leftTopY,
+    )
+
+    outPath.close()
+}

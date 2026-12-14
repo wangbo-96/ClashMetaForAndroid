@@ -1,4 +1,3 @@
-import android.databinding.tool.ext.capitalizeUS
 import com.android.build.gradle.tasks.ExternalNativeBuildTask
 import com.github.kr328.golang.GolangBuildTask
 import com.github.kr328.golang.GolangPlugin
@@ -84,7 +83,8 @@ tasks.withType(ExternalNativeBuildTask::class.java).configureEach {
     val cmakeTask = this
     // 延迟读取 variantName，确保 AGP 完成任务配置后再绑定对应的 Go 编译任务
     val goTaskProvider = provider {
-        "externalGolangBuild${cmakeTask.variantName.capitalizeUS()}${matchedAbi.value}"
+        val capitalizedVariant = cmakeTask.variantName.replaceFirstChar { it.uppercaseChar() }
+        "externalGolangBuild${capitalizedVariant}${matchedAbi.value}"
     }.flatMap { goTaskName ->
         tasks.named(goTaskName)
     }

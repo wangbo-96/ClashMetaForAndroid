@@ -1,0 +1,342 @@
+package com.github.kr328.clash.design.compose.components
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
+import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
+import com.github.kr328.clash.design.compose.glass.evaluateCubicBezierY
+import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
+import com.github.kr328.clash.design.compose.theme.LiquidGlassPalette
+import com.github.kr328.clash.design.compose.theme.LocalAppBackground
+import com.github.kr328.clash.design.compose.theme.LocalContentBackdrop
+import com.github.kr328.clash.design.compose.theme.LocalIsNight
+import com.github.kr328.clash.design.model.AppBackground
+import com.github.kr328.clash.design.ui.ToastDuration
+import com.kyant.backdrop.Backdrop
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.resume
+import kotlin.math.PI
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/**
+ * 液态玻璃悬浮 Toast 消息模型。
+ */
+@Immutable
+data class LiquidToastMessage(
+    val id: Long,
+    val message: String,
+    val duration: ToastDuration = ToastDuration.Short,
+    val actionLabel: String? = null,
+    val onAction: (() -> Unit)? = null,
+)
+
+/**
+ * 全局液态玻璃 Toast 队列与生命周期状态管理（兼容挂起式 `Design.showToast` 调用语义）。
+ */
+@Stable
+class LiquidToastHostState {
+    private val idGenerator = AtomicLong(1L)
+    private val mutex = Mutex()
+    private var activeContinuation: CancellableContinuation<Unit>? = null
+
+    var currentToast: LiquidToastMessage? by mutableStateOf(null)
+        private set
+
+    /**
+     * 排队展示一条液态玻璃悬浮 Toast，并在自动超时或手动关闭后恢复挂起协程。
+     */
+    suspend fun showToast(
+        message: String,
+        duration: ToastDuration = ToastDuration.Short,
+        actionLabel: String? = null,
+        onAction: (() -> Unit)? = null,
+    ) {
+        mutex.withLock {
+            val toast = LiquidToastMessage(
+                id = idGenerator.getAndIncrement(),
+                message = message,
+                duration = duration,
+                actionLabel = actionLabel,
+                onAction = onAction,
+            )
+            try {
+                suspendCancellableCoroutine<Unit> { continuation ->
+                    activeContinuation = continuation
+                    currentToast = toast
+                    continuation.invokeOnCancellation {
+                        if (currentToast?.id == toast.id) {
+                            currentToast = null
+                        }
+                        if (activeContinuation === continuation) {
+                            activeContinuation = null
+                        }
+                    }
+                }
+            } finally {
+                if (currentToast?.id == toast.id) {
+                    currentToast = null
+                }
+                activeContinuation = null
+            }
+        }
+    }
+
+    /**
+     * 立即关闭当前正在展示的 Toast。
+     */
+    fun dismiss() {
+        val cont = activeContinuation
+        activeContinuation = null
+        currentToast = null
+        if (cont != null && cont.isActive) {
+            cont.resume(Unit)
+        }
+    }
+}
+
+val LocalLiquidToastHostState: ProvidableCompositionLocal<LiquidToastHostState> =
+    compositionLocalOf { LiquidToastHostState() }
+
+@Composable
+fun rememberLiquidToastHostState(): LiquidToastHostState = remember { LiquidToastHostState() }
+
+/**
+ * Toast 左侧发光玻璃珠状态指示点（忠实移植自 `LiquidGlassToastDrawable.LuminousDotDrawable`）。
+ */
+@Composable
+fun LiquidLuminousDot(
+    color: Color = ClashLiquidTheme.colors.toastDot,
+    size: Dp = 10.5.dp,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val cx = this.size.width * 0.5f
+        val cy = this.size.height * 0.5f
+        val outerR = min(this.size.width, this.size.height) * 0.5f
+        val coreR = outerR * 0.66f
+        if (outerR <= 0.5f) return@Canvas
+
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(color.copy(alpha = 108f / 255f), Color.Transparent),
+                center = Offset(cx, cy),
+                radius = outerR,
+            ),
+            radius = outerR,
+            center = Offset(cx, cy),
+        )
+
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(lerp(color, Color.White, 0.34f), color),
+                center = Offset(cx - coreR * 0.25f, cy - coreR * 0.25f),
+                radius = (coreR * 1.3f).coerceAtLeast(1f),
+            ),
+            radius = coreR,
+            center = Offset(cx, cy),
+        )
+
+        drawCircle(
+            color = Color.White.copy(alpha = 190f / 255f),
+            radius = coreR * 0.26f,
+            center = Offset(cx - coreR * 0.28f, cy - coreR * 0.28f),
+        )
+    }
+}
+
+/**
+ * 全局液态玻璃悬浮 Toast 宿主（Layer 3）：
+ * - 实时采样 [LocalContentBackdrop]，呈现 iOS 26 液态玻璃折射胶囊；
+ * - 忠实还原“小液珠 → S 型三次贝塞尔 `(0.34, 0.04, 0.18, 1.0)` 横向舒展 + 上浮 10dp + 文案滞后渐显”的入场动效。
+ */
+@Composable
+fun LiquidToastHost(
+    hostState: LiquidToastHostState = LocalLiquidToastHostState.current,
+    modifier: Modifier = Modifier,
+    bottomOffset: Dp = 20.dp,
+    backdrop: Backdrop = LocalContentBackdrop.current,
+) {
+    val toast = hostState.currentToast ?: return
+    val colors = ClashLiquidTheme.colors
+    val isNight = LocalIsNight.current
+    val background = LocalAppBackground.current
+
+    // 默认模式下也使用清透薄荷液态玻璃色板，与底部悬浮导航栏统一
+    val toastPalette = remember(background, isNight) {
+        val effectiveBg = if (background.isCustomVisual) background else AppBackground.MintMist
+        LiquidGlassPalette.from(effectiveBg, isNight)
+    }
+
+    val morphProgress = remember(toast.id) { Animatable(0f) }
+    val exitAlpha = remember(toast.id) { Animatable(1f) }
+
+    LaunchedEffect(toast.id) {
+        morphProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 480, easing = LinearEasing),
+        )
+
+        val holdMs = when (toast.duration) {
+            ToastDuration.Short -> 2200L
+            ToastDuration.Long -> 3600L
+            ToastDuration.Indefinite -> Long.MAX_VALUE
+        }
+        if (holdMs != Long.MAX_VALUE) {
+            delay(holdMs)
+            exitAlpha.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 180),
+            )
+            hostState.dismiss()
+        }
+    }
+
+    val rawT = morphProgress.value
+    val spreadEase = evaluateCubicBezierY(rawT, 0.34f, 0.04f, 0.18f, 1.0f)
+    val stretchWave = sin(rawT * PI).toFloat() * (1f - rawT * 0.35f)
+    val inv = 1f - rawT
+    val riseEase = 1f - inv * inv * inv
+    val textReveal = ((rawT - 0.34f) / 0.48f).coerceIn(0f, 1f)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = bottomOffset),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Box(
+            modifier = Modifier
+                .widthIn(max = 360.dp)
+                .graphicsLayer {
+                    translationY = 10.dp.toPx() * (1f - riseEase)
+                    alpha = exitAlpha.value
+                }
+                // 动态水滴摊开宽度布局：0% 为圆润小水珠，100% 舒展为自适应宽度的居中胶囊
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    val fullW = placeable.width.coerceAtLeast(1)
+                    val fullH = placeable.height.coerceAtLeast(1)
+                    val beadW = min(fullW.toFloat(), fullH * 1.08f)
+                    val curW = (beadW + (fullW - beadW) * spreadEase)
+                        .roundToInt()
+                        .coerceIn(1, fullW)
+                    val squeezePx = (1.8.dp.toPx() * stretchWave * 2f).roundToInt()
+                    val curH = (fullH - squeezePx).coerceAtLeast((fullH * 0.84f).roundToInt())
+
+                    layout(curW, curH) {
+                        val offsetX = (curW - fullW) / 2
+                        val offsetY = (curH - fullH) / 2
+                        placeable.place(offsetX, offsetY)
+                    }
+                }
+                .clashLiquidGlass(
+                    shape = RoundedCornerShape(50),
+                    backdrop = backdrop,
+                    palette = toastPalette,
+                    spec = LiquidGlassSpecs.Toast,
+                )
+                .padding(
+                    start = 16.dp,
+                    end = if (toast.actionLabel != null) 12.dp else 16.dp,
+                    top = 11.dp,
+                    bottom = 11.dp,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                modifier = Modifier.graphicsLayer {
+                    alpha = textReveal
+                    scaleX = 0.90f + 0.10f * textReveal
+                    scaleY = 0.94f + 0.06f * textReveal
+                },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                LiquidLuminousDot(color = colors.toastDot, size = 10.5.dp)
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = toast.message,
+                    color = colors.toastText,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        lineHeight = 18.sp,
+                    ),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (!toast.actionLabel.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = toast.actionLabel,
+                        color = colors.toastAction,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        modifier = Modifier
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) {
+                                val action = toast.onAction
+                                hostState.dismiss()
+                                action?.invoke()
+                            }
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                    )
+                }
+            }
+        }
+    }
+}

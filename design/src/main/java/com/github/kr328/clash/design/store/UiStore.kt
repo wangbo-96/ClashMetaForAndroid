@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import com.github.kr328.clash.common.store.Store
 import com.github.kr328.clash.common.store.asStoreProvider
 import com.github.kr328.clash.core.model.ProxySort
+import com.github.kr328.clash.design.compose.glass.GlassRenderTier
 import com.github.kr328.clash.design.model.AppAccent
 import com.github.kr328.clash.design.model.AppBackground
 import com.github.kr328.clash.design.model.AppInfoSort
@@ -116,6 +117,13 @@ class UiStore(context: Context) {
         key = "custom_image_accent",
         defaultValue = AppAccent.Mint,
         values = AppAccent.values(),
+    )
+
+    // 液态玻璃渲染档位（自动 / 完整折射 / 轻量模糊 / 柔光磨砂 / 关闭）
+    var liquidGlassTier: GlassRenderTier by store.enum(
+        key = "liquid_glass_tier",
+        defaultValue = GlassRenderTier.Auto,
+        values = GlassRenderTier.entries.toTypedArray(),
     )
 
     companion object {

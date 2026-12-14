@@ -14,6 +14,7 @@ buildscript {
     dependencies {
         classpath(libs.build.android)
         classpath(libs.build.kotlin.common)
+        classpath(libs.build.kotlin.compose)
         classpath(libs.build.kotlin.serialization)
         classpath(libs.build.ksp)
         classpath(libs.build.golang)
@@ -74,7 +75,7 @@ subprojects {
                 else "com.github.kr328.clash.$name"
             }
 
-            minSdk = 21
+            minSdk = 24
             targetSdk = 35
 
             versionName = "2.11.38.2"
@@ -208,12 +209,14 @@ subprojects {
             }
         }
 
-        // 仅在包含布局的 design 模块与汇总映射的 app 模块启用 DataBinding，
-        // 避免 common、core、service 模块重复执行无意义的 DataBinding 处理任务
+        // 仅在 design 与 app 模块启用 DataBinding（过渡期）与 Jetpack Compose，
+        // 避免 common、core、service 模块重复执行无意义的 UI 编译任务
         buildFeatures.apply {
+            val isUiModule = name == "design" || name == "app"
             dataBinding {
-                isEnabled = name == "design" || name == "app"
+                isEnabled = isUiModule
             }
+            compose = isUiModule
         }
 
         if (isApp) {
