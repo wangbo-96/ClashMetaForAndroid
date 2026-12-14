@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -133,11 +134,13 @@ fun Design<*>.createComposeRoot(
                         LiquidBackdropContainer(
                             frostedForTextPage = frostedForTextPage,
                             overlay = {
+                                // 先渲染模态弹窗再渲染 Toast，确保弹窗内操作（如复制密钥）触发的 Toast 浮在遮罩之上
+                                LiquidModalHost(hostState = modalHostState)
                                 LiquidToastHost(
                                     hostState = toastHostState,
                                     bottomOffset = toastBottomOffset,
+                                    modifier = Modifier.align(Alignment.BottomCenter),
                                 )
-                                LiquidModalHost(hostState = modalHostState)
                             },
                         ) {
                             content(modalHostState, toastHostState)
@@ -145,11 +148,12 @@ fun Design<*>.createComposeRoot(
                     } else {
                         Box(modifier = Modifier.fillMaxSize()) {
                             content(modalHostState, toastHostState)
+                            LiquidModalHost(hostState = modalHostState)
                             LiquidToastHost(
                                 hostState = toastHostState,
                                 bottomOffset = toastBottomOffset,
+                                modifier = Modifier.align(Alignment.BottomCenter),
                             )
-                            LiquidModalHost(hostState = modalHostState)
                         }
                     }
                 }

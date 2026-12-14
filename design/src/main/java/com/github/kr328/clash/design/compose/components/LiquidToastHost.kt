@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -96,6 +96,30 @@ class LiquidToastHostState {
         private set
 
     /**
+     * 非阻塞展示一条液态玻璃悬浮 Toast（匹配原版 `Snackbar.show()` 的立即返回 + 覆盖旧提示语义），
+     * 避免阻塞业务协程循环或因 `ToastDuration.Indefinite` 长期锁死后续提示。
+     */
+    fun enqueue(
+        message: String,
+        duration: ToastDuration = ToastDuration.Short,
+        actionLabel: String? = null,
+        onAction: (() -> Unit)? = null,
+    ) {
+        val previousCont = activeContinuation
+        activeContinuation = null
+        currentToast = LiquidToastMessage(
+            id = idGenerator.getAndIncrement(),
+            message = message,
+            duration = duration,
+            actionLabel = actionLabel,
+            onAction = onAction,
+        )
+        if (previousCont != null && previousCont.isActive) {
+            previousCont.resume(Unit)
+        }
+    }
+
+    /**
      * 排队展示一条液态玻璃悬浮 Toast，并在自动超时或手动关闭后恢复挂起协程。
      */
     suspend fun showToast(
@@ -135,9 +159,10 @@ class LiquidToastHostState {
     }
 
     /**
-     * 立即关闭当前正在展示的 Toast。
+     * 立即关闭当前正在展示的 Toast；传入 [toastId] 时仅当匹配当前 Toast 才关闭，防止过期定时器误关新提示。
      */
-    fun dismiss() {
+    fun dismiss(toastId: Long? = null) {
+        if (toastId != null && currentToast?.id != toastId) return
         val cont = activeContinuation
         activeContinuation = null
         currentToast = null
@@ -240,7 +265,7 @@ fun LiquidToastHost(
                 targetValue = 0f,
                 animationSpec = tween(durationMillis = 180),
             )
-            hostState.dismiss()
+            hostState.dismiss(toast.id)
         }
     }
 
@@ -253,7 +278,7 @@ fun LiquidToastHost(
 
     Box(
         modifier = modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .navigationBarsPadding()
             .padding(horizontal = 20.dp)
             .padding(bottom = bottomOffset),
@@ -342,7 +367,7 @@ fun LiquidToastHost(
                                     indication = null,
                                 ) {
                                     val action = toast.onAction
-                                    hostState.dismiss()
+                                    hostState.dismiss(toast.id)
                                     action?.invoke()
                                 }
                                 .padding(horizontal = 4.dp, vertical = 2.dp),

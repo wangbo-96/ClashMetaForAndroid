@@ -140,6 +140,20 @@ suspend fun <T> Context.withLiquidModalHost(
             LiquidModalRegistry.register(activity, hostState)
         }
         dialog.show()
+        // 在 dialog.show() 完成 Window 初始化之后再锁定全屏铺满与透明系统栏，防止 Dialog.onCreate 重置为 WRAP_CONTENT
+        dialog.window?.apply {
+            WindowCompat.setDecorFitsSystemWindows(this, false)
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setLayout(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+            )
+            addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+            @Suppress("DEPRECATION")
+            statusBarColor = Color.TRANSPARENT
+            @Suppress("DEPRECATION")
+            navigationBarColor = Color.TRANSPARENT
+        }
 
         try {
             block(hostState)

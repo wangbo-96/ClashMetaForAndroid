@@ -62,6 +62,7 @@ import com.github.kr328.clash.design.preference.TextAdapter
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * 液态玻璃单选列表浮层（替代传统 `ListPopupWindow`），点击条目返回选中索引，取消返回 `null`。
@@ -149,6 +150,11 @@ private enum class EditableListModalAction {
     Reset,
 }
 
+private data class KeyedEditableEntry<T>(
+    val id: Long,
+    val value: T,
+)
+
 /**
  * 液态玻璃列表编辑器弹窗（替代 `FullScreenDialog` + `EditableTextListAdapter`）：
  * 支持顶部 `+` 叠加输入新条目、单条删除、以及底部 `Reset`（置空）/ `Cancel` / `OK` 操作。
@@ -159,8 +165,9 @@ suspend fun <T> Context.requestLiquidEditableTextList(
     title: CharSequence,
 ): List<T>? = coroutineScope {
     val editorScope = this
-    val itemsState = mutableStateListOf<T>().apply {
-        if (initialValue != null) addAll(initialValue)
+    val idGen = AtomicLong(1L)
+    val itemsState = mutableStateListOf<KeyedEditableEntry<T>>().apply {
+        initialValue?.forEach { add(KeyedEditableEntry(idGen.getAndIncrement(), it)) }
     }
 
     val action = showLiquidCustomModal(
@@ -179,7 +186,7 @@ suspend fun <T> Context.requestLiquidEditableTextList(
                         hint = title,
                     )
                     if (text.isNotBlank()) {
-                        itemsState.add(adapter.to(text))
+                        itemsState.add(KeyedEditableEntry(idGen.getAndIncrement(), adapter.to(text)))
                     }
                 }
             },
@@ -193,8 +200,11 @@ suspend fun <T> Context.requestLiquidEditableTextList(
                     .heightIn(min = 120.dp, max = 380.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                itemsIndexed(itemsState) { index, item ->
-                    val display = remember(item) { adapter.from(item) }
+                itemsIndexed(
+                    items = itemsState,
+                    key = { _, entry -> entry.id },
+                ) { index, entry ->
+                    val display = remember(entry.value) { adapter.from(entry.value) }
                     EditableEntryRow(
                         primaryText = display,
                         secondaryText = null,
@@ -211,7 +221,7 @@ suspend fun <T> Context.requestLiquidEditableTextList(
 
     when (action) {
         EditableListModalAction.Cancel -> initialValue
-        EditableListModalAction.Apply -> itemsState.toList()
+        EditableListModalAction.Apply -> itemsState.map { it.value }
         EditableListModalAction.Reset -> null
     }
 }
@@ -227,8 +237,11 @@ suspend fun <K, V> Context.requestLiquidEditableTextMap(
     title: CharSequence,
 ): Map<K, V>? = coroutineScope {
     val editorScope = this
-    val entriesState = mutableStateListOf<Pair<K, V>>().apply {
-        initialValue?.forEach { (k, v) -> add(k to v) }
+    val idGen = AtomicLong(1L)
+    val entriesState = mutableStateListOf<KeyedEditableEntry<Pair<K, V>>>().apply {
+        initialValue?.forEach { (k, v) ->
+            add(KeyedEditableEntry(idGen.getAndIncrement(), k to v))
+        }
     }
 
     val action = showLiquidCustomModal(
@@ -243,7 +256,12 @@ suspend fun <K, V> Context.requestLiquidEditableTextMap(
                 editorScope.launch {
                     val pair = requestLiquidMapEntryInput(title)
                     if (pair != null) {
-                        entriesState.add(keyAdapter.to(pair.first) to valueAdapter.to(pair.second))
+                        entriesState.add(
+                            KeyedEditableEntry(
+                                idGen.getAndIncrement(),
+                                keyAdapter.to(pair.first) to valueAdapter.to(pair.second),
+                            )
+                        )
                     }
                 }
             },
@@ -257,7 +275,11 @@ suspend fun <K, V> Context.requestLiquidEditableTextMap(
                     .heightIn(min = 120.dp, max = 380.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                itemsIndexed(entriesState) { index, (k, v) ->
+                itemsIndexed(
+                    items = entriesState,
+                    key = { _, entry -> entry.id },
+                ) { index, entry ->
+                    val (k, v) = entry.value
                     val keyText = remember(k) { keyAdapter.from(k) }
                     val valueText = remember(v) { valueAdapter.from(v) }
                     EditableEntryRow(
@@ -276,7 +298,7 @@ suspend fun <K, V> Context.requestLiquidEditableTextMap(
 
     when (action) {
         EditableListModalAction.Cancel -> initialValue
-        EditableListModalAction.Apply -> entriesState.toMap()
+        EditableListModalAction.Apply -> entriesState.associate { it.value }
         EditableListModalAction.Reset -> null
     }
 }

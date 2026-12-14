@@ -63,12 +63,14 @@ abstract class Design<R>(val context: Context) :
     ) {
         val host = attachedToastHostState
         if (host != null) {
-            host.showToast(
-                message = message.toString(),
-                duration = duration,
-                actionLabel = actionLabel,
-                onAction = onAction,
-            )
+            withContext(Dispatchers.Main.immediate) {
+                host.enqueue(
+                    message = message.toString(),
+                    duration = duration,
+                    actionLabel = actionLabel,
+                    onAction = onAction,
+                )
+            }
             return
         }
         showToast(message, duration) {
@@ -94,7 +96,7 @@ abstract class Design<R>(val context: Context) :
         val composeHost = attachedToastHostState
         if (configure === EMPTY_SNACKBAR_CONFIG && composeHost != null) {
             withContext(Dispatchers.Main.immediate) {
-                composeHost.showToast(
+                composeHost.enqueue(
                     message = message.toString(),
                     duration = duration,
                 )
