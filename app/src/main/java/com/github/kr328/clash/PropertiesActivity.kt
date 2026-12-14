@@ -1,5 +1,7 @@
 package com.github.kr328.clash
 
+import android.os.Bundle
+import androidx.activity.OnBackPressedCallback
 import com.github.kr328.clash.common.util.intent
 import com.github.kr328.clash.common.util.setUUID
 import com.github.kr328.clash.common.util.uuid
@@ -16,7 +18,28 @@ import com.github.kr328.clash.design.R
 
 class PropertiesActivity : BaseActivity<PropertiesDesign>() {
     private var canceled: Boolean = false
-    private lateinit var original: Profile
+    private var originalProfile: Profile? = null
+
+    // 仅在存在未保存修改或正在保存提交时拦截返回，未改动时保持禁用以支持原生预见式返回预览
+    private val exitConfirmBackCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            val currentDesign = design ?: return
+            val initial = originalProfile ?: return
+            launch {
+                if (!currentDesign.progressing) {
+                    if (initial == currentDesign.profile || currentDesign.requestExitWithoutSaving()) {
+                        isEnabled = false
+                        finish()
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this, exitConfirmBackCallback)
+    }
 
     override suspend fun main() {
         setResult(RESULT_CANCELED)
@@ -24,8 +47,12 @@ class PropertiesActivity : BaseActivity<PropertiesDesign>() {
         val uuid = intent.uuid ?: return finish()
         val design = PropertiesDesign(this)
 
-        original = withProfile { queryByUUID(uuid) } ?: return finish()
+        val original = withProfile { queryByUUID(uuid) } ?: return finish()
+        originalProfile = original
 
+        design.onBackGuardStateChanged = {
+            exitConfirmBackCallback.isEnabled = design.progressing || design.profile != original
+        }
         design.profile = original
 
         setContentDesign(design)
@@ -67,17 +94,6 @@ class PropertiesActivity : BaseActivity<PropertiesDesign>() {
                 }
             }
         }
-    }
-
-    override fun onBackPressed() {
-        design?.apply {
-            launch {
-                if (!progressing) {
-                    if (original == profile || requestExitWithoutSaving())
-                        finish()
-                }
-            }
-        } ?: return super.onBackPressed()
     }
 
     private suspend fun PropertiesDesign.verifyAndCommit() {

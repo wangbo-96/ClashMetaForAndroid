@@ -4,6 +4,8 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.github.kr328.clash.design.model.AppBackground
+import com.github.kr328.clash.design.util.invalidateChildren
 import com.github.kr328.clash.design.view.VerticalScrollableHost
 
 class ProxyPageFactory(private val config: ProxyViewConfig) {
@@ -48,6 +50,15 @@ class ProxyPageFactory(private val config: ProxyViewConfig) {
             setRecycledViewPool(childrenPool)
 
             clipToPadding = false
+
+            // 相册背景模式下随滚动实时刷新柔光玻璃卡片坐标对齐，保证磨砂底图与背景无缝贴合
+            addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                    if (dy != 0 && config.background == AppBackground.CustomImage) {
+                        recyclerView.invalidateChildren()
+                    }
+                }
+            })
         }
 
         return Holder(recyclerView, root).apply {

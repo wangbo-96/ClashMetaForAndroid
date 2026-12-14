@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:tint="?attr/colorControlNormal"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- iOS SF Symbols house.fill（底部导航选中实心态） -->
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M11.02,3.62 C11.58,3.13 12.42,3.13 12.98,3.62 L21.05,10.56 C21.56,11.0 21.25,11.84 20.57,11.84 L19.25,11.84 L19.25,18.55 C19.25,19.79 18.24,20.8 17.0,20.8 L14.55,20.8 C14.14,20.8 13.8,20.46 13.8,20.05 L13.8,15.25 C13.8,14.56 13.24,14.0 12.55,14.0 L11.45,14.0 C10.76,14.0 10.2,14.56 10.2,15.25 L10.2,20.05 C10.2,20.46 9.86,20.8 9.45,20.8 L7.0,20.8 C5.76,20.8 4.75,19.79 4.75,18.55 L4.75,11.84 L3.43,11.84 C2.75,11.84 2.44,11.0 2.95,10.56 Z" />
+</vector>

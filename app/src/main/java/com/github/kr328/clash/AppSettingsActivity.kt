@@ -3,6 +3,7 @@ package com.github.kr328.clash
 import android.content.ComponentName
 import android.content.pm.PackageManager
 import com.github.kr328.clash.common.util.componentName
+import com.github.kr328.clash.common.util.intent
 import com.github.kr328.clash.design.AppSettingsDesign
 import com.github.kr328.clash.design.model.Behavior
 import com.github.kr328.clash.design.store.UiStore.Companion.mainActivityAlias
@@ -12,6 +13,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.selects.select
 
 class AppSettingsActivity : BaseActivity<AppSettingsDesign>(), Behavior {
+    override fun onGlobalBackgroundUpdated() {
+        design?.refreshBackgroundSummary()
+    }
+
     override suspend fun main() {
         val design = AppSettingsDesign(
             this,
@@ -28,14 +33,22 @@ class AppSettingsActivity : BaseActivity<AppSettingsDesign>(), Behavior {
             select<Unit> {
                 events.onReceive {
                     when (it) {
+                        Event.ActivityStart -> design.refreshBackgroundSummary()
                         Event.ClashStart, Event.ClashStop, Event.ServiceRecreated ->
                             recreate()
                         else -> Unit
                     }
                 }
                 design.requests.onReceive {
-                    ApplicationObserver.createdActivities.forEach {
-                        it.recreate()
+                    when (it) {
+                        AppSettingsDesign.Request.ReCreateAllActivities -> {
+                            ApplicationObserver.createdActivities.forEach { activity ->
+                                activity.recreate()
+                            }
+                        }
+                        AppSettingsDesign.Request.StartBackgroundSettings -> {
+                            startActivity(BackgroundSettingsActivity::class.intent)
+                        }
                     }
                 }
             }

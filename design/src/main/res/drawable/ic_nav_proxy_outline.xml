@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:tint="?attr/colorControlNormal"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- iOS SF Symbols globe（底部导航代理未选中轻盈线框态） -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M12,3.4 A8.6,8.6 0 1,0 12,20.6 A8.6,8.6 0 1,0 12,3.4 Z"
+        android:strokeColor="@android:color/white"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.8" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M12,3.4 C14.55,5.7 15.85,8.65 15.85,12 C15.85,15.35 14.55,18.3 12,20.6 C9.45,18.3 8.15,15.35 8.15,12 C8.15,8.65 9.45,5.7 12,3.4 Z"
+        android:strokeColor="@android:color/white"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.65" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M3.7,12 L20.3,12 M4.9,8.1 C7.1,9.0 9.5,9.45 12,9.45 C14.5,9.45 16.9,9.0 19.1,8.1 M4.9,15.9 C7.1,15.0 9.5,14.55 12,14.55 C14.5,14.55 16.9,15.0 19.1,15.9"
+        android:strokeColor="@android:color/white"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.55" />
+</vector>

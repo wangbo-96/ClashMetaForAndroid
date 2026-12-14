@@ -13,6 +13,8 @@ import com.github.kr328.clash.design.databinding.DesignProfilesBinding
 import com.github.kr328.clash.design.databinding.DialogProfilesMenuBinding
 import com.github.kr328.clash.design.databinding.DialogProfileQrCodeBinding
 import com.github.kr328.clash.design.dialog.AppBottomSheetDialog
+import com.github.kr328.clash.design.model.AppBackground
+import com.github.kr328.clash.design.store.UiStore
 import com.github.kr328.clash.design.ui.ToastDuration
 import com.github.kr328.clash.design.util.*
 import com.github.kr328.clash.service.model.Profile
@@ -94,6 +96,14 @@ class ProfilesDesign(
     }
 
     /**
+     * 刷新配置页顶栏与配置列表卡片的澎湃OS 柔光玻璃外观。
+     */
+    fun refreshBackgroundStyle(uiStore: UiStore) {
+        binding.activityBarLayout.refreshBackgroundStyle()
+        adapter.refreshBackground(uiStore)
+    }
+
+    /**
      * 将配置文件列表平滑滚动回顶部。
      */
     fun scrollToTop() {
@@ -115,6 +125,13 @@ class ProfilesDesign(
         binding.mainList.recyclerList.also {
             it.bindAppBarElevation(binding.activityBarLayout)
             it.applyLinearAdapter(context, adapter)
+            it.addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+                override fun onScrolled(recyclerView: androidx.recyclerview.widget.RecyclerView, dx: Int, dy: Int) {
+                    if (dy != 0 && AppBackgroundManager.getEffectiveBackground(context) == AppBackground.CustomImage) {
+                        recyclerView.invalidateChildren()
+                    }
+                }
+            })
         }
     }
 

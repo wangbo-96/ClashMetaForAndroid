@@ -15,7 +15,7 @@
         android:clickable="true"
         android:contentDescription="@string/close"
         android:focusable="true"
-        android:paddingHorizontal="@dimen/toolbar_image_action_padding"
+        android:padding="3dp"
         android:src="@drawable/ic_baseline_arrow_back" />
 
     <TextView

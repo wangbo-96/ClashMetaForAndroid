@@ -73,7 +73,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:paddingVertical="@dimen/item_padding_vertical"
-                android:paddingStart="@{@dimen/item_header_component_size + @dimen/item_header_margin * 2}"
+                android:paddingStart="@{@dimen/ios_row_badge_size + @dimen/ios_row_badge_margin * 2}"
                 android:paddingEnd="@dimen/item_tailing_margin"
                 android:text="@string/history"
                 android:textColor="?attr/colorControlActivated" />

@@ -17,6 +17,7 @@ private class AppBarElevationController(
                 return
 
             field = value
+            activityBar.setScrolledOverlay(value)
 
             animator?.end()
 

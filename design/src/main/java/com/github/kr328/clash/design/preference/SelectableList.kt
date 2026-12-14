@@ -75,8 +75,8 @@ private fun <T> PreferenceScreen.popupSelectMenu(
 
         isModal = true
 
-        horizontalOffset = context.getPixels(R.dimen.item_header_component_size) +
-                context.getPixels(R.dimen.item_header_margin) * 2
+        horizontalOffset = context.getPixels(R.dimen.ios_row_badge_size) +
+                context.getPixels(R.dimen.ios_row_badge_margin) * 2
 
         setOnItemClickListener { _, _, position, _ ->
             dismiss()

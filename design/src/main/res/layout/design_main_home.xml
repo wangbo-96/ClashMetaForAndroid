@@ -59,21 +59,18 @@
                     android:textColor="?attr/colorOnSurface"
                     android:textStyle="bold" />
 
-                <com.google.android.material.card.MaterialCardView
+                <FrameLayout
+                    android:id="@+id/home_logo_badge"
                     android:layout_width="@dimen/main_logo_badge_size"
                     android:layout_height="@dimen/main_logo_badge_size"
-                    android:layout_marginStart="12dp"
-                    app:cardBackgroundColor="?attr/colorClashPrimaryContainer"
-                    app:cardCornerRadius="24dp"
-                    app:cardElevation="0dp"
-                    app:strokeWidth="0dp">
+                    android:layout_marginStart="12dp">
 
                     <View
                         android:layout_width="@dimen/main_logo_size"
                         android:layout_height="@dimen/main_logo_size"
                         android:layout_gravity="center"
                         android:background="@drawable/ic_clash" />
-                </com.google.android.material.card.MaterialCardView>
+                </FrameLayout>
             </LinearLayout>
 
             <!-- 核心状态大胶囊卡片：单层紧凑布局，运行中呈现薄荷青渐变并合并展示转发流量，已停止呈现柔和描边卡片 -->
@@ -129,14 +126,11 @@
                             android:textStyle="bold" />
                     </LinearLayout>
 
-                    <com.google.android.material.card.MaterialCardView
+                    <FrameLayout
                         android:id="@+id/hero_icon_badge"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
-                        android:layout_marginStart="12dp"
-                        app:cardCornerRadius="16dp"
-                        app:cardElevation="0dp"
-                        app:strokeWidth="0dp">
+                        android:layout_marginStart="12dp">
 
                         <ImageView
                             android:id="@+id/hero_status_icon"
@@ -144,12 +138,12 @@
                             android:layout_height="26dp"
                             android:layout_gravity="center"
                             android:contentDescription="@{clashRunning ? @string/running : @string/stopped}"
-                            android:src="@drawable/ic_outline_not_interested" />
-                    </com.google.android.material.card.MaterialCardView>
+                            android:src="@drawable/ic_hero_stopped" />
+                    </FrameLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- 快捷模式切换胶囊条：规则分流 / 全局代理 / 全部直连 -->
+            <!-- 快捷模式切换胶囊条：规则分流 / 全局代理 / 全部直连（同款 iPhone 液态玻璃滑块） -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/mode_switcher_card"
                 android:layout_width="match_parent"
@@ -161,88 +155,76 @@
                 app:strokeColor="?attr/colorClashCardBorder"
                 app:strokeWidth="@dimen/card_stroke_width">
 
-                <LinearLayout
+                <FrameLayout
+                    android:id="@+id/mode_switcher_track"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:padding="5dp">
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
 
-                    <com.google.android.material.card.MaterialCardView
-                        android:id="@+id/mode_rule_card"
-                        android:layout_width="0dp"
+                    <!-- 液态玻璃模式选中透镜胶囊：支持弹簧液态拉伸与按住左右拖动切换模式 -->
+                    <com.github.kr328.clash.design.view.LiquidGlassIndicatorView
+                        android:id="@+id/mode_active_indicator"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:clickable="false"
+                        android:focusable="false"
+                        android:importantForAccessibility="no" />
+
+                    <LinearLayout
+                        android:id="@+id/mode_switcher_items"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:onClick="@{() -> self.request(Request.SwitchModeRule)}"
-                        app:cardCornerRadius="@dimen/main_pill_item_radius"
-                        app:cardElevation="0dp"
-                        app:strokeWidth="0dp">
+                        android:clipChildren="false"
+                        android:clipToPadding="false"
+                        android:orientation="horizontal"
+                        android:padding="5dp">
 
                         <TextView
                             android:id="@+id/mode_rule_text"
-                            android:layout_width="match_parent"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
+                            android:layout_weight="1"
                             android:ellipsize="end"
                             android:gravity="center"
                             android:maxLines="1"
                             android:paddingHorizontal="6dp"
                             android:paddingVertical="10dp"
                             android:text="@string/mode_rule_short"
-                            android:textSize="13sp" />
-                    </com.google.android.material.card.MaterialCardView>
-
-                    <com.google.android.material.card.MaterialCardView
-                        android:id="@+id/mode_global_card"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginHorizontal="4dp"
-                        android:layout_weight="1"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:onClick="@{() -> self.request(Request.SwitchModeGlobal)}"
-                        app:cardCornerRadius="@dimen/main_pill_item_radius"
-                        app:cardElevation="0dp"
-                        app:strokeWidth="0dp">
+                            android:textColor="?attr/colorPrimary"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
 
                         <TextView
                             android:id="@+id/mode_global_text"
-                            android:layout_width="match_parent"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="4dp"
+                            android:layout_weight="1"
                             android:ellipsize="end"
                             android:gravity="center"
                             android:maxLines="1"
                             android:paddingHorizontal="6dp"
                             android:paddingVertical="10dp"
                             android:text="@string/mode_global_short"
+                            android:textColor="?attr/colorClashTextSecondary"
                             android:textSize="13sp" />
-                    </com.google.android.material.card.MaterialCardView>
-
-                    <com.google.android.material.card.MaterialCardView
-                        android:id="@+id/mode_direct_card"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:onClick="@{() -> self.request(Request.SwitchModeDirect)}"
-                        app:cardCornerRadius="@dimen/main_pill_item_radius"
-                        app:cardElevation="0dp"
-                        app:strokeWidth="0dp">
 
                         <TextView
                             android:id="@+id/mode_direct_text"
-                            android:layout_width="match_parent"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
+                            android:layout_weight="1"
                             android:ellipsize="end"
                             android:gravity="center"
                             android:maxLines="1"
                             android:paddingHorizontal="6dp"
                             android:paddingVertical="10dp"
                             android:text="@string/mode_direct_short"
+                            android:textColor="?attr/colorClashTextSecondary"
                             android:textSize="13sp" />
-                    </com.google.android.material.card.MaterialCardView>
-                </LinearLayout>
+                    </LinearLayout>
+                </FrameLayout>
             </com.google.android.material.card.MaterialCardView>
 
             <!-- 通栏当前节点信息卡片（显示主力策略组落地节点、协议类型与语义延迟，点击原地切至代理页签） -->
@@ -267,22 +249,20 @@
                     android:orientation="horizontal"
                     android:padding="16dp">
 
-                    <com.google.android.material.card.MaterialCardView
+                    <FrameLayout
+                        android:id="@+id/proxy_card_icon_badge"
                         android:layout_width="38dp"
-                        android:layout_height="38dp"
-                        app:cardBackgroundColor="?attr/colorClashPrimaryContainer"
-                        app:cardCornerRadius="12dp"
-                        app:cardElevation="0dp"
-                        app:strokeWidth="0dp">
+                        android:layout_height="38dp">
 
                         <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:id="@+id/proxy_card_icon"
+                            android:layout_width="21dp"
+                            android:layout_height="21dp"
                             android:layout_gravity="center"
                             android:contentDescription="@string/proxy"
                             android:src="@drawable/ic_baseline_apps"
                             app:tint="?attr/colorClashOnPrimaryContainer" />
-                    </com.google.android.material.card.MaterialCardView>
+                    </FrameLayout>
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -366,22 +346,20 @@
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
-                        <com.google.android.material.card.MaterialCardView
+                        <FrameLayout
+                            android:id="@+id/profile_card_icon_badge"
                             android:layout_width="38dp"
-                            android:layout_height="38dp"
-                            app:cardBackgroundColor="?attr/colorClashPrimaryContainer"
-                            app:cardCornerRadius="12dp"
-                            app:cardElevation="0dp"
-                            app:strokeWidth="0dp">
+                            android:layout_height="38dp">
 
                             <ImageView
-                                android:layout_width="20dp"
-                                android:layout_height="20dp"
+                                android:id="@+id/profile_card_icon"
+                                android:layout_width="21dp"
+                                android:layout_height="21dp"
                                 android:layout_gravity="center"
                                 android:contentDescription="@string/profile"
                                 android:src="@drawable/ic_baseline_view_list"
                                 app:tint="?attr/colorClashOnPrimaryContainer" />
-                        </com.google.android.material.card.MaterialCardView>
+                        </FrameLayout>
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -497,22 +475,20 @@
                     android:orientation="horizontal"
                     android:padding="16dp">
 
-                    <com.google.android.material.card.MaterialCardView
+                    <FrameLayout
+                        android:id="@+id/providers_card_icon_badge"
                         android:layout_width="38dp"
-                        android:layout_height="38dp"
-                        app:cardBackgroundColor="?attr/colorClashPrimaryContainer"
-                        app:cardCornerRadius="12dp"
-                        app:cardElevation="0dp"
-                        app:strokeWidth="0dp">
+                        android:layout_height="38dp">
 
                         <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:id="@+id/providers_card_icon"
+                            android:layout_width="21dp"
+                            android:layout_height="21dp"
                             android:layout_gravity="center"
                             android:contentDescription="@string/providers"
                             android:src="@drawable/ic_baseline_swap_vertical_circle"
                             app:tint="?attr/colorClashOnPrimaryContainer" />
-                    </com.google.android.material.card.MaterialCardView>
+                    </FrameLayout>
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -575,22 +551,20 @@
                     android:orientation="horizontal"
                     android:padding="16dp">
 
-                    <com.google.android.material.card.MaterialCardView
+                    <FrameLayout
+                        android:id="@+id/logs_card_icon_badge"
                         android:layout_width="38dp"
-                        android:layout_height="38dp"
-                        app:cardBackgroundColor="?attr/colorClashPrimaryContainer"
-                        app:cardCornerRadius="12dp"
-                        app:cardElevation="0dp"
-                        app:strokeWidth="0dp">
+                        android:layout_height="38dp">
 
                         <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:id="@+id/logs_card_icon"
+                            android:layout_width="21dp"
+                            android:layout_height="21dp"
                             android:layout_gravity="center"
                             android:contentDescription="@string/logs"
                             android:src="@drawable/ic_baseline_assignment"
                             app:tint="?attr/colorClashOnPrimaryContainer" />
-                    </com.google.android.material.card.MaterialCardView>
+                    </FrameLayout>
 
                     <LinearLayout
                         android:layout_width="0dp"

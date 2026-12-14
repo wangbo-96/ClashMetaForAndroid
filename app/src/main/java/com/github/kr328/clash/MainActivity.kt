@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
@@ -63,10 +64,19 @@ import com.github.kr328.clash.design.R as DesignR
  * 并统一调度在线与离线代理交互、配置管理、服务启停及生命周期资源释放。
  */
 class MainActivity : BaseActivity<MainDesign>() {
+    override val usesFrostedTextBackdrop: Boolean = false
+
     // 嵌入主壳的 3 个子 Design 引用，便于在 onDestroy 时同步释放协程与 Insets 监听
     private var proxyDesignRef: ProxyDesign? = null
     private var profilesDesignRef: ProfilesDesign? = null
     private var settingsDesignRef: SettingsDesign? = null
+
+    override fun onGlobalBackgroundUpdated() {
+        design?.refreshBackgroundStyle(uiStore)
+        proxyDesignRef?.refreshBackgroundStyle()
+        profilesDesignRef?.refreshBackgroundStyle(uiStore)
+        settingsDesignRef?.refreshBackgroundStyle(uiStore)
+    }
 
     // 首页当前模式记录，用于辅助首页节点卡片判断 Global / Direct 模式展示
     private var currentTunnelMode: TunnelState.Mode = TunnelState.Mode.Rule
@@ -89,13 +99,28 @@ class MainActivity : BaseActivity<MainDesign>() {
     // 应用自更新运行时状态
     private var checkingUpdate: Boolean = false
     private var retrySilentUpdateOnClashStart: Boolean = false
+    private var restoredInitialTab: MainDesign.MainTab = MainDesign.MainTab.Home
 
-    // 非首页页签时拦截系统返回键并平滑切回首页；回到首页后自动交还默认返回退出逻辑
+    // 非首页页签时拦截系统返回并驱动跟手预见式返回动画；回到首页后自动交还系统预见式返回桌面动画
     private val tabBackCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackProgressed(backEvent: BackEventCompat) {
+            val mainDesign = design ?: return
+            if (mainDesign.currentTab != MainDesign.MainTab.Home) {
+                mainDesign.updateTabPredictiveBack(
+                    progress = backEvent.progress,
+                    fromLeftEdge = backEvent.swipeEdge == BackEventCompat.EDGE_LEFT
+                )
+            }
+        }
+
+        override fun handleOnBackCancelled() {
+            design?.cancelTabPredictiveBack()
+        }
+
         override fun handleOnBackPressed() {
             val mainDesign = design
             if (mainDesign != null && mainDesign.currentTab != MainDesign.MainTab.Home) {
-                mainDesign.selectTab(MainDesign.MainTab.Home, true)
+                mainDesign.commitTabPredictiveBackToHome()
             } else {
                 isEnabled = false
                 onBackPressedDispatcher.onBackPressed()
@@ -143,7 +168,12 @@ class MainActivity : BaseActivity<MainDesign>() {
                 profilesRoot = profilesDesign.root,
                 settingsRoot = settingsDesign.root
             )
+            if (restoredInitialTab != MainDesign.MainTab.Home) {
+                mainDesign.selectTab(restoredInitialTab, smoothScroll = false)
+                tabBackCallback.isEnabled = true
+            }
             setContentDesign(mainDesign)
+            mainDesign.bindFloatingNavBlurBackdrop(globalBackdropView)
 
             // 首次进入主界面时初始化首页、设置版本号、配置列表与代理分组，确保切页即可直接展示
             mainDesign.fetch()
@@ -1165,6 +1195,8 @@ class MainActivity : BaseActivity<MainDesign>() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val savedTabOrdinal = savedInstanceState?.getInt(KEY_CURRENT_TAB, 0) ?: 0
+        restoredInitialTab = MainDesign.MainTab.values().getOrElse(savedTabOrdinal) { MainDesign.MainTab.Home }
         super.onCreate(savedInstanceState)
 
         onBackPressedDispatcher.addCallback(this, tabBackCallback)
@@ -1182,6 +1214,12 @@ class MainActivity : BaseActivity<MainDesign>() {
             }
         }
         setupShortcuts()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val tabOrdinal = design?.currentTab?.ordinal ?: restoredInitialTab.ordinal
+        outState.putInt(KEY_CURRENT_TAB, tabOrdinal)
     }
 
     override fun onDestroy() {
@@ -1311,5 +1349,9 @@ class MainActivity : BaseActivity<MainDesign>() {
             .build()
 
         ShortcutManagerCompat.setDynamicShortcuts(this, listOf(toggle, start, stop))
+    }
+
+    companion object {
+        private const val KEY_CURRENT_TAB = "main_current_tab"
     }
 }

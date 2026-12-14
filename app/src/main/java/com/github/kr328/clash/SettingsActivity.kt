@@ -17,6 +17,12 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 
 class SettingsActivity : BaseActivity<SettingsDesign>() {
+    override val usesFrostedTextBackdrop: Boolean = false
+
+    override fun onGlobalBackgroundUpdated() {
+        design?.refreshBackgroundStyle(uiStore)
+    }
+
     private var checkingUpdate: Boolean = false
 
     override suspend fun main() {

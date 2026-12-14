@@ -54,8 +54,11 @@ class ProxyPageAdapter(
     }
 
     fun requestRedrawVisible() {
-        factory.fromRoot(parent?.firstVisibleView ?: return)
-            .recyclerView.invalidateChildren()
+        val container = parent ?: return
+        for (index in 0 until container.childCount) {
+            val child = container.getChildAt(index) ?: continue
+            factory.fromRoot(child).recyclerView.invalidateChildren()
+        }
     }
 
     /**

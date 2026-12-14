@@ -29,10 +29,16 @@ class PropertiesDesign(context: Context) : Design<PropertiesDesign.Request>(cont
     override val root: View
         get() = binding.root
 
+    /**
+     * 当配置内容发生编辑或保存进度状态变化时回调，供 PropertiesActivity 实时同步预见式返回拦截开关。
+     */
+    var onBackGuardStateChanged: (() -> Unit)? = null
+
     var profile: Profile
         get() = binding.profile!!
         set(value) {
             binding.profile = value
+            onBackGuardStateChanged?.invoke()
         }
 
     val progressing: Boolean
@@ -41,6 +47,7 @@ class PropertiesDesign(context: Context) : Design<PropertiesDesign.Request>(cont
     suspend fun withProcessing(executeTask: suspend (suspend (FetchStatus) -> Unit) -> Unit) {
         try {
             binding.processing = true
+            onBackGuardStateChanged?.invoke()
 
             context.withModelProgressBar {
                 configure {
@@ -56,6 +63,7 @@ class PropertiesDesign(context: Context) : Design<PropertiesDesign.Request>(cont
             }
         } finally {
             binding.processing = false
+            onBackGuardStateChanged?.invoke()
         }
     }
 

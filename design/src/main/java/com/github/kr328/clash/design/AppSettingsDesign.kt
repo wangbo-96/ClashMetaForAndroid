@@ -7,6 +7,7 @@ import com.github.kr328.clash.design.model.Behavior
 import com.github.kr328.clash.design.model.DarkMode
 import com.github.kr328.clash.design.preference.*
 import com.github.kr328.clash.design.store.UiStore
+import com.github.kr328.clash.design.util.AppBackgroundManager
 import com.github.kr328.clash.design.util.applyFrom
 import com.github.kr328.clash.design.util.bindAppBarElevation
 import com.github.kr328.clash.design.util.layoutInflater
@@ -15,21 +16,32 @@ import com.github.kr328.clash.service.store.ServiceStore
 
 class AppSettingsDesign(
     context: Context,
-    uiStore: UiStore,
+    private val uiStore: UiStore,
     srvStore: ServiceStore,
     behavior: Behavior,
     running: Boolean,
     onHideIconChange: (hide: Boolean) -> Unit,
 ) : Design<AppSettingsDesign.Request>(context) {
     enum class Request {
-        ReCreateAllActivities
+        ReCreateAllActivities,
+        StartBackgroundSettings,
     }
 
     private val binding = DesignSettingsCommonBinding
         .inflate(context.layoutInflater, context.root, false)
 
+    private var backgroundPreference: ClickablePreference? = null
+
     override val root: View
         get() = binding.root
+
+    /**
+     * 刷新“背景设置”条目副标题，实时反映最新选中的背景预设或相册图片。
+     */
+    fun refreshBackgroundSummary() {
+        val current = AppBackgroundManager.getEffectiveBackground(context, uiStore)
+        backgroundPreference?.summary = context.getString(current.titleRes)
+    }
 
     init {
         binding.surface = surface
@@ -73,6 +85,15 @@ class AppSettingsDesign(
                 }
             }
 
+            backgroundPreference = clickable(
+                title = R.string.background_settings,
+                icon = R.drawable.ic_baseline_wallpaper,
+            ) {
+                clicked {
+                    requests.trySend(Request.StartBackgroundSettings)
+                }
+            }
+
             switch(
                 value = uiStore::hideAppIcon,
                 icon = R.drawable.ic_baseline_hide,
@@ -108,5 +129,6 @@ class AppSettingsDesign(
         }
 
         binding.content.addView(screen.root)
+        refreshBackgroundSummary()
     }
 }

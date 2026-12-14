@@ -164,7 +164,8 @@
                 android:onClick="@{() -> self.requestUrlTesting()}"
                 android:src="@drawable/ic_baseline_flash_on"
                 app:backgroundTint="?attr/colorPrimary"
-                app:elevation="4dp" />
+                app:elevation="4dp"
+                app:tint="?attr/colorOnPrimary" />
         </FrameLayout>
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 </layout>

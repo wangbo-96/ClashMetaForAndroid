@@ -21,6 +21,12 @@ import java.util.concurrent.TimeUnit
 import com.github.kr328.clash.design.R
 
 class ProfilesActivity : BaseActivity<ProfilesDesign>() {
+    override val usesFrostedTextBackdrop: Boolean = false
+
+    override fun onGlobalBackgroundUpdated() {
+        design?.refreshBackgroundStyle(uiStore)
+    }
+
     override suspend fun main() {
         val design = ProfilesDesign(this)
 

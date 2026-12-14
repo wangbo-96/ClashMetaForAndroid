@@ -1,0 +1,293 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <data>
+        <variable
+            name="self"
+            type="com.github.kr328.clash.design.BackgroundSettingsDesign" />
+    </data>
+
+    <androidx.coordinatorlayout.widget.CoordinatorLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:paddingStart="@{self.surface.insets.start}"
+        android:paddingEnd="@{self.surface.insets.end}">
+
+        <com.github.kr328.clash.design.view.ObservableScrollView
+            android:id="@+id/scroll_root"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clipToPadding="false"
+                android:orientation="vertical"
+                android:paddingHorizontal="@dimen/main_padding_horizontal"
+                android:paddingTop="@{(float) self.surface.insets.top + @dimen/toolbar_height + 10}"
+                android:paddingBottom="@{(float) self.surface.insets.bottom + 24}">
+
+                <!-- 实时效果预览舞台：模拟主界面核心状态卡 + 柔光玻璃节点卡 + 底部悬浮胶囊 -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/preview_stage_card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="18dp"
+                    app:cardBackgroundColor="?android:windowBackground"
+                    app:cardCornerRadius="22dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="?attr/colorClashCardBorder"
+                    app:strokeWidth="@dimen/card_stroke_width">
+
+                    <RelativeLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <ImageView
+                            android:id="@+id/preview_backdrop_view"
+                            android:layout_width="match_parent"
+                            android:layout_height="0dp"
+                            android:layout_alignTop="@id/preview_stage_content"
+                            android:layout_alignBottom="@id/preview_stage_content"
+                            android:importantForAccessibility="no"
+                            android:scaleType="centerCrop" />
+
+                        <LinearLayout
+                            android:id="@+id/preview_stage_content"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="16dp">
+
+                            <!-- 迷你运行中状态卡 -->
+                            <com.google.android.material.card.MaterialCardView
+                                android:id="@+id/preview_hero_card"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginBottom="10dp"
+                                app:cardBackgroundColor="?attr/colorClashHeroStart"
+                                app:cardCornerRadius="16dp"
+                                app:cardElevation="0dp"
+                                app:strokeWidth="0dp">
+
+                                <LinearLayout
+                                    android:id="@+id/preview_hero_container"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:gravity="center_vertical"
+                                    android:orientation="horizontal"
+                                    android:paddingHorizontal="14dp"
+                                    android:paddingVertical="12dp">
+
+                                    <LinearLayout
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:orientation="vertical">
+
+                                        <TextView
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:text="@string/background_preview_running"
+                                            android:textColor="#D9FFFFFF"
+                                            android:textSize="11sp" />
+
+                                        <TextView
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginTop="2dp"
+                                            android:text="@string/tap_to_stop"
+                                            android:textColor="@android:color/white"
+                                            android:textSize="15sp"
+                                            android:textStyle="bold" />
+                                    </LinearLayout>
+
+                                    <ImageView
+                                        android:layout_width="22dp"
+                                        android:layout_height="22dp"
+                                        android:importantForAccessibility="no"
+                                        android:src="@drawable/ic_hero_running"
+                                        app:tint="@android:color/white" />
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+
+                            <!-- 迷你柔光玻璃节点卡片 -->
+                            <com.google.android.material.card.MaterialCardView
+                                android:id="@+id/preview_node_card"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginBottom="12dp"
+                                app:cardBackgroundColor="?attr/colorSurface"
+                                app:cardCornerRadius="16dp"
+                                app:cardElevation="0dp"
+                                app:strokeColor="?attr/colorClashCardBorder"
+                                app:strokeWidth="@dimen/card_stroke_width">
+
+                                <LinearLayout
+                                    android:id="@+id/preview_node_container"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:gravity="center_vertical"
+                                    android:orientation="horizontal"
+                                    android:paddingHorizontal="14dp"
+                                    android:paddingVertical="12dp">
+
+                                    <LinearLayout
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:orientation="vertical">
+
+                                        <TextView
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:ellipsize="end"
+                                            android:maxLines="1"
+                                            android:text="@string/background_preview_node"
+                                            android:textColor="?attr/colorOnSurface"
+                                            android:textSize="13sp"
+                                            android:textStyle="bold" />
+
+                                        <TextView
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginTop="2dp"
+                                            android:ellipsize="end"
+                                            android:maxLines="1"
+                                            android:text="@string/background_preview_node_sub"
+                                            android:textColor="?attr/colorClashTextSecondary"
+                                            android:textSize="11sp" />
+                                    </LinearLayout>
+
+                                    <TextView
+                                        android:id="@+id/preview_delay_badge"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:fontFamily="monospace"
+                                        android:paddingHorizontal="8dp"
+                                        android:paddingVertical="3dp"
+                                        android:text="42 ms"
+                                        android:textColor="@color/color_delay_fast"
+                                        android:textSize="11sp"
+                                        android:textStyle="bold" />
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+
+                            <!-- 迷你柔光玻璃悬浮底栏示意 -->
+                            <com.google.android.material.card.MaterialCardView
+                                android:id="@+id/preview_nav_card"
+                                android:layout_width="match_parent"
+                                android:layout_height="34dp"
+                                app:cardBackgroundColor="?attr/colorClashFloatingNav"
+                                app:cardCornerRadius="17dp"
+                                app:cardElevation="0dp"
+                                app:strokeColor="?attr/colorClashCardBorder"
+                                app:strokeWidth="@dimen/card_stroke_width">
+
+                                <LinearLayout
+                                    android:id="@+id/preview_nav_container"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:gravity="center_vertical"
+                                    android:orientation="horizontal"
+                                    android:paddingHorizontal="10dp">
+
+                                    <View
+                                        android:id="@+id/preview_nav_pill_active"
+                                        android:layout_width="0dp"
+                                        android:layout_height="20dp"
+                                        android:layout_weight="1" />
+
+                                    <View
+                                        android:layout_width="0dp"
+                                        android:layout_height="6dp"
+                                        android:layout_marginHorizontal="14dp"
+                                        android:layout_weight="1"
+                                        android:alpha="0.35"
+                                        android:background="?attr/colorClashTextSecondary" />
+
+                                    <View
+                                        android:layout_width="0dp"
+                                        android:layout_height="6dp"
+                                        android:layout_marginHorizontal="14dp"
+                                        android:layout_weight="1"
+                                        android:alpha="0.35"
+                                        android:background="?attr/colorClashTextSecondary" />
+
+                                    <View
+                                        android:layout_width="0dp"
+                                        android:layout_height="6dp"
+                                        android:layout_marginHorizontal="14dp"
+                                        android:layout_weight="1"
+                                        android:alpha="0.35"
+                                        android:background="?attr/colorClashTextSecondary" />
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+                        </LinearLayout>
+                    </RelativeLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- 区块标题 + 更换相册图片快捷胶囊 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/background_presets_section"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/change_photo_button"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:onClick="@{() -> self.requestPickImage()}"
+                        android:visibility="gone"
+                        app:cardBackgroundColor="?attr/colorClashPrimaryContainer"
+                        app:cardCornerRadius="14dp"
+                        app:cardElevation="0dp"
+                        app:strokeWidth="0dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:paddingHorizontal="12dp"
+                            android:paddingVertical="6dp"
+                            android:text="@string/background_pick_new_image"
+                            android:textColor="?attr/colorClashOnPrimaryContainer"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </com.google.android.material.card.MaterialCardView>
+                </LinearLayout>
+
+                <!-- 2 列背景选项网格容器（代码动态填充默认 + 6 预设 + 相册图片） -->
+                <LinearLayout
+                    android:id="@+id/options_grid_container"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
+        </com.github.kr328.clash.design.view.ObservableScrollView>
+
+        <com.github.kr328.clash.design.view.ActivityBarLayout
+            android:id="@+id/activity_bar_layout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="@{self.surface.insets.top}"
+            android:paddingEnd="@dimen/item_tailing_margin">
+
+            <include layout="@layout/common_activity_bar" />
+        </com.github.kr328.clash.design.view.ActivityBarLayout>
+    </androidx.coordinatorlayout.widget.CoordinatorLayout>
+</layout>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:tint="?attr/colorControlNormal"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- iOS SF Symbols 实心地球（6 块饱满球面分区 + 纤细 1.4u 经纬镂空通道，与未选中线框形成清晰实心对比） -->
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M2.83,11.3 A9.2,9.2 0 0,1 10.55,2.92 Q7.5,6.6 7.25,11.3 Z M12.0,2.85 Q8.9,6.6 8.65,11.3 L15.35,11.3 Q15.1,6.6 12.0,2.85 Z M13.45,2.92 A9.2,9.2 0 0,1 21.17,11.3 L16.75,11.3 Q16.5,6.6 13.45,2.92 Z M2.83,12.7 L7.25,12.7 Q7.5,17.4 10.55,21.08 A9.2,9.2 0 0,1 2.83,12.7 Z M8.65,12.7 Q8.9,17.4 12.0,21.15 Q15.1,17.4 15.35,12.7 Z M16.75,12.7 L21.17,12.7 A9.2,9.2 0 0,1 13.45,21.08 Q16.5,17.4 16.75,12.7 Z" />
+</vector>

@@ -13,6 +13,12 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
 class ProxyActivity : BaseActivity<ProxyDesign>() {
+    override val usesFrostedTextBackdrop: Boolean = false
+
+    override fun onGlobalBackgroundUpdated() {
+        design?.refreshBackgroundStyle()
+    }
+
     override suspend fun main() {
         val mode = withClash { queryOverride(Clash.OverrideSlot.Session).mode }
         val names = withClash { queryProxyGroupNames(uiStore.proxyExcludeNotSelectable) }

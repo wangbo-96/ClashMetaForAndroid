@@ -1,12 +1,16 @@
 package com.github.kr328.clash.design
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
@@ -19,6 +23,9 @@ import com.github.kr328.clash.core.model.TunnelState
 import com.github.kr328.clash.core.util.trafficTotal
 import com.github.kr328.clash.design.databinding.DesignMainBinding
 import com.github.kr328.clash.design.databinding.DesignMainHomeBinding
+import com.github.kr328.clash.design.model.AppBackground
+import com.github.kr328.clash.design.store.UiStore
+import com.github.kr328.clash.design.util.AppBackgroundManager
 import com.github.kr328.clash.design.util.elapsedIntervalString
 import com.github.kr328.clash.design.util.format
 import com.github.kr328.clash.design.util.getPixels
@@ -27,6 +34,8 @@ import com.github.kr328.clash.design.util.resolveThemedColor
 import com.github.kr328.clash.design.util.root
 import com.github.kr328.clash.design.util.toBytesString
 import com.github.kr328.clash.design.util.toString as profileTypeToString
+import com.github.kr328.clash.design.view.IosIconBadgeDrawable
+import com.github.kr328.clash.design.view.SoftGlassDrawable
 import com.github.kr328.clash.service.model.Profile
 import com.google.android.material.card.MaterialCardView
 import kotlinx.coroutines.Dispatchers
@@ -144,6 +153,13 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     private val colorDelaySlow = context.getColorCompat(R.color.color_delay_slow)
     private val cardStrokeWidthPx = context.getPixels(R.dimen.card_stroke_width)
     private val heroCornerRadiusPx = context.getPixels(R.dimen.main_hero_card_radius).toFloat()
+    private val pillContainerRadiusPx = context.getPixels(R.dimen.main_pill_container_radius).toFloat()
+    private val sectionCardRadiusPx = context.getPixels(R.dimen.main_section_card_radius).toFloat()
+
+    // 当前主界面生效的背景与日夜状态，用于驱动首页所有卡片在原版与澎湃OS 柔光玻璃之间无缝切换
+    private var currentAppBackground: AppBackground = AppBackground.Default
+    private var currentIsNight: Boolean = false
+    private var currentBackgroundVersion: Long = 0L
 
     // 在代码中构造运行中渐变背景，确保 Android 5.0+（API 21）也能稳定解析主题色渐变
     private val runningHeroBackground = GradientDrawable(
@@ -161,7 +177,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     private var providerCount: Int = 0
     private var logsSummary: LogsSummary = LogsSummary()
 
-    // 底部导航 4 个槽位视图引用及滑块当前插值位置，用于与 ViewPager2 逐帧同步滑动
+    // 底部导航 4 个槽位视图引用，供液态玻璃胶囊物理落位与逐帧高亮同步
     private val navCards = listOf(
         binding.navHomeItem,
         binding.navProxyItem,
@@ -174,14 +190,38 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         binding.navProfilesIcon,
         binding.navSettingsIcon,
     )
+    // 底部导航 4 个页签的 iOS SF Symbols 线框（未选中）与实心（选中）双态图标表
+    private val navOutlineIcons = intArrayOf(
+        R.drawable.ic_nav_home_outline,
+        R.drawable.ic_nav_proxy_outline,
+        R.drawable.ic_nav_profiles_outline,
+        R.drawable.ic_nav_settings_outline,
+    )
+    private val navFilledIcons = intArrayOf(
+        R.drawable.ic_nav_home_filled,
+        R.drawable.ic_nav_proxy_filled,
+        R.drawable.ic_nav_profiles_filled,
+        R.drawable.ic_nav_settings_filled,
+    )
+    private val navIconFilledState = booleanArrayOf(true, false, false, false)
     private val navLabels = listOf(
         binding.navHomeText,
         binding.navProxyText,
         binding.navProfilesText,
         binding.navSettingsText,
     )
-    private var navScrollPosition: Int = 0
-    private var navScrollOffset: Float = 0f
+    private val navTouchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var navDownX = 0f
+    private var navDragging = false
+
+    // 首页模式三段胶囊（规则 / 全局 / 直连）槽位视图与拖拽状态
+    private val modeLabels = listOf(
+        homeBinding.modeRuleText,
+        homeBinding.modeGlobalText,
+        homeBinding.modeDirectText,
+    )
+    private var modeDownX = 0f
+    private var modeDragging = false
 
     /**
      * 当前选中的主导航页签。
@@ -226,9 +266,73 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     }
 
     /**
+     * 响应非首页页签的预见式返回手势进度：让当前页面跟手缩放并沿滑动方向轻微平移，底层背景保持稳定。
+     */
+    fun updateTabPredictiveBack(progress: Float, fromLeftEdge: Boolean) {
+        val clamped = progress.coerceIn(0f, 1f)
+        val pager = binding.mainPager
+        pager.animate().cancel()
+
+        val scale = 1f - 0.07f * clamped
+        val maxShiftPx = context.resources.displayMetrics.density * 24f
+        val direction = if (fromLeftEdge) 1f else -1f
+
+        pager.pivotX = pager.width * 0.5f
+        pager.pivotY = pager.height * 0.5f
+        pager.scaleX = scale
+        pager.scaleY = scale
+        pager.translationX = direction * maxShiftPx * clamped
+        pager.alpha = 1f - 0.10f * clamped
+        binding.floatingNavBlurView.requestBlurRefresh()
+    }
+
+    /**
+     * 用户中途取消侧滑返回手势时，将页面弹性恢复到原始比例与位置。
+     */
+    fun cancelTabPredictiveBack() {
+        val pager = binding.mainPager
+        pager.animate().cancel()
+        pager.animate()
+            .scaleX(1f)
+            .scaleY(1f)
+            .translationX(0f)
+            .alpha(1f)
+            .setDuration(180L)
+            .setInterpolator(DecelerateInterpolator())
+            .withEndAction {
+                binding.floatingNavBlurView.requestBlurRefresh()
+            }
+            .start()
+    }
+
+    /**
+     * 完成非首页页签的预见式返回：复位缩放变换并平滑切换回首页页签。
+     */
+    fun commitTabPredictiveBackToHome() {
+        val pager = binding.mainPager
+        pager.animate().cancel()
+        pager.scaleX = 1f
+        pager.scaleY = 1f
+        pager.translationX = 0f
+        pager.alpha = 1f
+        selectTab(MainTab.Home, smoothScroll = true)
+        binding.floatingNavBlurView.requestBlurRefresh()
+    }
+
+    /**
      * 切换当前展示的主导航页签，同步更新底部滑动胶囊与 ViewPager2 平移动画。
      */
     fun selectTab(tab: MainTab, smoothScroll: Boolean = true) {
+        // 切页前复位可能残留的预见式返回缩放状态，防止异常手势打断后页面保持缩小
+        val pager = binding.mainPager
+        if (pager.scaleX != 1f || pager.scaleY != 1f || pager.translationX != 0f || pager.alpha != 1f) {
+            pager.animate().cancel()
+            pager.scaleX = 1f
+            pager.scaleY = 1f
+            pager.translationX = 0f
+            pager.alpha = 1f
+        }
+
         val changed = currentTab != tab
         currentTab = tab
 
@@ -236,9 +340,10 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         val willScrollPager = tab.ordinal < itemCount && binding.mainPager.currentItem != tab.ordinal
         if (willScrollPager) {
             binding.mainPager.setCurrentItem(tab.ordinal, smoothScroll)
-            if (!smoothScroll) {
-                snapNavIndicatorTo(tab.ordinal)
-            }
+        }
+
+        if (smoothScroll) {
+            animateNavIndicatorTo(tab.ordinal)
         } else {
             snapNavIndicatorTo(tab.ordinal)
         }
@@ -363,6 +468,98 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     }
 
     /**
+     * 将底部悬浮导航栏的实时动态模糊视图绑定到主壳底层背景与页面容器。
+     */
+    fun bindFloatingNavBlurBackdrop(backdropView: View?) {
+        binding.floatingNavBlurView.attachBlurSources(backdropView, binding.mainPager)
+    }
+
+    /**
+     * 刷新首页全部功能卡片的柔光玻璃样式，并同步更新底部悬浮导航栏的实时动态模糊玻璃；默认背景时恢复首页原版纯色卡片。
+     */
+    fun refreshBackgroundStyle(uiStore: UiStore) {
+        currentAppBackground = AppBackgroundManager.getEffectiveBackground(context, uiStore)
+        currentIsNight = AppBackgroundManager.isNightTheme(context, uiStore)
+        currentBackgroundVersion = uiStore.appBackgroundVersion
+
+        updateHeroCardStyle()
+        updateHomeIconBadges()
+        applyGlassToHomeCard(homeBinding.modeSwitcherCard, pillContainerRadiusPx)
+        applyGlassToHomeCard(homeBinding.proxyShortcutCard, sectionCardRadiusPx)
+        applyGlassToHomeCard(homeBinding.profileShortcutCard, sectionCardRadiusPx)
+        applyGlassToHomeCard(homeBinding.providersShortcutCard, sectionCardRadiusPx)
+        applyGlassToHomeCard(homeBinding.logsShortcutCard, sectionCardRadiusPx)
+        binding.floatingNavBlurView.refreshThemeStyle(uiStore)
+        binding.navActiveIndicator.refreshStyle(uiStore)
+        homeBinding.modeActiveIndicator.refreshStyle(uiStore)
+    }
+
+    /**
+     * 为首页品牌 Logo 圆环与 4 张功能卡应用 iOS 26 液态玻璃主题色徽章（连续圆角 Squircle + 主题色玻璃高光）。
+     */
+    private fun updateHomeIconBadges() {
+        IosIconBadgeDrawable.applyToBadge(
+            badgeContainer = homeBinding.homeLogoBadge,
+            iconView = null,
+            tone = IosIconBadgeDrawable.Tone.BrandCrystal,
+            isNight = currentIsNight,
+            shape = IosIconBadgeDrawable.Shape.Circle,
+        )
+        IosIconBadgeDrawable.applyToBadge(
+            badgeContainer = homeBinding.proxyCardIconBadge,
+            iconView = homeBinding.proxyCardIcon,
+            tone = IosIconBadgeDrawable.Tone.Primary,
+            isNight = currentIsNight,
+        )
+        IosIconBadgeDrawable.applyToBadge(
+            badgeContainer = homeBinding.profileCardIconBadge,
+            iconView = homeBinding.profileCardIcon,
+            tone = IosIconBadgeDrawable.Tone.Primary,
+            isNight = currentIsNight,
+        )
+        IosIconBadgeDrawable.applyToBadge(
+            badgeContainer = homeBinding.providersCardIconBadge,
+            iconView = homeBinding.providersCardIcon,
+            tone = IosIconBadgeDrawable.Tone.Primary,
+            isNight = currentIsNight,
+        )
+        IosIconBadgeDrawable.applyToBadge(
+            badgeContainer = homeBinding.logsCardIconBadge,
+            iconView = homeBinding.logsCardIcon,
+            tone = IosIconBadgeDrawable.Tone.Primary,
+            isNight = currentIsNight,
+        )
+    }
+
+    private fun applyGlassToHomeCard(card: MaterialCardView, cornerRadiusPx: Float) {
+        SoftGlassDrawable.applyToMaterialCard(
+            card = card,
+            cornerRadiusPx = cornerRadiusPx,
+            background = currentAppBackground,
+            isNight = currentIsNight,
+            version = currentBackgroundVersion,
+            defaultSurfaceColor = colorSurface,
+            defaultBorderColor = colorCardBorder,
+            defaultStrokeWidthPx = cardStrokeWidthPx,
+        )
+    }
+
+    /**
+     * 相册图片背景下滚动首页时，刷新玻璃卡片内部坐标对齐，使卡片背后的模糊壁纸保持静止贴合。
+     */
+    private fun invalidateHomeGlassCards() {
+        if (currentAppBackground != AppBackground.CustomImage) return
+        if (!isClashRunning) {
+            homeBinding.heroStatusContainer.invalidate()
+        }
+        homeBinding.modeSwitcherCard.getChildAt(0)?.invalidate()
+        homeBinding.proxyShortcutCard.getChildAt(0)?.invalidate()
+        homeBinding.profileShortcutCard.getChildAt(0)?.invalidate()
+        homeBinding.providersShortcutCard.getChildAt(0)?.invalidate()
+        homeBinding.logsShortcutCard.getChildAt(0)?.invalidate()
+    }
+
+    /**
      * 更新核心状态大卡片顶部的状态副标题：停止时显示“已停止”，运行中合并显示“运行中 · 已转发流量”。
      */
     private fun renderHeroStatusLabel() {
@@ -380,81 +577,228 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
      */
     private fun updateHeroCardStyle() {
         if (isClashRunning) {
-            val whiteSoft = ColorUtils.setAlphaComponent(colorOnPrimary, 215)
-            val whiteBadge = ColorUtils.setAlphaComponent(colorOnPrimary, 46)
+            val whiteSoft = ColorUtils.setAlphaComponent(colorOnPrimary, 220)
 
             homeBinding.heroStatusCard.strokeWidth = 0
-            homeBinding.heroStatusCard.setCardBackgroundColor(colorHeroStart)
-            homeBinding.heroStatusContainer.background = runningHeroBackground
+            if (currentAppBackground.isCustomVisual) {
+                homeBinding.heroStatusCard.setCardBackgroundColor(Color.TRANSPARENT)
+                homeBinding.heroStatusContainer.background = SoftGlassDrawable.JewelGlassDrawable(
+                    cornerRadiusPx = heroCornerRadiusPx,
+                    startColor = colorHeroStart,
+                    endColor = colorHeroEnd,
+                    isNight = currentIsNight,
+                    density = context.resources.displayMetrics.density,
+                )
+            } else {
+                homeBinding.heroStatusCard.setCardBackgroundColor(colorHeroStart)
+                homeBinding.heroStatusContainer.background = runningHeroBackground
+            }
 
             homeBinding.heroStatusLabel.setTextColor(whiteSoft)
             homeBinding.heroStatusAction.setTextColor(colorOnPrimary)
 
-            homeBinding.heroIconBadge.setCardBackgroundColor(whiteBadge)
-            homeBinding.heroStatusIcon.setImageResource(R.drawable.ic_outline_check_circle)
-            ImageViewCompat.setImageTintList(
-                homeBinding.heroStatusIcon,
-                ColorStateList.valueOf(colorOnPrimary)
+            homeBinding.heroStatusIcon.setImageResource(R.drawable.ic_hero_running)
+            IosIconBadgeDrawable.applyToBadge(
+                badgeContainer = homeBinding.heroIconBadge,
+                iconView = homeBinding.heroStatusIcon,
+                tone = IosIconBadgeDrawable.Tone.OnJewel,
+                isNight = currentIsNight,
             )
             return
         }
 
         homeBinding.heroStatusContainer.background = null
-        homeBinding.heroStatusCard.strokeWidth = cardStrokeWidthPx
-        homeBinding.heroStatusCard.strokeColor = colorCardBorder
-        homeBinding.heroStatusCard.setCardBackgroundColor(colorSurface)
+        SoftGlassDrawable.applyToMaterialCard(
+            card = homeBinding.heroStatusCard,
+            cornerRadiusPx = heroCornerRadiusPx,
+            background = currentAppBackground,
+            isNight = currentIsNight,
+            version = currentBackgroundVersion,
+            defaultSurfaceColor = colorSurface,
+            defaultBorderColor = colorCardBorder,
+            defaultStrokeWidthPx = cardStrokeWidthPx,
+        )
 
         homeBinding.heroStatusLabel.setTextColor(colorTextSecondary)
         homeBinding.heroStatusAction.setTextColor(colorTextPrimary)
 
-        homeBinding.heroIconBadge.setCardBackgroundColor(colorSurfaceVariant)
-        homeBinding.heroStatusIcon.setImageResource(R.drawable.ic_outline_not_interested)
-        ImageViewCompat.setImageTintList(
-            homeBinding.heroStatusIcon,
-            ColorStateList.valueOf(colorTextSecondary)
+        homeBinding.heroStatusIcon.setImageResource(R.drawable.ic_hero_stopped)
+        IosIconBadgeDrawable.applyToBadge(
+            badgeContainer = homeBinding.heroIconBadge,
+            iconView = homeBinding.heroStatusIcon,
+            tone = IosIconBadgeDrawable.Tone.Neutral,
+            isNight = currentIsNight,
         )
     }
 
     /**
-     * 更新规则 / 全局 / 直连三段式胶囊按钮的激活高亮状态；
-     * 未启动时同样保持清晰可点击，通过柔和容器色与运行中实心主色区分状态。
+     * 更新规则 / 全局 / 直连三段式液态玻璃胶囊的激活高亮与平滑滑移状态；
+     * 停止时呈通透液态玻璃透镜，运行中切换为饱满宝石着色液态玻璃以突出运行态。
      */
-    private fun updateModeSwitcherStyle() {
+    private fun updateModeSwitcherStyle(animate: Boolean = true) {
         homeBinding.modeSwitcherCard.alpha = 1.0f
+        homeBinding.modeActiveIndicator.emphasized = isClashRunning
 
-        applyModePillStyle(
-            card = homeBinding.modeRuleCard,
-            label = homeBinding.modeRuleText,
-            selected = currentMode == TunnelState.Mode.Rule
-        )
-        applyModePillStyle(
-            card = homeBinding.modeGlobalCard,
-            label = homeBinding.modeGlobalText,
-            selected = currentMode == TunnelState.Mode.Global
-        )
-        applyModePillStyle(
-            card = homeBinding.modeDirectCard,
-            label = homeBinding.modeDirectText,
-            selected = currentMode == TunnelState.Mode.Direct
-        )
+        val targetIndex = modeToIndex(currentMode)
+        if (animate) {
+            animateModeIndicatorTo(targetIndex)
+            updateModeLabelsByIndex(targetIndex)
+        } else {
+            snapModeIndicatorTo(targetIndex)
+        }
     }
 
-    private fun applyModePillStyle(card: MaterialCardView, label: TextView, selected: Boolean) {
-        if (!selected) {
-            card.setCardBackgroundColor(Color.TRANSPARENT)
-            label.setTextColor(colorTextSecondary)
-            label.setTypeface(null, Typeface.NORMAL)
-            return
+    private fun modeToIndex(mode: TunnelState.Mode): Int {
+        return when (mode) {
+            TunnelState.Mode.Global -> 1
+            TunnelState.Mode.Direct -> 2
+            else -> 0
+        }
+    }
+
+    private fun indexToModeRequest(index: Int): Request {
+        return when (index) {
+            1 -> Request.SwitchModeGlobal
+            2 -> Request.SwitchModeDirect
+            else -> Request.SwitchModeRule
+        }
+    }
+
+    private fun syncModeIndicatorHeight() {
+        val targetHeight = homeBinding.modeSwitcherItems.height
+        if (targetHeight <= 0) return
+        val lp = homeBinding.modeActiveIndicator.layoutParams
+        if (lp.height != targetHeight) {
+            lp.height = targetHeight
+            homeBinding.modeActiveIndicator.layoutParams = lp
+        }
+    }
+
+    private fun snapModeIndicatorTo(index: Int) {
+        val safeIndex = index.coerceIn(0, modeLabels.lastIndex)
+        syncModeIndicatorHeight()
+        val label = modeLabels[safeIndex]
+        if (label.width > 0) {
+            homeBinding.modeActiveIndicator.snapTo(label.left.toFloat(), label.right.toFloat())
+            updateModeLabelsByCenter(label.left + label.width * 0.5f, 0f)
+        } else {
+            updateModeLabelsByIndex(safeIndex)
+        }
+    }
+
+    private fun animateModeIndicatorTo(index: Int) {
+        val safeIndex = index.coerceIn(0, modeLabels.lastIndex)
+        syncModeIndicatorHeight()
+        val label = modeLabels[safeIndex]
+        if (label.width > 0) {
+            homeBinding.modeActiveIndicator.animateTo(label.left.toFloat(), label.right.toFloat())
+        } else {
+            updateModeLabelsByIndex(safeIndex)
+        }
+    }
+
+    /**
+     * 根据模式液态玻璃透镜实时中心位置，平滑插值 3 项文案颜色与轻弹放大感。
+     */
+    private fun updateModeLabelsByCenter(centerX: Float, swell: Float) {
+        val firstLabel = modeLabels.firstOrNull() ?: return
+        val slotWidth = firstLabel.width.toFloat()
+        if (slotWidth <= 0f) return
+
+        val activeColor = if (isClashRunning) colorOnPrimary else colorPrimary
+        for (index in modeLabels.indices) {
+            val label = modeLabels[index]
+            val labelCenter = label.left + label.width * 0.5f
+            val distance = abs(centerX - labelCenter)
+            val proximity = (1f - distance / slotWidth).coerceIn(0f, 1f)
+
+            label.setTextColor(ColorUtils.blendARGB(colorTextSecondary, activeColor, proximity))
+            val textScale = 1f + proximity * (0.02f + 0.05f * swell)
+            label.scaleX = textScale
+            label.scaleY = textScale
+
+            val targetStyle = if (proximity >= 0.5f) Typeface.BOLD else Typeface.NORMAL
+            if (label.typeface?.style != targetStyle) {
+                label.setTypeface(null, targetStyle)
+            }
+        }
+    }
+
+    private fun updateModeLabelsByIndex(activeIndex: Int) {
+        val activeColor = if (isClashRunning) colorOnPrimary else colorPrimary
+        for (index in modeLabels.indices) {
+            val selected = index == activeIndex
+            val label = modeLabels[index]
+            label.setTextColor(if (selected) activeColor else colorTextSecondary)
+            val scale = if (selected) 1.02f else 1f
+            label.scaleX = scale
+            label.scaleY = scale
+            label.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+        }
+    }
+
+    /**
+     * 为首页规则/全局/直连模式栏接入与底部导航同款的液态玻璃点击弹跳 + 按住横划拖动切换交互。
+     */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupLiquidModeTouchInteraction() {
+        homeBinding.modeActiveIndicator.restInsetVerticalDp = 5f
+        homeBinding.modeActiveIndicator.maxCornerRadiusDp = 13f
+        homeBinding.modeActiveIndicator.onLiquidFrameUpdated = { centerX, swell ->
+            updateModeLabelsByCenter(centerX, swell)
         }
 
-        if (isClashRunning) {
-            card.setCardBackgroundColor(colorPrimary)
-            label.setTextColor(colorOnPrimary)
-        } else {
-            card.setCardBackgroundColor(colorPrimaryContainer)
-            label.setTextColor(colorOnPrimaryContainer)
+        homeBinding.modeSwitcherTrack.setOnTouchListener { track, event ->
+            val padStart = homeBinding.modeSwitcherItems.paddingStart.toFloat()
+            val padEnd = homeBinding.modeSwitcherItems.paddingEnd.toFloat()
+            val contentWidth = (homeBinding.modeSwitcherItems.width - padStart - padEnd).coerceAtLeast(1f)
+            if (homeBinding.modeSwitcherItems.width <= 0) return@setOnTouchListener false
+
+            val clampedX = event.x.coerceIn(padStart, padStart + contentWidth)
+            val slotWidth = contentWidth / modeLabels.size.toFloat()
+
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    modeDownX = event.x
+                    modeDragging = false
+                    homeBinding.modeActiveIndicator.setPressing(true)
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!modeDragging && abs(event.x - modeDownX) > navTouchSlop) {
+                        modeDragging = true
+                        // 横向拖动液态胶囊时禁止外层 ScrollView 抢手势
+                        track.parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+                    if (modeDragging) {
+                        homeBinding.modeActiveIndicator.dragTo(
+                            centerX = clampedX,
+                            slotWidth = slotWidth,
+                            minLeft = padStart,
+                            maxRight = padStart + contentWidth
+                        )
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    val targetIndex = ((clampedX - padStart) / slotWidth).toInt().coerceIn(0, modeLabels.lastIndex)
+                    modeDragging = false
+                    track.parent?.requestDisallowInterceptTouchEvent(false)
+                    homeBinding.modeActiveIndicator.setPressing(false)
+                    animateModeIndicatorTo(targetIndex)
+                    request(indexToModeRequest(targetIndex))
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    modeDragging = false
+                    track.parent?.requestDisallowInterceptTouchEvent(false)
+                    homeBinding.modeActiveIndicator.setPressing(false)
+                    animateModeIndicatorTo(modeToIndex(currentMode))
+                    true
+                }
+                else -> false
+            }
         }
-        label.setTypeface(null, Typeface.BOLD)
     }
 
     /**
@@ -637,59 +981,159 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     }
 
     /**
-     * 将底部滑块胶囊精准落位到指定页签（用于初次布局、无动画瞬切与滑动停止后的校准）。
+     * 将液态玻璃选中胶囊精准落位到指定页签（用于初次布局与横竖屏尺寸校准）。
      */
     private fun snapNavIndicatorTo(index: Int) {
         val safeIndex = index.coerceIn(0, navCards.lastIndex)
-        navScrollPosition = safeIndex
-        navScrollOffset = 0f
-        updateNavIndicator(safeIndex, 0f)
+        syncLiquidIndicatorHeight()
+        val card = navCards[safeIndex]
+        if (card.width > 0) {
+            binding.navActiveIndicator.snapTo(card.left.toFloat(), card.right.toFloat())
+            updateNavItemVisualsByCenter(card.left + card.width * 0.5f, 0f)
+        } else {
+            updateNavItemVisualsByIndex(safeIndex)
+        }
     }
 
     /**
-     * 根据 ViewPager2 的连续滑动进度更新底层薄荷青滑块的位置，并平滑插值 4 项图标与文字颜色。
+     * 触发液态玻璃选中胶囊的弹性拉伸动画飞向目标页签。
      */
-    private fun updateNavIndicator(position: Int, positionOffset: Float) {
-        val fromIndex = position.coerceIn(0, navCards.lastIndex)
-        val toIndex = (fromIndex + 1).coerceAtMost(navCards.lastIndex)
-        val clampedOffset = positionOffset.coerceIn(0f, 1f)
+    private fun animateNavIndicatorTo(index: Int) {
+        val safeIndex = index.coerceIn(0, navCards.lastIndex)
+        syncLiquidIndicatorHeight()
+        val card = navCards[safeIndex]
+        if (card.width > 0) {
+            binding.navActiveIndicator.animateTo(card.left.toFloat(), card.right.toFloat())
+        } else {
+            updateNavItemVisualsByIndex(safeIndex)
+        }
+    }
 
-        navScrollPosition = fromIndex
-        navScrollOffset = clampedOffset
+    private fun syncLiquidIndicatorHeight() {
+        val targetHeight = binding.floatingNavItems.height
+        if (targetHeight <= 0) return
+        val lp = binding.navActiveIndicator.layoutParams
+        if (lp.height != targetHeight) {
+            lp.height = targetHeight
+            binding.navActiveIndicator.layoutParams = lp
+        }
+    }
 
-        // 依据实际测量出的槽位坐标做插值，兼顾 LTR / RTL 布局与零像素误差
-        val fromCard = navCards[fromIndex]
-        val toCard = navCards[toIndex]
-        if (fromCard.width > 0 && fromCard.height > 0) {
-            val targetWidth = (fromCard.width + (toCard.width - fromCard.width) * clampedOffset).toInt()
-            val targetHeight = fromCard.height
-            val lp = binding.navActiveIndicator.layoutParams
-            if (lp.width != targetWidth || lp.height != targetHeight) {
-                lp.width = targetWidth
-                lp.height = targetHeight
-                binding.navActiveIndicator.layoutParams = lp
+    /**
+     * 根据液态玻璃透镜实时中心坐标，连续插值 4 项图标与文字的高亮色和轻盈放大微弹感。
+     */
+    private fun updateNavItemVisualsByCenter(centerX: Float, swell: Float) {
+        val firstCard = navCards.firstOrNull() ?: return
+        val slotWidth = firstCard.width.toFloat()
+        if (slotWidth <= 0f) return
+
+        for (index in navCards.indices) {
+            val card = navCards[index]
+            val cardCenter = card.left + card.width * 0.5f
+            val distance = abs(centerX - cardCenter)
+            val proximity = (1f - distance / slotWidth).coerceIn(0f, 1f)
+
+            val shouldFill = proximity >= 0.5f
+            if (navIconFilledState[index] != shouldFill) {
+                navIconFilledState[index] = shouldFill
+                navIcons[index].setImageResource(
+                    if (shouldFill) navFilledIcons[index] else navOutlineIcons[index]
+                )
             }
 
-            val fromLeft = fromCard.left.toFloat()
-            val toLeft = toCard.left.toFloat()
-            binding.navActiveIndicator.translationX = fromLeft + (toLeft - fromLeft) * clampedOffset
-        }
-
-        // 随着滑块经过，实时插值渐变每个导航项的图标和文字高亮色
-        val activeProgress = fromIndex + clampedOffset
-        for (index in navCards.indices) {
-            val proximity = (1f - abs(index - activeProgress)).coerceIn(0f, 1f)
             val blendedColor = ColorUtils.blendARGB(
                 colorTextSecondary,
-                colorOnPrimaryContainer,
+                colorPrimary,
                 proximity
             )
             ImageViewCompat.setImageTintList(navIcons[index], ColorStateList.valueOf(blendedColor))
             navLabels[index].setTextColor(blendedColor)
-            val isBold = proximity >= 0.5f
-            val targetStyle = if (isBold) Typeface.BOLD else Typeface.NORMAL
+
+            // 液态玻璃透镜扫过时图标微微放大上浮，贴近 iOS 液态透镜视觉聚焦感
+            val iconScale = 1f + proximity * (0.06f + 0.08f * swell)
+            navIcons[index].scaleX = iconScale
+            navIcons[index].scaleY = iconScale
+
+            val targetStyle = if (shouldFill) Typeface.BOLD else Typeface.NORMAL
             if (navLabels[index].typeface?.style != targetStyle) {
                 navLabels[index].setTypeface(null, targetStyle)
+            }
+        }
+    }
+
+    private fun updateNavItemVisualsByIndex(activeIndex: Int) {
+        for (index in navCards.indices) {
+            val selected = index == activeIndex
+            if (navIconFilledState[index] != selected) {
+                navIconFilledState[index] = selected
+                navIcons[index].setImageResource(
+                    if (selected) navFilledIcons[index] else navOutlineIcons[index]
+                )
+            }
+            val color = if (selected) colorPrimary else colorTextSecondary
+            ImageViewCompat.setImageTintList(navIcons[index], ColorStateList.valueOf(color))
+            navLabels[index].setTextColor(color)
+            val scale = if (selected) 1.06f else 1f
+            navIcons[index].scaleX = scale
+            navIcons[index].scaleY = scale
+            navLabels[index].setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+        }
+    }
+
+    /**
+     * 为底部悬浮导航栏挂载统一触摸交互：支持轻触液态弹跳切页，也支持按住左右拖动液态玻璃球滑动选页。
+     */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupLiquidNavTouchInteraction() {
+        binding.floatingNavTrack.setOnTouchListener { _, event ->
+            val padStart = binding.floatingNavItems.paddingStart.toFloat()
+            val padEnd = binding.floatingNavItems.paddingEnd.toFloat()
+            val contentWidth = (binding.floatingNavItems.width - padStart - padEnd).coerceAtLeast(1f)
+            if (binding.floatingNavItems.width <= 0) return@setOnTouchListener false
+
+            val clampedX = event.x.coerceIn(padStart, padStart + contentWidth)
+            val slotWidth = contentWidth / navCards.size.toFloat()
+
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    navDownX = event.x
+                    navDragging = false
+                    binding.navActiveIndicator.setPressing(true)
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!navDragging && abs(event.x - navDownX) > navTouchSlop) {
+                        navDragging = true
+                    }
+                    if (navDragging) {
+                        binding.navActiveIndicator.dragTo(
+                            centerX = clampedX,
+                            slotWidth = slotWidth,
+                            minLeft = padStart,
+                            maxRight = padStart + contentWidth
+                        )
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    val targetIndex = ((clampedX - padStart) / slotWidth).toInt().coerceIn(0, navCards.lastIndex)
+                    val targetTab = MainTab.values()[targetIndex]
+                    binding.navActiveIndicator.setPressing(false)
+                    if (navDragging) {
+                        navDragging = false
+                        selectTab(targetTab, smoothScroll = true)
+                    } else {
+                        onNavItemClicked(targetTab)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    navDragging = false
+                    binding.navActiveIndicator.setPressing(false)
+                    animateNavIndicatorTo(currentTab.ordinal)
+                    true
+                }
+                else -> false
             }
         }
     }
@@ -704,33 +1148,68 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         binding.mainPager.offscreenPageLimit = 3
         binding.mainPager.adapter = MainTabPagerAdapter(listOf(homeBinding.root))
 
-        // 监听 ViewPager2 页面平移动画，使底部选中胶囊逐帧同步滑动过去
+        // 监听 ViewPager2 页面平移动画，同步刷新底栏实时动态模糊
         binding.mainPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageScrolled(
                 position: Int,
                 positionOffset: Float,
                 positionOffsetPixels: Int
             ) {
-                updateNavIndicator(position, positionOffset)
+                binding.floatingNavBlurView.requestBlurRefresh()
             }
 
             override fun onPageScrollStateChanged(state: Int) {
                 if (state == ViewPager2.SCROLL_STATE_IDLE) {
-                    snapNavIndicatorTo(currentTab.ordinal)
+                    binding.floatingNavBlurView.requestBlurRefresh()
                 }
             }
         })
 
-        // 底部导航首次测量或横竖屏尺寸变化后，同步滑块胶囊宽高并校准位置
+        // 液态玻璃胶囊每帧位置更新时同步驱动图标高亮微弹
+        binding.navActiveIndicator.onLiquidFrameUpdated = { centerX, swell ->
+            updateNavItemVisualsByCenter(centerX, swell)
+        }
+        setupLiquidNavTouchInteraction()
+        setupLiquidModeTouchInteraction()
+
+        // 底部导航首次测量或横竖屏尺寸变化后，同步液态玻璃胶囊高度并校准槽位
         binding.floatingNavItems.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             binding.navActiveIndicator.post {
-                updateNavIndicator(navScrollPosition, navScrollOffset)
+                if (!navDragging) {
+                    snapNavIndicatorTo(currentTab.ordinal)
+                }
             }
         }
 
-        updateHeroCardStyle()
+        // 首页模式三段条首次测量或横竖屏尺寸变化后，同步液态玻璃胶囊高度并校准槽位
+        homeBinding.modeSwitcherItems.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            homeBinding.modeActiveIndicator.post {
+                if (!modeDragging) {
+                    snapModeIndicatorTo(modeToIndex(currentMode))
+                }
+            }
+        }
+
+        // 相册图片模式下随首页滚动刷新柔光玻璃卡片坐标对齐，并同步触发底栏动态模糊更新
+        val homeScrollListener = android.view.ViewTreeObserver.OnScrollChangedListener {
+            invalidateHomeGlassCards()
+            binding.floatingNavBlurView.requestBlurRefresh()
+        }
+        homeBinding.mainScrollView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                v.viewTreeObserver.addOnScrollChangedListener(homeScrollListener)
+            }
+
+            override fun onViewDetachedFromWindow(v: View) {
+                v.viewTreeObserver.removeOnScrollChangedListener(homeScrollListener)
+            }
+        })
+
+        binding.floatingNavBlurView.attachBlurSources(null, binding.mainPager)
+
+        refreshBackgroundStyle(UiStore(context))
         renderHeroStatusLabel()
-        updateModeSwitcherStyle()
+        updateModeSwitcherStyle(animate = false)
         snapNavIndicatorTo(currentTab.ordinal)
         renderNodeCard()
         renderProfileCard()

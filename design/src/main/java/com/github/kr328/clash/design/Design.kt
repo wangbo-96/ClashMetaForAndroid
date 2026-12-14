@@ -1,14 +1,18 @@
 package com.github.kr328.clash.design
 
+import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.ViewTreeObserver
+import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -17,15 +21,18 @@ import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.ViewCompat
 import com.github.kr328.clash.design.ui.Surface
 import com.github.kr328.clash.design.ui.ToastDuration
+import com.github.kr328.clash.design.util.AppBackgroundManager
 import com.github.kr328.clash.design.util.addOnInsertsChangedListener
 import com.github.kr328.clash.design.util.getPixels
 import com.github.kr328.clash.design.util.resolveThemedColor
+import com.github.kr328.clash.design.view.LiquidGlassToastDrawable
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 abstract class Design<R>(val context: Context) :
     CoroutineScope by CoroutineScope(Dispatchers.Unconfined) {
@@ -59,42 +66,138 @@ abstract class Design<R>(val context: Context) :
             ).apply {
                 animationMode = Snackbar.ANIMATION_MODE_FADE
                 configure()
-                applyMintFlowToastStyle(this)
+                applyLiquidGlassToastStyle(this)
             }.show()
         }
     }
 
     /**
-     * 将默认的方正灰底 Snackbar 统一美化为 MintFlow 浅薄荷同色悬浮胶囊样式，
-     * 浅色与暗夜主题自动适配，同时兼容无按钮短提示与带操作按钮的提示场景。
+     * 将 Snackbar 统一升级为仿 iOS 26 液态玻璃悬浮胶囊样式：
+     * - 实时采样并模糊胶囊背后壁纸与页面内容，叠合清透水晶折光与对角菲涅尔高光边；
+     * - 左侧采用主题色微发光玻璃晶珠状态点，支持无按钮短提示与带操作按钮两种布局；
+     * - 入场附带轻柔三次贝塞尔弹性浮现动效，退场自动释放实时模糊缓存。
      */
-    private fun applyMintFlowToastStyle(snackbar: Snackbar) {
+    private fun applyLiquidGlassToastStyle(snackbar: Snackbar) {
         val snackbarView = snackbar.view
-        val bgColor = context.resolveThemedColor(R.attr.colorClashToastBackground)
-        val strokeColor = context.resolveThemedColor(R.attr.colorClashToastStroke)
-        val dotColor = context.resolveThemedColor(R.attr.colorClashToastDot)
-        val textColor = context.resolveThemedColor(R.attr.colorClashToastText)
-        val actionColor = context.resolveThemedColor(R.attr.colorClashToastAction)
-        val cornerRadius = context.getPixels(R.dimen.toast_corner_radius).toFloat()
-        val strokeWidth = context.getPixels(R.dimen.card_stroke_width)
+        val density = context.resources.displayMetrics.density
+        val background = AppBackgroundManager.getEffectiveBackground(context)
+        val isNight = AppBackgroundManager.isNightTheme(context)
+        val dotColor = context.resolveThemedColor(com.google.android.material.R.attr.colorPrimary)
+        val textColor = context.resolveThemedColor(com.google.android.material.R.attr.colorOnSurface)
+        val actionColor = context.resolveThemedColor(com.google.android.material.R.attr.colorPrimary)
         val elevation = context.getPixels(R.dimen.toast_elevation).toFloat()
         val paddingHorizontal = context.getPixels(R.dimen.toast_padding_horizontal)
         val paddingEndWithAction = context.getPixels(R.dimen.toast_padding_end_with_action)
-        val dotSize = context.getPixels(R.dimen.toast_dot_size)
+        val dotSize = (density * 10.5f).toInt().coerceAtLeast(context.getPixels(R.dimen.toast_dot_size))
         val dotGap = context.getPixels(R.dimen.toast_dot_gap)
 
-        val pillBackground = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            this.cornerRadius = cornerRadius
-            setColor(bgColor)
-            setStroke(strokeWidth, strokeColor)
+        // 定位位于 Toast 背后的全局壁纸与页面根容器，供实时模糊背景采样
+        val parentFrame = root.parent as? ViewGroup
+        val backdropView = if (parentFrame != null && parentFrame.childCount >= 2 && parentFrame.getChildAt(0) !== root) {
+            parentFrame.getChildAt(0)
+        } else {
+            null
         }
+        val contentContainer = root as? ViewGroup
+
+        val glassDrawable = LiquidGlassToastDrawable(
+            hostView = snackbarView,
+            backdropView = backdropView,
+            contentContainer = contentContainer,
+            background = background,
+            isNight = isNight,
+        ).apply {
+            // 入场先以圆润小液珠起手，随后沿三次贝塞尔曲线横向舒展摊开
+            setMorphProgress(0f)
+        }
+
         ViewCompat.setBackgroundTintList(snackbarView, null)
-        snackbarView.background = pillBackground
-        snackbarView.outlineProvider = ViewOutlineProvider.BACKGROUND
+        snackbarView.background = glassDrawable
+        snackbarView.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                val rect = glassDrawable.currentOutlineRect
+                if (rect.width() > 2f && rect.height() > 2f) {
+                    outline.setRoundRect(
+                        rect.left.roundToInt(),
+                        rect.top.roundToInt(),
+                        rect.right.roundToInt(),
+                        rect.bottom.roundToInt(),
+                        glassDrawable.pillCornerRadiusPx
+                    )
+                } else if (view.width > 0 && view.height > 0) {
+                    outline.setRoundRect(0, 0, view.width, view.height, glassDrawable.pillCornerRadiusPx)
+                }
+            }
+        }
         snackbarView.clipToOutline = true
         ViewCompat.setElevation(snackbarView, elevation)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            // 浅色玻璃采用柔和微阴影，避免生硬黑框；深色模式保留清晰景深
+            val shadowColor = if (isNight) Color.argb(140, 0, 0, 0) else Color.argb(58, 15, 23, 42)
+            snackbarView.outlineAmbientShadowColor = shadowColor
+            snackbarView.outlineSpotShadowColor = shadowColor
+        }
         snackbarView.setPadding(0, 0, 0, 0)
+
+        val contentView = (snackbarView as? ViewGroup)?.getChildAt(0)
+        // 水滴尚未摊开前先隐藏内部文案，避免文字溢出圆珠边缘
+        contentView?.alpha = 0f
+
+        // 在 Toast 存活期间监听窗口重绘刷新实时模糊，并播放三次贝塞尔水滴摊开入场动效
+        var selfInvalidated = false
+        var entranceAnimator: ValueAnimator? = null
+        val preDrawListener = ViewTreeObserver.OnPreDrawListener {
+            if (snackbarView.visibility != View.VISIBLE || snackbarView.width <= 0 || snackbarView.height <= 0) {
+                return@OnPreDrawListener true
+            }
+            if (selfInvalidated) {
+                selfInvalidated = false
+                return@OnPreDrawListener true
+            }
+            selfInvalidated = true
+            snackbarView.invalidate()
+            true
+        }
+        snackbarView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                v.viewTreeObserver.addOnPreDrawListener(preDrawListener)
+                entranceAnimator?.cancel()
+                v.translationY = density * 10f
+
+                entranceAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                    duration = 480L
+                    interpolator = LinearInterpolator()
+                    addUpdateListener { anim ->
+                        val rawT = anim.animatedValue as Float
+                        glassDrawable.setMorphProgress(rawT)
+                        v.invalidateOutline()
+
+                        // 三次缓出上浮，配合液珠舒展同时浮至悬停位
+                        val inv = 1f - rawT
+                        val riseEase = 1f - inv * inv * inv
+                        v.translationY = density * 10f * (1f - riseEase)
+
+                        // 水滴展开过 34% 后内容轻柔浮现并微弹落位
+                        if (contentView != null) {
+                            val textReveal = ((rawT - 0.34f) / 0.48f).coerceIn(0f, 1f)
+                            contentView.alpha = textReveal
+                            contentView.scaleX = 0.90f + 0.10f * textReveal
+                            contentView.scaleY = 0.94f + 0.06f * textReveal
+                        }
+                    }
+                    start()
+                }
+            }
+
+            override fun onViewDetachedFromWindow(v: View) {
+                entranceAnimator?.cancel()
+                entranceAnimator = null
+                if (v.viewTreeObserver.isAlive) {
+                    v.viewTreeObserver.removeOnPreDrawListener(preDrawListener)
+                }
+                glassDrawable.release()
+            }
+        })
 
         // 改为居中自适应宽度的胶囊外观，不再占满整行形成笨重灰条
         val rootParams = snackbarView.layoutParams
@@ -115,7 +218,6 @@ abstract class Design<R>(val context: Context) :
         val actionView = snackbarView.findViewById<TextView>(com.google.android.material.R.id.snackbar_action)
         val hasAction = actionView != null && actionView.visibility == View.VISIBLE && !actionView.text.isNullOrEmpty()
 
-        val contentView = (snackbarView as? ViewGroup)?.getChildAt(0)
         if (contentView != null) {
             contentView.layoutParams?.let { contentParams ->
                 contentParams.width = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -132,11 +234,10 @@ abstract class Design<R>(val context: Context) :
         }
 
         if (textView != null) {
-            val dotDrawable = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(dotColor)
-                setBounds(0, 0, dotSize, dotSize)
-            }
+            val dotDrawable = LiquidGlassToastDrawable.LuminousDotDrawable(
+                dotColor = dotColor,
+                sizePx = dotSize,
+            )
             textView.setCompoundDrawablesRelative(dotDrawable, null, null, null)
             textView.compoundDrawablePadding = dotGap
             textView.setTextColor(textColor)

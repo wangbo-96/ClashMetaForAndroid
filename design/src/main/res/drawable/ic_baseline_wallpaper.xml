@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:tint="?attr/colorControlNormal"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- iOS SF Symbols photo.fill（背景设置圆角相册风景图标） -->
+    <path
+        android:fillColor="@android:color/white"
+        android:fillType="evenOdd"
+        android:pathData="M5.6,3.8 L18.4,3.8 C20.06,3.8 21.4,5.14 21.4,6.8 L21.4,17.2 C21.4,18.86 20.06,20.2 18.4,20.2 L5.6,20.2 C3.94,20.2 2.6,18.86 2.6,17.2 L2.6,6.8 C2.6,5.14 3.94,3.8 5.6,3.8 Z M8.5,7.4 A1.65,1.65 0 1,0 8.5,10.7 A1.65,1.65 0 1,0 8.5,7.4 Z M4.6,17.6 L19.4,17.6 L15.25,11.65 C14.88,11.12 14.08,11.14 13.73,11.69 L11.4,15.32 L9.85,13.52 C9.48,13.09 8.81,13.12 8.48,13.59 Z" />
+</vector>

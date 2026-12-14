@@ -1,10 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:tint="?attr/colorControlNormal"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- iOS SF Symbols info.circle.fill（设置-关于圆润信息徽标） -->
     <path
         android:fillColor="@android:color/white"
-        android:pathData="M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM13,17h-2v-6h2v6zM13,9h-2L11,7h2v2z" />
+        android:fillType="evenOdd"
+        android:pathData="M12,2.75 A9.25,9.25 0 1,0 12,21.25 A9.25,9.25 0 1,0 12,2.75 Z M12,7.1 A1.15,1.15 0 1,0 12,9.4 A1.15,1.15 0 1,0 12,7.1 Z M12,11.0 C11.45,11.0 11.0,11.45 11.0,12.0 L11.0,16.4 C11.0,16.95 11.45,17.4 12.0,17.4 C12.55,17.4 13.0,16.95 13.0,16.4 L13.0,12.0 C13.0,11.45 12.55,11.0 12.0,11.0 Z" />
 </vector>

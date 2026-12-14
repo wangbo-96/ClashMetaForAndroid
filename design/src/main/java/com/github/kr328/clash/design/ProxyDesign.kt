@@ -2,6 +2,7 @@ package com.github.kr328.clash.design
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.view.View
 import android.widget.Toast
 import androidx.viewpager2.widget.ViewPager2
@@ -12,8 +13,10 @@ import com.github.kr328.clash.design.adapter.ProxyPageAdapter
 import com.github.kr328.clash.design.component.ProxyMenu
 import com.github.kr328.clash.design.component.ProxyViewConfig
 import com.github.kr328.clash.design.databinding.DesignProxyBinding
+import com.github.kr328.clash.design.model.AppBackground
 import com.github.kr328.clash.design.model.ProxyState
 import com.github.kr328.clash.design.store.UiStore
+import com.github.kr328.clash.design.util.AppBackgroundManager
 import com.github.kr328.clash.design.util.applyEmbedded
 import com.github.kr328.clash.design.util.applyFrom
 import com.github.kr328.clash.design.util.getPixels
@@ -47,6 +50,8 @@ class ProxyDesign(
     private val binding = DesignProxyBinding
         .inflate(context.layoutInflater, context.root, false)
 
+    private val colorWindowBackground = context.resolveThemedColor(android.R.attr.windowBackground)
+    private val colorCardBorder = context.resolveThemedColor(R.attr.colorClashCardBorder)
     private var config = ProxyViewConfig(context, uiStore.proxyLine)
     private val bottomClearance = if (embeddedInMain) {
         context.getPixels(R.dimen.main_bottom_nav_clearance)
@@ -214,6 +219,30 @@ class ProxyDesign(
     }
 
     /**
+     * 刷新代理页顶栏、策略组标签栏与所有可见节点卡片的柔光玻璃样式。
+     */
+    fun refreshBackgroundStyle() {
+        config.refreshBackground(uiStore)
+        binding.activityBarLayout.refreshBackgroundStyle()
+
+        val appBackground = config.background
+        val isNight = config.isNight
+        if (!appBackground.isCustomVisual) {
+            binding.tabLayoutView.alpha = 0.98f
+            binding.tabLayoutView.setBackgroundColor(colorWindowBackground)
+            binding.elevationView.setBackgroundColor(colorCardBorder)
+        } else {
+            binding.tabLayoutView.alpha = 1f
+            binding.tabLayoutView.setBackgroundColor(Color.TRANSPARENT)
+            binding.elevationView.setBackgroundColor(
+                if (isNight) Color.argb(30, 255, 255, 255) else Color.argb(46, 0, 0, 0)
+            )
+        }
+
+        adapter?.requestRedrawVisible()
+    }
+
+    /**
      * 将当前正在浏览的策略组节点列表平滑滚动回顶部。
      */
     fun scrollToTop() {
@@ -261,6 +290,7 @@ class ProxyDesign(
         })
 
         rebindGroups(overrideMode, groupNames)
+        refreshBackgroundStyle()
     }
 
     private fun obtainMenu(): ProxyMenu {

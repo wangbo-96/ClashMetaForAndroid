@@ -17,9 +17,9 @@
         android:paddingVertical="@dimen/item_padding_vertical">
 
         <View
-            android:layout_width="@dimen/item_header_component_size"
-            android:layout_height="@dimen/item_header_component_size"
-            android:layout_marginHorizontal="@dimen/item_header_margin"
+            android:layout_width="@dimen/ios_row_badge_size"
+            android:layout_height="@dimen/ios_row_badge_size"
+            android:layout_marginHorizontal="@dimen/ios_row_badge_margin"
             android:background="@{provider.icon}" />
 
         <LinearLayout

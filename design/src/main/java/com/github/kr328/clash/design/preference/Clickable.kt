@@ -4,9 +4,9 @@ import android.graphics.drawable.Drawable
 import android.view.View
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import com.github.kr328.clash.common.compat.getDrawableCompat
 import com.github.kr328.clash.design.databinding.PreferenceClickableBinding
 import com.github.kr328.clash.design.util.layoutInflater
+import com.github.kr328.clash.design.view.IosIconBadgeDrawable
 
 interface ClickablePreference : Preference {
     var title: CharSequence
@@ -30,7 +30,8 @@ fun PreferenceScreen.clickable(
         override var icon: Drawable?
             get() = binding.iconView.background
             set(value) {
-                binding.iconView.background = value
+                // 统一套用 iOS 26 液态玻璃圆角徽章，让二级设置页图标与首页、设置页视觉一致
+                binding.iconView.background = IosIconBadgeDrawable.wrapForRow(context, value)
                 binding.iconView.visibility = if (value == null) View.GONE else View.VISIBLE
             }
         override var title: CharSequence
@@ -57,7 +58,7 @@ fun PreferenceScreen.clickable(
     impl.title = context.getText(title)
 
     if (icon != null) {
-        impl.icon = context.getDrawableCompat(icon)
+        impl.icon = IosIconBadgeDrawable.createFromRes(context, icon)
     }
 
     if (summary != null) {

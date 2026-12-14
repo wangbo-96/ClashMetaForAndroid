@@ -23,7 +23,7 @@ class ActionLabel @JvmOverloads constructor(
     var icon: Drawable?
         get() = binding.iconView.background
         set(value) {
-            binding.iconView.background = value
+            binding.iconView.background = IosIconBadgeDrawable.wrapForRow(context, value)
         }
 
     var text: CharSequence?
@@ -51,7 +51,12 @@ class ActionLabel @JvmOverloads constructor(
             defStyleRes
         ).apply {
             try {
-                icon = getDrawable(R.styleable.ActionLabel_icon)
+                val iconRes = getResourceId(R.styleable.ActionLabel_icon, 0)
+                icon = if (iconRes != 0) {
+                    IosIconBadgeDrawable.createFromRes(context, iconRes)
+                } else {
+                    getDrawable(R.styleable.ActionLabel_icon)
+                }
                 text = getString(R.styleable.ActionLabel_text)
                 subtext = getString(R.styleable.ActionLabel_subtext)
             } finally {

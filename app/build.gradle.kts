@@ -4,7 +4,6 @@ import java.nio.file.StandardCopyOption
 
 plugins {
     kotlin("android")
-    kotlin("kapt")
     id("com.android.application")
 }
 
@@ -34,35 +33,70 @@ tasks.getByName("clean", type = Delete::class) {
 
 val geoFilesDownloadDir = "src/main/assets"
 
-task("downloadGeoFiles") {
+val geoFilesUrls = mapOf(
+    "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb" to "geoip.metadb",
+    "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat" to "geosite.dat",
+    // "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/country.mmdb" to "country.mmdb",
+    "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb" to "ASN.mmdb",
+    "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/BundleMRS.7z" to "BundleMRS.7z",
+)
 
-    val geoFilesUrls = mapOf(
-        "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb" to "geoip.metadb",
-        "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat" to "geosite.dat",
-        // "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/country.mmdb" to "country.mmdb",
-        "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb" to "ASN.mmdb",
-        "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/BundleMRS.7z" to "BundleMRS.7z",
-    )
+val geoFilesDir = file(geoFilesDownloadDir)
+// 默认本地已有完整规则文件时跳过下载；需要刷新规则文件时可传 -PforceDownloadGeoFiles=true
+val forceDownloadGeoFiles = (rootProject.findProperty("forceDownloadGeoFiles") as? String)
+    ?.equals("true", ignoreCase = true) == true
+
+tasks.register("downloadGeoFiles") {
+    val targetFiles = geoFilesUrls.values.map { File(geoFilesDir, it) }
+
+    // 本地全部规则文件均已存在且非空时直接跳过，避免每次打包重复下载约 31MB
+    onlyIf {
+        if (forceDownloadGeoFiles) {
+            return@onlyIf true
+        }
+        targetFiles.any { !it.exists() || it.length() == 0L }
+    }
 
     doLast {
+        geoFilesDir.mkdirs()
+
         geoFilesUrls.forEach { (downloadUrl, outputFileName) ->
+            val outputPath = File(geoFilesDir, outputFileName)
+            if (!forceDownloadGeoFiles && outputPath.exists() && outputPath.length() > 0L) {
+                return@forEach
+            }
+
+            // 先下载到临时文件再原子替换，避免网络中断留下不完整的损坏文件
+            val tempPath = File(geoFilesDir, "$outputFileName.tmp")
             val url = URL(downloadUrl)
-            val outputPath = file("$geoFilesDownloadDir/$outputFileName")
-            outputPath.parentFile.mkdirs()
-            url.openStream().use { input ->
-                Files.copy(input, outputPath.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            try {
+                url.openStream().use { input ->
+                    Files.copy(input, tempPath.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                }
+                Files.move(
+                    tempPath.toPath(),
+                    outputPath.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING
+                )
                 println("$outputFileName downloaded to $outputPath")
+            } catch (e: Exception) {
+                tempPath.delete()
+                throw e
             }
         }
     }
 }
 
 afterEvaluate {
-    val downloadGeoFilesTask = tasks["downloadGeoFiles"]
+    val downloadGeoFilesTask = tasks.named("downloadGeoFiles")
 
-    tasks.forEach {
-        if (it.name.startsWith("assemble")) {
-            it.dependsOn(downloadGeoFilesTask)
+    tasks.configureEach {
+        if (name.startsWith("assemble")) {
+            dependsOn(downloadGeoFilesTask)
+        }
+        // 确保首次下载（如 clean 后）在合并 assets 前完成，防止漏打包规则文件
+        if (name.startsWith("merge") && name.endsWith("Assets")) {
+            mustRunAfter(downloadGeoFilesTask)
         }
     }
 }

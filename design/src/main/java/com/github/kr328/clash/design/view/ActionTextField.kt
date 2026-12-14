@@ -22,7 +22,7 @@ class ActionTextField @JvmOverloads constructor(
     var icon: Drawable?
         get() = binding.iconView.background
         set(value) {
-            binding.iconView.background = value
+            binding.iconView.background = IosIconBadgeDrawable.wrapForRow(context, value)
         }
 
     var title: CharSequence?
@@ -75,7 +75,12 @@ class ActionTextField @JvmOverloads constructor(
         ).apply {
             try {
                 isEnabled = getBoolean(R.styleable.ActionTextField_enabled, true)
-                icon = getDrawable(R.styleable.ActionTextField_icon)
+                val iconRes = getResourceId(R.styleable.ActionTextField_icon, 0)
+                icon = if (iconRes != 0) {
+                    IosIconBadgeDrawable.createFromRes(context, iconRes)
+                } else {
+                    getDrawable(R.styleable.ActionTextField_icon)
+                }
                 title = getString(R.styleable.ActionTextField_title)
                 text = getString(R.styleable.ActionTextField_text)
                 placeholder = getString(R.styleable.ActionTextField_placeholder)

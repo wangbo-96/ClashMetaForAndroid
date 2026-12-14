@@ -1,10 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:tint="?attr/colorControlNormal"
-    android:viewportWidth="1024"
-    android:viewportHeight="1024">
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- iOS SF Symbols rectangle.on.rectangle（从最近任务隐藏重叠卡片图标） -->
     <path
-        android:fillColor="@android:color/white"
-        android:pathData="M1024,320 L512,64 0,320l512,256L1024,320zM512,149 L854,320 512,491 170,320 512,149zM921.4,460.7 L1024,512 512,768 0,512 102.6,460.7 512,665.4ZM921.4,652.7 L1024,704 512,960 0,704 102.6,652.7 512,857.4Z" />
+        android:fillColor="@android:color/transparent"
+        android:pathData="M6.4,15.6 L5.6,15.6 C4.38,15.6 3.4,14.62 3.4,13.4 L3.4,6.4 C3.4,5.18 4.38,4.2 5.6,4.2 L14.4,4.2 C15.62,4.2 16.6,5.18 16.6,6.4 L16.6,7.4"
+        android:strokeColor="@android:color/white"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.85" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M9.6,8.4 L18.4,8.4 C19.62,8.4 20.6,9.38 20.6,10.6 L20.6,17.6 C20.6,18.82 19.62,19.8 18.4,19.8 L9.6,19.8 C8.38,19.8 7.4,18.82 7.4,17.6 L7.4,10.6 C7.4,9.38 8.38,8.4 9.6,8.4 Z"
+        android:strokeColor="@android:color/white"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.9" />
 </vector>

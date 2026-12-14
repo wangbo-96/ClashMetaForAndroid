@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import com.github.kr328.clash.common.store.Store
 import com.github.kr328.clash.common.store.asStoreProvider
 import com.github.kr328.clash.core.model.ProxySort
+import com.github.kr328.clash.design.model.AppAccent
+import com.github.kr328.clash.design.model.AppBackground
 import com.github.kr328.clash.design.model.AppInfoSort
 import com.github.kr328.clash.design.model.DarkMode
 
@@ -94,6 +96,26 @@ class UiStore(context: Context) {
     var ignoredUpdateVersionCode: Int by store.int(
         key = "ignored_update_version_code",
         defaultValue = 0,
+    )
+
+    // 全局背景预设类型（默认 / 内置预设 / 相册图片）
+    var appBackground: AppBackground by store.enum(
+        key = "app_background",
+        defaultValue = AppBackground.Default,
+        values = AppBackground.values(),
+    )
+
+    // 自定义相册背景图版本号，每次重新选图或裁剪后递增，用于驱动全局缓存刷新
+    var appBackgroundVersion: Long by store.long(
+        key = "app_background_version",
+        defaultValue = 0L,
+    )
+
+    // 从自定义相册照片自动提取的莫奈联动主题强调色
+    var customImageAccent: AppAccent by store.enum(
+        key = "custom_image_accent",
+        defaultValue = AppAccent.Mint,
+        values = AppAccent.values(),
     )
 
     companion object {

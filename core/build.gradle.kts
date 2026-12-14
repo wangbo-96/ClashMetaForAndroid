@@ -1,4 +1,5 @@
 import android.databinding.tool.ext.capitalizeUS
+import com.android.build.gradle.tasks.ExternalNativeBuildTask
 import com.github.kr328.golang.GolangBuildTask
 import com.github.kr328.golang.GolangPlugin
 
@@ -62,17 +63,30 @@ afterEvaluate {
     }
 }
 
-val abis = listOf("arm64-v8a" to "Arm64V8a", "armeabi-v7a" to "ArmeabiV7a", "x86" to "X86", "x86_64" to "X8664")
+val abiToGoName = mapOf(
+    "arm64-v8a" to "Arm64V8a",
+    "armeabi-v7a" to "ArmeabiV7a",
+    "x86" to "X86",
+    "x86_64" to "X8664",
+)
 
-androidComponents.onVariants { variant ->
-    val cmakeName = if (variant.buildType == "debug") "Debug" else "RelWithDebInfo"
-
-    abis.forEach { (abi, goAbi) ->
-        tasks.configureEach {
-            if (name.startsWith("buildCMake$cmakeName[$abi]")) {
-                dependsOn("externalGolangBuild${variant.name.capitalizeUS()}$goAbi")
-                println("Set up dependency: $name -> externalGolangBuild${variant.name.capitalizeUS()}$goAbi")
-            }
-        }
+// 每个 buildCMake 任务只依赖与自身 variantName 和 ABI 匹配的 Go 编译任务，
+// 避免构建单个 flavor（如 meta）时重复触发另一个 flavor（如 alpha）的 Go 内核编译
+tasks.withType(ExternalNativeBuildTask::class.java).configureEach {
+    if (!name.startsWith("buildCMake")) {
+        return@configureEach
     }
+
+    val matchedAbi = abiToGoName.entries.firstOrNull { (abi, _) ->
+        name.contains("[$abi]")
+    } ?: return@configureEach
+
+    val cmakeTask = this
+    // 延迟读取 variantName，确保 AGP 完成任务配置后再绑定对应的 Go 编译任务
+    val goTaskProvider = provider {
+        "externalGolangBuild${cmakeTask.variantName.capitalizeUS()}${matchedAbi.value}"
+    }.flatMap { goTaskName ->
+        tasks.named(goTaskName)
+    }
+    dependsOn(goTaskProvider)
 }

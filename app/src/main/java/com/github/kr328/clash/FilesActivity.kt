@@ -7,6 +7,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.view.animation.DecelerateInterpolator
+import androidx.activity.BackEventCompat
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.github.kr328.clash.common.util.grantPermissions
@@ -24,6 +28,48 @@ import java.util.*
 import java.util.concurrent.TimeUnit
 
 class FilesActivity : BaseActivity<FilesDesign>() {
+    // 处于子目录时拦截返回并呈现跟手缩放反馈；回到根目录时禁用拦截，自动交还系统跨页预见式返回动画
+    private val popDirectoryBackCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackProgressed(backEvent: BackEventCompat) {
+            val rootView = design?.root ?: return
+            val clamped = backEvent.progress.coerceIn(0f, 1f)
+            val scale = 1f - 0.05f * clamped
+            val direction = if (backEvent.swipeEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
+            val shiftPx = resources.displayMetrics.density * 18f * clamped
+            rootView.animate().cancel()
+            rootView.scaleX = scale
+            rootView.scaleY = scale
+            rootView.translationX = direction * shiftPx
+        }
+
+        override fun handleOnBackCancelled() {
+            val rootView = design?.root ?: return
+            rootView.animate().cancel()
+            rootView.animate()
+                .scaleX(1f)
+                .scaleY(1f)
+                .translationX(0f)
+                .setDuration(160L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        }
+
+        override fun handleOnBackPressed() {
+            design?.root?.apply {
+                animate().cancel()
+                scaleX = 1f
+                scaleY = 1f
+                translationX = 0f
+            }
+            design?.requests?.trySend(FilesDesign.Request.PopStack)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this, popDirectoryBackCallback)
+    }
+
     override suspend fun main() {
         val uuid = intent.uuid ?: return finish()
         val profile = withProfile { queryByUUID(uuid) } ?: return finish()
@@ -35,6 +81,7 @@ class FilesActivity : BaseActivity<FilesDesign>() {
 
         design.configurationEditable = profile.type != Profile.Type.Url
         design.fetch(client, stack, root)
+        popDirectoryBackCallback.isEnabled = !stack.empty()
 
         setContentDesign(design)
 
@@ -112,6 +159,7 @@ class FilesActivity : BaseActivity<FilesDesign>() {
                     }
 
                     design.fetch(client, stack, root)
+                    popDirectoryBackCallback.isEnabled = !stack.empty()
                 }
                 if (activityStarted) {
                     ticker.onReceive {
@@ -120,10 +168,6 @@ class FilesActivity : BaseActivity<FilesDesign>() {
                 }
             }
         }
-    }
-
-    override fun onBackPressed() {
-        design?.requests?.trySend(FilesDesign.Request.PopStack)
     }
 
     private suspend fun FilesDesign.fetch(client: FilesClient, stack: Stack<String>, root: String) {

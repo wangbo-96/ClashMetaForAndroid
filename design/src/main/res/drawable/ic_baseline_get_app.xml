@@ -1,10 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
+    android:tint="?attr/colorControlNormal"
     android:viewportWidth="24"
-    android:viewportHeight="24"
-    android:tint="?attr/colorControlNormal">
-  <path
-      android:fillColor="@android:color/white"
-      android:pathData="M19,9h-4V3H9v6H5l7,7 7,-7zM5,18v2h14v-2H5z"/>
+    android:viewportHeight="24">
+    <!-- iOS SF Symbols square.and.arrow.down（导入图标） -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M12,3.8 L12,14.6 M8.6,11.4 L12,14.8 L15.4,11.4"
+        android:strokeColor="@android:color/white"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.95" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M7.4,8.6 L6.2,8.6 C5.0,8.6 4.0,9.6 4.0,10.8 L4.0,18.0 C4.0,19.2 5.0,20.2 6.2,20.2 L17.8,20.2 C19.0,20.2 20.0,19.2 20.0,18.0 L20.0,10.8 C20.0,9.6 19.0,8.6 17.8,8.6 L16.6,8.6"
+        android:strokeColor="@android:color/white"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.85" />
 </vector>

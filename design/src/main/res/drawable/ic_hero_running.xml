@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:tint="?attr/colorControlNormal"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- iOS SF Symbols checkmark.shield.fill（首页运行中保护态盾牌对勾） -->
+    <path
+        android:fillColor="@android:color/white"
+        android:fillType="evenOdd"
+        android:pathData="M11.32,2.62 C11.75,2.45 12.25,2.45 12.68,2.62 L19.1,5.12 C19.86,5.42 20.36,6.15 20.36,6.97 L20.36,11.45 C20.36,16.12 17.16,19.72 12.56,21.35 C12.2,21.48 11.8,21.48 11.44,21.35 C6.84,19.72 3.64,16.12 3.64,11.45 L3.64,6.97 C3.64,6.15 4.14,5.42 4.9,5.12 Z M16.18,8.76 C15.79,8.39 15.17,8.4 14.8,8.79 L10.95,12.82 L9.24,11.12 C8.85,10.74 8.23,10.74 7.85,11.12 C7.47,11.5 7.47,12.12 7.85,12.5 L10.27,14.92 C10.66,15.3 11.29,15.3 11.67,14.9 L16.21,10.14 C16.58,9.75 16.57,9.13 16.18,8.76 Z" />
+</vector>

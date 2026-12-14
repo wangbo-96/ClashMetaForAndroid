@@ -13,10 +13,17 @@
         android:orientation="horizontal"
         android:padding="@dimen/dialog_padding">
 
-        <View
-            android:layout_width="@dimen/about_icon_size"
-            android:layout_height="@dimen/about_icon_size"
-            android:background="@drawable/ic_clash" />
+        <FrameLayout
+            android:id="@+id/about_logo_badge"
+            android:layout_width="56dp"
+            android:layout_height="56dp">
+
+            <View
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:layout_gravity="center"
+                android:background="@drawable/ic_clash" />
+        </FrameLayout>
 
         <LinearLayout
             android:layout_width="match_parent"

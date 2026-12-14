@@ -29,6 +29,7 @@
         android:name=".MainApplication"
         android:allowBackup="true"
         android:banner="@mipmap/ic_banner"
+        android:enableOnBackInvokedCallback="true"
         android:fullBackupContent="@xml/full_backup_content"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/application_name"
@@ -163,6 +164,16 @@
             android:configChanges="uiMode"
             android:exported="false"
             android:label="@string/app" />
+        <activity
+            android:name=".BackgroundSettingsActivity"
+            android:configChanges="uiMode"
+            android:exported="false"
+            android:label="@string/background_settings" />
+        <activity
+            android:name=".BackgroundCropActivity"
+            android:configChanges="uiMode"
+            android:exported="false"
+            android:label="@string/crop_background" />
         <activity
             android:name=".OverrideSettingsActivity"
             android:configChanges="uiMode"

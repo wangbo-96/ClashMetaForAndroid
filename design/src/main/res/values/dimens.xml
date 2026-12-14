@@ -38,6 +38,9 @@
     <dimen name="item_min_height">72dp</dimen>
     <dimen name="item_header_component_size">28dp</dimen>
     <dimen name="item_header_margin">16dp</dimen>
+    <!-- iOS 二级设置页圆角液态玻璃图标徽章统一尺寸 -->
+    <dimen name="ios_row_badge_size">34dp</dimen>
+    <dimen name="ios_row_badge_margin">14dp</dimen>
     <dimen name="item_tailing_component_size">28dp</dimen>
     <dimen name="item_tailing_margin">16dp</dimen>
     <dimen name="item_padding_vertical">16dp</dimen>

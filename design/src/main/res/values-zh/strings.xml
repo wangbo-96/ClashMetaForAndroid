@@ -327,4 +327,27 @@
     <string name="update_install_permission_message">安装更新需要先在系统设置中开启“允许安装未知应用”，开启后返回即可继续安装。</string>
     <string name="update_go_settings">前往设置</string>
     <string name="update_install_permission_denied">未授予安装权限，已取消安装</string>
+
+    <string name="background_settings">背景设置</string>
+    <string name="background_default">默认</string>
+    <string name="background_mint_mist">薄荷晨雾</string>
+    <string name="background_ocean_breeze">海风蓝</string>
+    <string name="background_twilight_lavender">暮色紫</string>
+    <string name="background_warm_peach">暖阳桃</string>
+    <string name="background_soft_paper">护眼柔纸</string>
+    <string name="background_pure_minimal">纯粹极简</string>
+    <string name="background_custom_image">相册图片</string>
+    <string name="background_presets_section">选择背景</string>
+    <string name="background_preview_running">运行中 · 已转发 128 MB</string>
+    <string name="background_preview_node">香港 · IPLC 01</string>
+    <string name="background_preview_node_sub">节点选择 · VLESS</string>
+    <string name="background_pick_new_image">更换图片</string>
+    <string name="background_tap_to_pick_image">从相册选图</string>
+    <string name="background_image_load_failed">无法读取所选图片，请换一张重试</string>
+    <string name="background_image_save_failed">保存背景图片失败</string>
+    <string name="background_applied">背景已生效</string>
+    <string name="crop_background">调整背景画面</string>
+    <string name="crop_background_hint">单指拖动调整位置，双指捏合缩放</string>
+    <string name="crop_background_confirm">确定使用</string>
+    <string name="crop_background_saving">正在应用背景…</string>
 </resources>
