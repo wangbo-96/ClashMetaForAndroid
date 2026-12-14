@@ -12,7 +12,6 @@ import com.github.kr328.clash.design.compose.screen.settings.AboutDialogSurface
 import com.github.kr328.clash.design.compose.screen.settings.SettingsScreen
 import com.github.kr328.clash.design.compose.screen.settings.SettingsUiState
 import com.github.kr328.clash.design.store.UiStore
-import com.github.kr328.clash.design.util.getPixels
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -35,15 +34,6 @@ class SettingsDesign(
         StartHelp,
         CheckUpdate,
         StartAbout,
-    }
-
-    /**
-     * 兼容保留属性（过渡期供 `design_settings.xml` DataBinding 编译引用，Phase 5 移除 XML 后一并清理）。
-     */
-    val bottomClearance: Float = if (embeddedInMain) {
-        context.getPixels(R.dimen.main_bottom_nav_clearance).toFloat()
-    } else {
-        0f
     }
 
     private var uiState by mutableStateOf(

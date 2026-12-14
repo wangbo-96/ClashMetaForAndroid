@@ -209,13 +209,9 @@ subprojects {
             }
         }
 
-        // 仅在 design 与 app 模块启用 DataBinding（过渡期）与 Jetpack Compose，
-        // 避免 common、core、service 模块重复执行无意义的 UI 编译任务
+        // 仅在 design 与 app 模块启用 Jetpack Compose，已彻底移除 DataBinding 与 kapt
         buildFeatures.apply {
             val isUiModule = name == "design" || name == "app"
-            dataBinding {
-                isEnabled = isUiModule
-            }
             compose = isUiModule
         }
 

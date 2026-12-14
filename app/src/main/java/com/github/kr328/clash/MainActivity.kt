@@ -30,6 +30,7 @@ import com.github.kr328.clash.design.SettingsDesign
 import com.github.kr328.clash.design.model.LogFile
 import com.github.kr328.clash.design.model.ProxyState
 import com.github.kr328.clash.design.ui.ToastDuration
+import com.github.kr328.clash.design.util.showExceptionToast
 import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.util.AppUpdateFlow
 import com.github.kr328.clash.util.AppUpdater
@@ -39,7 +40,6 @@ import com.github.kr328.clash.util.startClashService
 import com.github.kr328.clash.util.stopClashService
 import com.github.kr328.clash.util.withClash
 import com.github.kr328.clash.util.withProfile
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -464,9 +464,7 @@ class MainActivity : BaseActivity<MainDesign>() {
                     mainDesign.showToast(
                         e.message ?: getString(DesignR.string.error),
                         ToastDuration.Short
-                    ) {
-                        setAnchorView(mainDesign.toastAnchorView)
-                    }
+                    )
                 }
             }
             is ProxyDesign.Request.UrlTest -> {
@@ -503,9 +501,7 @@ class MainActivity : BaseActivity<MainDesign>() {
                             mainDesign.showToast(
                                 e.message ?: getString(DesignR.string.error),
                                 ToastDuration.Short
-                            ) {
-                                setAnchorView(mainDesign.toastAnchorView)
-                            }
+                            )
                         }
                     } finally {
                         // 测速或刷新异常未能走到 updateGroup 时主动复位顶部测速按钮，避免卡死在加载态
@@ -561,9 +557,7 @@ class MainActivity : BaseActivity<MainDesign>() {
                             mainDesign.showToast(
                                 e.message ?: getString(DesignR.string.error),
                                 ToastDuration.Long
-                            ) {
-                                setAnchorView(mainDesign.toastAnchorView)
-                            }
+                            )
                         }
                     } finally {
                         withContext(NonCancellable + Dispatchers.Main) {
@@ -587,12 +581,13 @@ class MainActivity : BaseActivity<MainDesign>() {
                         setActive(request.profile)
                     }
                 } else {
-                    // 通过外层主壳 CoordinatorLayout 弹出未保存提示，确保 Snackbar 锚定在悬浮导航栏上方
-                    mainDesign.showToast(DesignR.string.active_unsaved_tips, ToastDuration.Long) {
-                        setAnchorView(mainDesign.toastAnchorView)
-                        setAction(DesignR.string.edit) {
-                            startActivity(PropertiesActivity::class.intent.setUUID(request.profile.uuid))
-                        }
+                    // 通过外层主壳悬浮液态 Toast 弹出未保存提示，自动悬停在底部导航栏上方
+                    mainDesign.showToast(
+                        resId = DesignR.string.active_unsaved_tips,
+                        duration = ToastDuration.Long,
+                        actionLabelResId = DesignR.string.edit,
+                    ) {
+                        startActivity(PropertiesActivity::class.intent.setUUID(request.profile.uuid))
                     }
                 }
             }
@@ -607,9 +602,7 @@ class MainActivity : BaseActivity<MainDesign>() {
                     mainDesign.showToast(
                         e.message ?: getString(DesignR.string.error),
                         ToastDuration.Long
-                    ) {
-                        setAnchorView(mainDesign.toastAnchorView)
-                    }
+                    )
                 }
             }
             is ProfilesDesign.Request.ShareQrCode -> {
@@ -667,9 +660,7 @@ class MainActivity : BaseActivity<MainDesign>() {
     ) {
         if (checkingUpdate) {
             if (isManual) {
-                mainDesign.showToast(DesignR.string.check_update_checking, ToastDuration.Short) {
-                    setAnchorView(mainDesign.toastAnchorView)
-                }
+                mainDesign.showToast(DesignR.string.check_update_checking, ToastDuration.Short)
             }
             return
         }
@@ -697,18 +688,14 @@ class MainActivity : BaseActivity<MainDesign>() {
                             uiStore = uiStore,
                             info = result.info,
                         ) { message ->
-                            mainDesign.showToast(message, ToastDuration.Long) {
-                                setAnchorView(mainDesign.toastAnchorView)
-                            }
+                            mainDesign.showToast(message, ToastDuration.Long)
                         }
                     }
                 }
                 UpdateCheckResult.UpToDate -> {
                     settingsDesign.setUpdateSummary(getString(DesignR.string.check_update_up_to_date))
                     if (isManual) {
-                        mainDesign.showToast(DesignR.string.check_update_up_to_date, ToastDuration.Short) {
-                            setAnchorView(mainDesign.toastAnchorView)
-                        }
+                        mainDesign.showToast(DesignR.string.check_update_up_to_date, ToastDuration.Short)
                     }
                 }
             }
@@ -718,9 +705,7 @@ class MainActivity : BaseActivity<MainDesign>() {
             Log.w("Check app update failed (manual=$isManual)", e)
             if (isManual) {
                 settingsDesign.setUpdateSummary(getString(DesignR.string.check_update_summary_idle))
-                mainDesign.showToast(DesignR.string.check_update_failed, ToastDuration.Long) {
-                    setAnchorView(mainDesign.toastAnchorView)
-                }
+                mainDesign.showToast(DesignR.string.check_update_failed, ToastDuration.Long)
             } else if (!clashRunning) {
                 retrySilentUpdateOnClashStart = true
             }
@@ -1115,9 +1100,7 @@ class MainActivity : BaseActivity<MainDesign>() {
             }
 
             val tipMessage = formatModeSwitchToast(targetMode, online)
-            mainDesign.showToast(tipMessage, ToastDuration.Short) {
-                setAnchorView(mainDesign.toastAnchorView)
-            }
+            mainDesign.showToast(tipMessage, ToastDuration.Short)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1128,9 +1111,7 @@ class MainActivity : BaseActivity<MainDesign>() {
             mainDesign.showToast(
                 e.message ?: getString(DesignR.string.error),
                 ToastDuration.Short
-            ) {
-                setAnchorView(mainDesign.toastAnchorView)
-            }
+            )
         }
     }
 
@@ -1159,11 +1140,12 @@ class MainActivity : BaseActivity<MainDesign>() {
         val active = withProfile { queryActive() }
 
         if (active == null || !active.imported) {
-            showToast(DesignR.string.no_profile_selected, ToastDuration.Long) {
-                setAnchorView(toastAnchorView)
-                setAction(DesignR.string.profiles) {
-                    selectTab(MainDesign.MainTab.Profiles, true)
-                }
+            showToast(
+                resId = DesignR.string.no_profile_selected,
+                duration = ToastDuration.Long,
+                actionLabelResId = DesignR.string.profiles,
+            ) {
+                selectTab(MainDesign.MainTab.Profiles, true)
             }
 
             return
@@ -1183,9 +1165,7 @@ class MainActivity : BaseActivity<MainDesign>() {
                 }
             }
         } catch (e: Exception) {
-            showToast(DesignR.string.unable_to_start_vpn, ToastDuration.Long) {
-                setAnchorView(toastAnchorView)
-            }
+            showToast(DesignR.string.unable_to_start_vpn, ToastDuration.Long)
         }
     }
 
@@ -1246,18 +1226,7 @@ class MainActivity : BaseActivity<MainDesign>() {
         if (cause != null && activityStarted) {
             launch {
                 val mainDesign = design ?: return@launch
-                val message = ClashException(cause).message ?: "Unknown"
-                mainDesign.showToast(message, ToastDuration.Long) {
-                    setAnchorView(mainDesign.toastAnchorView)
-                    setAction(DesignR.string.detail) {
-                        MaterialAlertDialogBuilder(it.context)
-                            .setTitle(DesignR.string.error)
-                            .setMessage(message)
-                            .setCancelable(true)
-                            .setPositiveButton(DesignR.string.ok) { _, _ -> }
-                            .show()
-                    }
-                }
+                mainDesign.showExceptionToast(ClashException(cause))
             }
         }
     }
@@ -1279,9 +1248,7 @@ class MainActivity : BaseActivity<MainDesign>() {
             mainDesign.showToast(
                 getString(DesignR.string.toast_profile_updated_complete, name.orEmpty()),
                 ToastDuration.Long
-            ) {
-                setAnchorView(mainDesign.toastAnchorView)
-            }
+            )
         }
     }
 
@@ -1300,13 +1267,11 @@ class MainActivity : BaseActivity<MainDesign>() {
             }
             val mainDesign = design ?: return@launch
             mainDesign.showToast(
-                getString(DesignR.string.toast_profile_updated_failed, name.orEmpty(), reason.orEmpty()),
-                ToastDuration.Long
+                message = getString(DesignR.string.toast_profile_updated_failed, name.orEmpty(), reason.orEmpty()),
+                duration = ToastDuration.Long,
+                actionLabel = getString(DesignR.string.edit),
             ) {
-                setAnchorView(mainDesign.toastAnchorView)
-                setAction(DesignR.string.edit) {
-                    startActivity(PropertiesActivity::class.intent.setUUID(uuid))
-                }
+                startActivity(PropertiesActivity::class.intent.setUUID(uuid))
             }
         }
     }

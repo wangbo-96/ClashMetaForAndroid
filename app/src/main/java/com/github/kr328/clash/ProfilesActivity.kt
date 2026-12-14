@@ -123,12 +123,11 @@ class ProfilesActivity : BaseActivity<ProfilesDesign>() {
                 name = queryByUUID(uuid)?.name
             }
             design?.showToast(
-                getString(R.string.toast_profile_updated_failed, name, reason),
-                ToastDuration.Long
-            ){
-                setAction(R.string.edit) {
-                    startActivity(PropertiesActivity::class.intent.setUUID(uuid))
-                }
+                message = getString(R.string.toast_profile_updated_failed, name, reason),
+                duration = ToastDuration.Long,
+                actionLabel = getString(R.string.edit),
+            ) {
+                startActivity(PropertiesActivity::class.intent.setUUID(uuid))
             }
         }
     }

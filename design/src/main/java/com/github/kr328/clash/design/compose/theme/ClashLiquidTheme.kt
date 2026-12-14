@@ -30,12 +30,11 @@ import com.github.kr328.clash.design.model.AppBackground
 import com.github.kr328.clash.design.model.DarkMode
 import com.github.kr328.clash.design.store.UiStore
 import com.github.kr328.clash.design.util.AppBackgroundManager
-import com.github.kr328.clash.design.view.SoftGlassDrawable
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.emptyBackdrop
 
 /**
- * 桥接自 [SoftGlassDrawable.Companion.GlassPalette] 的 Compose 不可变液态玻璃色板。
+ * Compose 不可变 iOS 26 液态玻璃色板（清透水晶内体 + 弧面镜面高光 + 双面菲涅尔反光边）。
  */
 @Immutable
 data class LiquidGlassPalette(
@@ -51,20 +50,204 @@ data class LiquidGlassPalette(
     val rimBottom: Color,
 ) {
     companion object {
+        private fun argb(alpha: Int, red: Int, green: Int, blue: Int): Color =
+            Color(red = red, green = green, blue = blue, alpha = alpha)
+
         fun from(background: AppBackground, isNight: Boolean): LiquidGlassPalette {
-            val raw = SoftGlassDrawable.resolveGlassPalette(background, isNight)
-            return LiquidGlassPalette(
-                fillTop = Color(raw.fillTop),
-                fillMid = Color(raw.fillMid),
-                fillBottom = Color(raw.fillBottom),
-                domeGlossTop = Color(raw.domeGlossTop),
-                ambientSpot = Color(raw.ambientSpot),
-                causticMid = Color(raw.causticMid),
-                causticBottom = Color(raw.causticBottom),
-                rimTop = Color(raw.rimTop),
-                rimMid = Color(raw.rimMid),
-                rimBottom = Color(raw.rimBottom),
-            )
+            return when (background) {
+                AppBackground.PureMinimal -> if (isNight) {
+                    // 纯黑 AMOLED 暗夜烟熏液态玻璃：保真纯黑 OLED 观感 + 细腻银白玻璃高光边缘
+                    LiquidGlassPalette(
+                        fillTop = argb(232, 22, 29, 28),
+                        fillMid = argb(238, 14, 19, 19),
+                        fillBottom = argb(242, 18, 25, 24),
+                        domeGlossTop = argb(38, 255, 255, 255),
+                        ambientSpot = argb(28, 255, 255, 255),
+                        causticMid = argb(22, 160, 210, 200),
+                        causticBottom = argb(46, 255, 255, 255),
+                        rimTop = argb(112, 255, 255, 255),
+                        rimMid = argb(32, 180, 210, 205),
+                        rimBottom = argb(82, 255, 255, 255),
+                    )
+                } else {
+                    LiquidGlassPalette(
+                        fillTop = argb(226, 250, 253, 252),
+                        fillMid = argb(214, 242, 247, 246),
+                        fillBottom = argb(228, 248, 251, 250),
+                        domeGlossTop = argb(180, 255, 255, 255),
+                        ambientSpot = argb(95, 255, 255, 255),
+                        causticMid = argb(42, 160, 195, 190),
+                        causticBottom = argb(140, 255, 255, 255),
+                        rimTop = argb(255, 255, 255, 255),
+                        rimMid = argb(126, 198, 214, 210),
+                        rimBottom = argb(220, 255, 255, 255),
+                    )
+                }
+                AppBackground.WarmPeach -> if (isNight) {
+                    LiquidGlassPalette(
+                        fillTop = argb(136, 62, 38, 29),
+                        fillMid = argb(104, 42, 25, 20),
+                        fillBottom = argb(132, 54, 33, 25),
+                        domeGlossTop = argb(60, 255, 244, 236),
+                        ambientSpot = argb(42, 255, 210, 184),
+                        causticMid = argb(48, 244, 146, 101),
+                        causticBottom = argb(66, 255, 238, 228),
+                        rimTop = argb(150, 255, 244, 236),
+                        rimMid = argb(44, 244, 146, 101),
+                        rimBottom = argb(114, 255, 230, 216),
+                    )
+                } else {
+                    LiquidGlassPalette(
+                        fillTop = argb(154, 255, 251, 247),
+                        fillMid = argb(112, 255, 242, 233),
+                        fillBottom = argb(144, 255, 248, 242),
+                        domeGlossTop = argb(188, 255, 255, 255),
+                        ambientSpot = argb(118, 255, 255, 255),
+                        causticMid = argb(48, 223, 98, 50),
+                        causticBottom = argb(165, 255, 255, 255),
+                        rimTop = argb(255, 255, 255, 255),
+                        rimMid = argb(62, 236, 146, 104),
+                        rimBottom = argb(228, 255, 252, 248),
+                    )
+                }
+                AppBackground.OceanBreeze -> if (isNight) {
+                    LiquidGlassPalette(
+                        fillTop = argb(136, 25, 48, 72),
+                        fillMid = argb(104, 16, 32, 50),
+                        fillBottom = argb(132, 22, 42, 64),
+                        domeGlossTop = argb(60, 236, 248, 255),
+                        ambientSpot = argb(42, 125, 211, 252),
+                        causticMid = argb(50, 56, 189, 248),
+                        causticBottom = argb(66, 224, 242, 254),
+                        rimTop = argb(150, 240, 249, 255),
+                        rimMid = argb(44, 56, 189, 248),
+                        rimBottom = argb(114, 210, 238, 255),
+                    )
+                } else {
+                    LiquidGlassPalette(
+                        fillTop = argb(154, 250, 254, 255),
+                        fillMid = argb(112, 236, 247, 255),
+                        fillBottom = argb(144, 246, 252, 255),
+                        domeGlossTop = argb(188, 255, 255, 255),
+                        ambientSpot = argb(118, 255, 255, 255),
+                        causticMid = argb(48, 2, 132, 199),
+                        causticBottom = argb(165, 255, 255, 255),
+                        rimTop = argb(255, 255, 255, 255),
+                        rimMid = argb(62, 56, 172, 235),
+                        rimBottom = argb(228, 248, 253, 255),
+                    )
+                }
+                AppBackground.TwilightLavender -> if (isNight) {
+                    LiquidGlassPalette(
+                        fillTop = argb(136, 48, 35, 76),
+                        fillMid = argb(104, 31, 22, 52),
+                        fillBottom = argb(132, 42, 30, 66),
+                        domeGlossTop = argb(60, 245, 240, 255),
+                        ambientSpot = argb(42, 196, 181, 253),
+                        causticMid = argb(52, 167, 139, 250),
+                        causticBottom = argb(66, 237, 233, 254),
+                        rimTop = argb(150, 248, 244, 255),
+                        rimMid = argb(46, 167, 139, 250),
+                        rimBottom = argb(114, 230, 220, 255),
+                    )
+                } else {
+                    LiquidGlassPalette(
+                        fillTop = argb(154, 253, 250, 255),
+                        fillMid = argb(112, 244, 238, 255),
+                        fillBottom = argb(144, 250, 247, 255),
+                        domeGlossTop = argb(188, 255, 255, 255),
+                        ambientSpot = argb(118, 255, 255, 255),
+                        causticMid = argb(48, 124, 58, 237),
+                        causticBottom = argb(165, 255, 255, 255),
+                        rimTop = argb(255, 255, 255, 255),
+                        rimMid = argb(62, 162, 128, 244),
+                        rimBottom = argb(228, 252, 249, 255),
+                    )
+                }
+                AppBackground.SoftPaper -> if (isNight) {
+                    LiquidGlassPalette(
+                        fillTop = argb(150, 44, 39, 32),
+                        fillMid = argb(122, 31, 28, 23),
+                        fillBottom = argb(146, 39, 35, 29),
+                        domeGlossTop = argb(52, 255, 250, 240),
+                        ambientSpot = argb(34, 224, 202, 170),
+                        causticMid = argb(42, 200, 172, 133),
+                        causticBottom = argb(58, 255, 248, 236),
+                        rimTop = argb(136, 255, 250, 240),
+                        rimMid = argb(38, 200, 172, 133),
+                        rimBottom = argb(98, 245, 236, 220),
+                    )
+                } else {
+                    LiquidGlassPalette(
+                        fillTop = argb(164, 255, 253, 248),
+                        fillMid = argb(128, 250, 245, 235),
+                        fillBottom = argb(156, 254, 250, 243),
+                        domeGlossTop = argb(182, 255, 255, 255),
+                        ambientSpot = argb(104, 255, 255, 255),
+                        causticMid = argb(44, 125, 100, 67),
+                        causticBottom = argb(156, 255, 255, 255),
+                        rimTop = argb(255, 255, 255, 255),
+                        rimMid = argb(66, 198, 180, 154),
+                        rimBottom = argb(220, 255, 252, 246),
+                    )
+                }
+                AppBackground.CustomImage -> if (isNight) {
+                    LiquidGlassPalette(
+                        fillTop = argb(132, 32, 42, 41),
+                        fillMid = argb(98, 18, 26, 26),
+                        fillBottom = argb(126, 26, 35, 34),
+                        domeGlossTop = argb(66, 255, 255, 255),
+                        ambientSpot = argb(46, 255, 255, 255),
+                        causticMid = argb(46, 255, 255, 255),
+                        causticBottom = argb(74, 255, 255, 255),
+                        rimTop = argb(164, 255, 255, 255),
+                        rimMid = argb(46, 255, 255, 255),
+                        rimBottom = argb(124, 255, 255, 255),
+                    )
+                } else {
+                    LiquidGlassPalette(
+                        fillTop = argb(156, 255, 255, 255),
+                        fillMid = argb(114, 246, 250, 249),
+                        fillBottom = argb(146, 253, 255, 254),
+                        domeGlossTop = argb(196, 255, 255, 255),
+                        ambientSpot = argb(124, 255, 255, 255),
+                        causticMid = argb(42, 255, 255, 255),
+                        causticBottom = argb(176, 255, 255, 255),
+                        rimTop = argb(255, 255, 255, 255),
+                        rimMid = argb(64, 255, 255, 255),
+                        rimBottom = argb(236, 255, 255, 255),
+                    )
+                }
+                else -> if (isNight) {
+                    // 薄荷晨雾暗夜液态玻璃
+                    LiquidGlassPalette(
+                        fillTop = argb(136, 24, 52, 48),
+                        fillMid = argb(104, 15, 35, 33),
+                        fillBottom = argb(132, 20, 45, 42),
+                        domeGlossTop = argb(60, 232, 255, 250),
+                        ambientSpot = argb(42, 94, 234, 212),
+                        causticMid = argb(50, 20, 184, 166),
+                        causticBottom = argb(66, 204, 251, 241),
+                        rimTop = argb(150, 236, 255, 250),
+                        rimMid = argb(44, 20, 184, 166),
+                        rimBottom = argb(114, 198, 248, 240),
+                    )
+                } else {
+                    // 薄荷晨雾浅色液态玻璃
+                    LiquidGlassPalette(
+                        fillTop = argb(154, 250, 255, 253),
+                        fillMid = argb(112, 235, 252, 247),
+                        fillBottom = argb(144, 246, 254, 251),
+                        domeGlossTop = argb(188, 255, 255, 255),
+                        ambientSpot = argb(118, 255, 255, 255),
+                        causticMid = argb(48, 13, 148, 136),
+                        causticBottom = argb(165, 255, 255, 255),
+                        rimTop = argb(255, 255, 255, 255),
+                        rimMid = argb(62, 56, 192, 174),
+                        rimBottom = argb(228, 248, 255, 253),
+                    )
+                }
+            }
         }
     }
 }

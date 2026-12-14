@@ -1,6 +1,5 @@
 package com.github.kr328.clash.design
 
-import android.app.Dialog
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -20,7 +19,6 @@ import com.github.kr328.clash.design.compose.screen.profiles.ProfilesUiState
 import com.github.kr328.clash.design.compose.screen.profiles.toCardUiModel
 import com.github.kr328.clash.design.store.UiStore
 import com.github.kr328.clash.design.ui.ToastDuration
-import com.github.kr328.clash.design.util.getPixels
 import com.github.kr328.clash.service.model.Profile
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -81,15 +79,6 @@ class ProfilesDesign(
             resolveProfile(item)?.let { requests.trySend(Request.Delete(it)) }
         },
     )
-
-    /**
-     * 供 Phase 5 移除旧 XML 布局前保持 `design_profiles.xml` DataBinding 编译兼容。
-     */
-    val bottomClearance: Float = if (embeddedInMain) {
-        context.getPixels(R.dimen.main_bottom_nav_clearance).toFloat()
-    } else {
-        0f
-    }
 
     override val root: View = createComposeRoot(
         embeddedInMain = embeddedInMain,
@@ -160,32 +149,6 @@ class ProfilesDesign(
 
     fun requestCreate() {
         requests.trySend(Request.Create)
-    }
-
-    // 保留以下 5 个旧 `dialog_profiles_menu.xml` DataBinding 签名，确保 Phase 5 删除旧 XML 前零编译失败
-    fun requestUpdate(dialog: Dialog, profile: Profile) {
-        requests.trySend(Request.Update(profile))
-        dialog.dismiss()
-    }
-
-    fun requestEdit(dialog: Dialog, profile: Profile) {
-        requests.trySend(Request.Edit(profile))
-        dialog.dismiss()
-    }
-
-    fun requestDuplicate(dialog: Dialog, profile: Profile) {
-        requests.trySend(Request.Duplicate(profile))
-        dialog.dismiss()
-    }
-
-    fun requestDelete(dialog: Dialog, profile: Profile) {
-        requests.trySend(Request.Delete(profile))
-        dialog.dismiss()
-    }
-
-    fun requestShareQrCode(dialog: Dialog, profile: Profile) {
-        requests.trySend(Request.ShareQrCode(profile))
-        dialog.dismiss()
     }
 
     suspend fun showProfileQrCode(profile: Profile) {

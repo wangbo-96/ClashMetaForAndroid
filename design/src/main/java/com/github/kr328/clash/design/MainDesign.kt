@@ -1,10 +1,8 @@
 package com.github.kr328.clash.design
 
 import android.content.Context
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -18,8 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import com.github.kr328.clash.core.model.TunnelState
 import com.github.kr328.clash.core.util.trafficTotal
 import com.github.kr328.clash.design.compose.bridge.ComposeTabContentProvider
@@ -36,14 +32,13 @@ import com.github.kr328.clash.design.store.UiStore
 import com.github.kr328.clash.service.model.Profile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 
 /**
  * 主界面单 Activity 4 页签主壳与首页设计实现（全量 Jetpack Compose + iOS 26 液态玻璃）：
  * - 在单一 `ComposeView` 与单一 `LiquidBackdropContainer` 中托管全部 4 个页签（通过
  *   [ComposeTabContentProvider] 解包内嵌的 Proxy / Profiles / Settings），确保底部悬浮液态玻璃导航栏
  *   可实时折射 4 个页签的动态像素且无跨树断裂；
- * - 完整保留 `MainActivity` 所需的全部公共方法、状态回调与 `toastAnchorView` 契约。
+ * - 完整保留 `MainActivity` 所需的全部公共方法与状态回调契约。
  */
 class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     /**
@@ -112,26 +107,8 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
      */
     var onTabReselected: ((MainTab) -> Unit)? = null
 
-    // 底部 1px 不可见锚点视图：供带操作按钮的兼容 Snackbar 精准锚定在悬浮液态导航栏上方
-    private val navAnchorBaseBottomPx: Int =
-        (context.resources.displayMetrics.density * 82f).roundToInt()
-
-    private val anchorView: View = View(context).apply {
-        visibility = View.INVISIBLE
-        isClickable = false
-        isFocusable = false
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        layoutParams = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            1,
-            Gravity.BOTTOM,
-        ).apply {
-            bottomMargin = navAnchorBaseBottomPx
-        }
-    }
-
     private val composeView: ComposeView = ComposeView(context).apply {
-        layoutParams = FrameLayout.LayoutParams(
+        layoutParams = ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
         )
@@ -174,43 +151,8 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         }
     }
 
-    private val rootContainer: FrameLayout = FrameLayout(context).apply {
-        layoutParams = ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT,
-        )
-        addView(composeView)
-        addView(anchorView)
-
-        ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
-            val navBottom = insets.getInsets(
-                WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout()
-            ).bottom
-            val lp = anchorView.layoutParams as? FrameLayout.LayoutParams
-            val targetBottomMargin = navAnchorBaseBottomPx + navBottom
-            if (lp != null && lp.bottomMargin != targetBottomMargin) {
-                lp.bottomMargin = targetBottomMargin
-                anchorView.layoutParams = lp
-            }
-            insets
-        }
-        addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) {
-                ViewCompat.requestApplyInsets(v)
-            }
-
-            override fun onViewDetachedFromWindow(v: View) = Unit
-        })
-    }
-
     override val root: View
-        get() = rootContainer
-
-    /**
-     * 供页面 Snackbar 锚定在悬浮导航栏上方，避免提示条被底栏遮挡。
-     */
-    val toastAnchorView: View
-        get() = anchorView
+        get() = composeView
 
     /**
      * 将代理 / 配置 / 设置 3 个嵌入页签挂载到主壳：
