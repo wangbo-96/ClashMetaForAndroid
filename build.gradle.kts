@@ -72,8 +72,8 @@ subprojects {
             minSdk = 21
             targetSdk = 35
 
-            versionName = "2.11.38.1"
-            versionCode = 211039
+            versionName = "2.11.38.2"
+            versionCode = 211040
 
             resValue("string", "release_name", "v$versionName")
             resValue("integer", "release_code", "$versionCode")
@@ -197,9 +197,11 @@ subprojects {
             }
         }
 
+        // 仅在包含布局的 design 模块与汇总映射的 app 模块启用 DataBinding，
+        // 避免 common、core、service 模块重复执行无意义的 DataBinding 处理任务
         buildFeatures.apply {
             dataBinding {
-                isEnabled = name != "hideapi"
+                isEnabled = name == "design" || name == "app"
             }
         }
 
