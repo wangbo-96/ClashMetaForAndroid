@@ -753,6 +753,14 @@ object AppBackgroundManager {
         }
     }
 
+    /**
+     * 主动广播全局外观配置变更（如暗黑模式、液态玻璃渲染档位、莫奈强调色更新），
+     * 供 Compose `ClashLiquidTheme(uiStore)` 及旧版视图立即同步刷新。
+     */
+    fun notifyAppearanceChanged() {
+        notifyBackgroundChanged()
+    }
+
     private fun notifyBackgroundChanged() {
         val dispatch = Runnable {
             for (listener in listeners) {

@@ -200,29 +200,24 @@ fun Modifier.clashLiquidGlass(
                 spec.refractionHeight > 0.dp &&
                 spec.refractionAmount > 0.dp
 
-            val highlightProvider: (() -> Highlight?)? = if (spec.drawFresnelRim) {
-                {
-                    Highlight(
-                        width = spec.highlightWidth,
-                        alpha = spec.highlightAlpha,
-                        style = if (resolvedTier.usesLensRefraction) {
-                            HighlightStyle.Default(
+            // 仅在 API 33+（FullRefraction）启用 HighlightNode AGSL 角度高光；
+            // API 31–32（LightBlur）关闭 HighlightNode 以省去额外离屏 GraphicsLayer，由 onDrawFront 单独绘制对角菲涅尔边避免双描边
+            val highlightProvider: (() -> Highlight?)? =
+                if (spec.drawFresnelRim && resolvedTier.usesLensRefraction) {
+                    {
+                        Highlight(
+                            width = spec.highlightWidth,
+                            alpha = spec.highlightAlpha,
+                            style = HighlightStyle.Default(
                                 intensity = if (isNight) 0.42f else 0.62f,
                                 angle = 45f,
                                 falloff = 1.0f,
-                            )
-                        } else {
-                            HighlightStyle.Plain(
-                                color = resolvedPalette.rimTop.copy(
-                                    alpha = if (isNight) 0.44f else 0.72f
-                                )
-                            )
-                        },
-                    )
+                            ),
+                        )
+                    }
+                } else {
+                    null
                 }
-            } else {
-                null
-            }
 
             val shadowProvider: (() -> Shadow?)? = if (spec.shadowRadius > 0.dp && spec.shadowAlpha > 0f) {
                 {

@@ -72,6 +72,19 @@ fun LiquidGlassCard(
     val shouldUseGlass = (useGlassOnDefaultBackground || background.isCustomVisual) &&
         glassTier != GlassRenderTier.Off
 
+    if (!shouldUseGlass) {
+        LightweightGlassCard(
+            modifier = modifier,
+            shape = shape,
+            forceSolidSurface = true,
+            contentPadding = contentPadding,
+            enabled = enabled,
+            onClick = onClick,
+            content = content,
+        )
+        return
+    }
+
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -92,19 +105,6 @@ fun LiquidGlassCard(
             )
     } else {
         Modifier
-    }
-
-    if (!shouldUseGlass) {
-        LightweightGlassCard(
-            modifier = modifier,
-            shape = shape,
-            forceSolidSurface = true,
-            contentPadding = contentPadding,
-            enabled = enabled,
-            onClick = onClick,
-            content = content,
-        )
-        return
     }
 
     Box(

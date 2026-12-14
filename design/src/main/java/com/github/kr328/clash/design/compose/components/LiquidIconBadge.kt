@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -55,8 +56,9 @@ enum class LiquidBadgeTone {
  * Apple 连续平滑圆角（Squircle）Compose [Shape]：
  * 使用与 `IosIconBadgeDrawable.buildSquirclePath` 一致的 4 段对称三次贝塞尔曲线，消除直线到圆弧的曲率折角。
  */
-class SquircleShape(
-    private val cornerRatio: Float = 0.285f,
+@Immutable
+data class SquircleShape(
+    val cornerRatio: Float = 0.285f,
 ) : Shape {
     override fun createOutline(
         size: Size,

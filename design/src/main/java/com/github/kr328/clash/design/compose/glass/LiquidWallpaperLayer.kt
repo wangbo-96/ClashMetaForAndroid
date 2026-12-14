@@ -29,11 +29,13 @@ import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
 import com.github.kr328.clash.design.compose.theme.LocalAppBackground
 import com.github.kr328.clash.design.compose.theme.LocalBackgroundVersion
 import com.github.kr328.clash.design.compose.theme.LocalContentBackdrop
+import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
 import com.github.kr328.clash.design.compose.theme.LocalWallBackdrop
 import com.github.kr328.clash.design.model.AppBackground
 import com.github.kr328.clash.design.util.AppBackgroundManager
 import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.emptyBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.Dispatchers
@@ -41,10 +43,12 @@ import kotlinx.coroutines.withContext
 import kotlin.math.max
 
 /**
- * 内存级相册壁纸 `ImageBitmap` 缓存，按 `(version, frosted, isNight, maxEdge)` 键复用，
- * 避免重组、页签切换或二级页转场重复解码大尺寸位图。
+ * 内存级相册壁纸 `ImageBitmap` LRU 缓存（最多保留 4 组 `(version, frosted, isNight, maxEdge)` 条目），
+ * 避免主页（`frosted=false`）与二级纯文字页（`frosted=true`）互驱逐缓存，同时在版本升级后清理旧图。
  */
 private object WallpaperBitmapCache {
+    private const val MAX_ENTRIES = 4
+
     private data class CacheKey(
         val version: Long,
         val frosted: Boolean,
@@ -53,13 +57,15 @@ private object WallpaperBitmapCache {
     )
 
     private val lock = Any()
-    private var cachedKey: CacheKey? = null
-    private var cachedBitmap: ImageBitmap? = null
+    private val cache = object : LinkedHashMap<CacheKey, ImageBitmap>(6, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CacheKey, ImageBitmap>?): Boolean {
+            return size > MAX_ENTRIES
+        }
+    }
 
     fun peek(version: Long, frosted: Boolean, isNight: Boolean, maxEdgePx: Int): ImageBitmap? {
         synchronized(lock) {
-            val key = CacheKey(version, frosted, isNight, maxEdgePx)
-            return if (cachedKey == key) cachedBitmap else null
+            return cache[CacheKey(version, frosted, isNight, maxEdgePx)]
         }
     }
 
@@ -72,9 +78,7 @@ private object WallpaperBitmapCache {
     ): ImageBitmap? {
         val key = CacheKey(version, frosted, isNight, maxEdgePx)
         synchronized(lock) {
-            if (cachedKey == key && cachedBitmap != null) {
-                return cachedBitmap
-            }
+            cache[key]?.let { return it }
         }
 
         val decodedBitmap: Bitmap? = if (frosted) {
@@ -86,8 +90,16 @@ private object WallpaperBitmapCache {
 
         val imageBitmap = decodedBitmap?.asImageBitmap()
         synchronized(lock) {
-            cachedKey = key
-            cachedBitmap = imageBitmap
+            // 新裁剪版本号落地时主动淘汰旧版本条目，防止过期大图滞留内存
+            val iterator = cache.entries.iterator()
+            while (iterator.hasNext()) {
+                if (iterator.next().key.version != version) {
+                    iterator.remove()
+                }
+            }
+            if (imageBitmap != null) {
+                cache[key] = imageBitmap
+            }
         }
         return imageBitmap
     }
@@ -202,11 +214,17 @@ private fun CustomPhotoWallpaper(
     }
     val imageBitmap by produceState(
         initialValue = initialCached,
-        key1 = backgroundVersion,
-        key2 = frostedForTextPage,
-        key3 = isNight,
+        keys = arrayOf<Any>(backgroundVersion, frostedForTextPage, isNight, screenMaxEdgePx),
     ) {
-        if (value == null) {
+        val cached = WallpaperBitmapCache.peek(
+            version = backgroundVersion,
+            frosted = frostedForTextPage,
+            isNight = isNight,
+            maxEdgePx = screenMaxEdgePx,
+        )
+        if (cached != null) {
+            value = cached
+        } else {
             value = withContext(Dispatchers.IO) {
                 WallpaperBitmapCache.load(
                     context = context.applicationContext,
@@ -332,23 +350,34 @@ fun LiquidBackdropContainer(
     overlay: @Composable BoxScope.() -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val wallBackdrop = rememberLayerBackdrop()
-    val contentBackdrop = rememberLayerBackdrop()
+    val usesRealtimeBackdrop = LocalGlassRenderTier.current.usesRealtimeBackdrop
+    val wallLayerBackdrop = if (usesRealtimeBackdrop) rememberLayerBackdrop() else null
+    val contentLayerBackdrop = if (usesRealtimeBackdrop) rememberLayerBackdrop() else null
+
+    val providedWallBackdrop = wallLayerBackdrop ?: emptyBackdrop()
+    val providedContentBackdrop = contentLayerBackdrop ?: emptyBackdrop()
 
     CompositionLocalProvider(
-        LocalWallBackdrop provides wallBackdrop,
-        LocalContentBackdrop provides contentBackdrop,
+        LocalWallBackdrop provides providedWallBackdrop,
+        LocalContentBackdrop provides providedContentBackdrop,
     ) {
         Box(modifier = modifier.fillMaxSize()) {
-            // Layer 0 + Layer 1 统一录制到 contentBackdrop，确保悬浮 Chrome / 弹窗边缘采样恒为不透明画面
+            // 仅在启用实时模糊档位（API 31+ 且非 FrostedFallback/Off）时录制 Backdrop，
+            // 避免低版本设备或关闭档位每帧执行无意义的离屏 GraphicsLayer 录制
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .layerBackdrop(contentBackdrop)
+                    .then(
+                        if (contentLayerBackdrop != null) {
+                            Modifier.layerBackdrop(contentLayerBackdrop)
+                        } else {
+                            Modifier
+                        }
+                    )
             ) {
                 LiquidWallpaperLayer(
                     frostedForTextPage = frostedForTextPage,
-                    wallBackdrop = wallBackdrop,
+                    wallBackdrop = wallLayerBackdrop,
                 )
                 content()
             }

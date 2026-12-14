@@ -31,14 +31,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -253,89 +259,131 @@ fun LiquidToastHost(
             .padding(bottom = bottomOffset),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Box(
+        val clipPillPath = remember { Path() }
+
+        // 使用双子项自定义 Layout：先测量内容获得自然宽高 fullW x fullH，再按当前帧贝塞尔水滴进度
+        // 将独立玻璃底板固定为 Constraints.fixed(curW, curH)，并将内容严格裁切在展开中的圆角胶囊内
+        Layout(
             modifier = Modifier
                 .widthIn(max = 360.dp)
                 .graphicsLayer {
                     translationY = 10.dp.toPx() * (1f - riseEase)
                     alpha = exitAlpha.value
-                }
-                // 动态水滴摊开宽度布局：0% 为圆润小水珠，100% 舒展为自适应宽度的居中胶囊
-                .layout { measurable, constraints ->
-                    val placeable = measurable.measure(constraints)
-                    val fullW = placeable.width.coerceAtLeast(1)
-                    val fullH = placeable.height.coerceAtLeast(1)
-                    val beadW = min(fullW.toFloat(), fullH * 1.08f)
-                    val curW = (beadW + (fullW - beadW) * spreadEase)
-                        .roundToInt()
-                        .coerceIn(1, fullW)
-                    val squeezePx = (1.8.dp.toPx() * stretchWave * 2f).roundToInt()
-                    val curH = (fullH - squeezePx).coerceAtLeast((fullH * 0.84f).roundToInt())
+                },
+            content = {
+                // Child 0: 实际内容层（在绘制阶段精确裁切到当前展开的 curW x curH 胶囊内，零文字溢出）
+                Row(
+                    modifier = Modifier
+                        .drawWithContent {
+                            val fullW = size.width.coerceAtLeast(1f)
+                            val fullH = size.height.coerceAtLeast(1f)
+                            val beadW = min(fullW, fullH * 1.08f)
+                            val curW = (beadW + (fullW - beadW) * spreadEase).coerceIn(1f, fullW)
+                            val squeeze = 1.8.dp.toPx() * stretchWave * 2f
+                            val curH = (fullH - squeeze).coerceAtLeast(fullH * 0.84f)
+                            val left = (fullW - curW) * 0.5f
+                            val top = (fullH - curH) * 0.5f
+                            val corner = min(curW, curH) * 0.5f
 
-                    layout(curW, curH) {
-                        val offsetX = (curW - fullW) / 2
-                        val offsetY = (curH - fullH) / 2
-                        placeable.place(offsetX, offsetY)
+                            clipPillPath.reset()
+                            clipPillPath.addRoundRect(
+                                RoundRect(
+                                    left = left,
+                                    top = top,
+                                    right = left + curW,
+                                    bottom = top + curH,
+                                    cornerRadius = CornerRadius(corner, corner),
+                                )
+                            )
+                            clipPath(clipPillPath) {
+                                this@drawWithContent.drawContent()
+                            }
+                        }
+                        .padding(
+                            start = 16.dp,
+                            end = if (toast.actionLabel != null) 12.dp else 16.dp,
+                            top = 11.dp,
+                            bottom = 11.dp,
+                        )
+                        .graphicsLayer {
+                            alpha = textReveal
+                            scaleX = 0.90f + 0.10f * textReveal
+                            scaleY = 0.94f + 0.06f * textReveal
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    LiquidLuminousDot(color = colors.toastDot, size = 10.5.dp)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = toast.message,
+                        color = colors.toastText,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            lineHeight = 18.sp,
+                        ),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (!toast.actionLabel.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = toast.actionLabel,
+                            color = colors.toastAction,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            modifier = Modifier
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) {
+                                    val action = toast.onAction
+                                    hostState.dismiss()
+                                    action?.invoke()
+                                }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                        )
                     }
                 }
-                .clashLiquidGlass(
-                    shape = RoundedCornerShape(50),
-                    backdrop = backdrop,
-                    palette = toastPalette,
-                    spec = LiquidGlassSpecs.Toast,
-                )
-                .padding(
-                    start = 16.dp,
-                    end = if (toast.actionLabel != null) 12.dp else 16.dp,
-                    top = 11.dp,
-                    bottom = 11.dp,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Row(
-                modifier = Modifier.graphicsLayer {
-                    alpha = textReveal
-                    scaleX = 0.90f + 0.10f * textReveal
-                    scaleY = 0.94f + 0.06f * textReveal
-                },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                LiquidLuminousDot(color = colors.toastDot, size = 10.5.dp)
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = toast.message,
-                    color = colors.toastText,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        lineHeight = 18.sp,
-                    ),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (!toast.actionLabel.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = toast.actionLabel,
-                        color = colors.toastAction,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        modifier = Modifier
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                            ) {
-                                val action = toast.onAction
-                                hostState.dismiss()
-                                action?.invoke()
-                            }
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
+
+                // Child 1: 液态玻璃折射底板（严格按 curW x curH 测量，不裁切外阴影）
+                Box(
+                    modifier = Modifier.clashLiquidGlass(
+                        shape = RoundedCornerShape(50),
+                        backdrop = backdrop,
+                        palette = toastPalette,
+                        spec = LiquidGlassSpecs.Toast,
                     )
-                }
+                )
+            },
+        ) { measurables, constraints ->
+            val contentMeasurable = measurables[0]
+            val glassMeasurable = measurables[1]
+
+            // 先探测内容自然尺寸，再计算当前帧贝塞尔水滴实时尺寸 curW x curH
+            val relaxedConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+            val naturalPlaceable = contentMeasurable.measure(relaxedConstraints)
+            val fullW = naturalPlaceable.width.coerceAtLeast(1)
+            val fullH = naturalPlaceable.height.coerceAtLeast(1)
+
+            val beadW = min(fullW.toFloat(), fullH * 1.08f)
+            val curW = (beadW + (fullW - beadW) * spreadEase)
+                .roundToInt()
+                .coerceIn(1, fullW)
+            val squeezePx = (1.8.dp.toPx() * stretchWave * 2f).roundToInt()
+            val curH = (fullH - squeezePx).coerceAtLeast((fullH * 0.84f).roundToInt())
+
+            val glassPlaceable = glassMeasurable.measure(Constraints.fixed(curW, curH))
+
+            layout(curW, curH) {
+                glassPlaceable.place(0, 0)
+                val offsetX = (curW - fullW) / 2
+                val offsetY = (curH - fullH) / 2
+                naturalPlaceable.place(offsetX, offsetY)
             }
         }
     }

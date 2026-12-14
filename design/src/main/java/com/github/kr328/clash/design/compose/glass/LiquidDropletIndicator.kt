@@ -1,6 +1,7 @@
 package com.github.kr328.clash.design.compose.glass
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -33,9 +34,22 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -593,6 +607,7 @@ fun LiquidDropletTrack(
     emphasized: Boolean = false,
     horizontalPadding: Dp = 4.dp,
     enableNestedLensRefraction: Boolean = true,
+    itemContentDescriptions: ((Int) -> String?)? = null,
     itemContent: @Composable (index: Int, proximity: Float, swell: Float) -> Unit,
 ) {
     if (itemCount <= 0) return
@@ -605,6 +620,21 @@ fun LiquidDropletTrack(
     val currentSelectedIndex by rememberUpdatedState(selectedIndex.coerceIn(0, itemCount - 1))
     val currentOnSelect by rememberUpdatedState(onSelect)
     val currentOnReselect by rememberUpdatedState(onReselect)
+
+    fun triggerSlotSelection(targetIndex: Int) {
+        val totalW = trackSize.width.toFloat()
+        val contentW = (totalW - padPx * 2f).coerceAtLeast(0f)
+        if (contentW > 0f) {
+            val slotW = contentW / itemCount.toFloat()
+            val left = padPx + slotW * targetIndex
+            state.animateTo(left, left + slotW)
+        }
+        if (targetIndex == currentSelectedIndex) {
+            currentOnReselect?.invoke(targetIndex)
+        } else {
+            currentOnSelect(targetIndex)
+        }
+    }
 
     // 外部 selectedIndex 或尺寸变化时自动校准或触发滚滑动效
     LaunchedEffect(trackSize.width, currentSelectedIndex, itemCount) {
@@ -621,10 +651,10 @@ fun LiquidDropletTrack(
         }
     }
 
-    val nestedItemsBackdrop = rememberLayerBackdrop()
     val useNestedLens = enableNestedLensRefraction &&
         !emphasized &&
         glassTier.usesLensRefraction
+    val nestedItemsBackdrop = if (useNestedLens) rememberLayerBackdrop() else null
 
     Box(
         modifier = modifier
@@ -651,29 +681,30 @@ fun LiquidDropletTrack(
                             ?: event.changes.firstOrNull()
                             ?: break
 
-                        if (!change.pressed) {
-                            val clampedX = lastX.coerceIn(padPx, padPx + contentW)
-                            val targetIndex = ((clampedX - padPx) / slotW)
-                                .toInt()
-                                .coerceIn(0, itemCount - 1)
-                            val left = padPx + slotW * targetIndex
-                            val right = left + slotW
+                        val liftedCleanly = change.changedToUp()
+                        val liftedOrCancelled = change.changedToUpIgnoreConsumed()
 
+                        if (liftedOrCancelled) {
                             state.setPressing(false)
-                            if (dragging) {
-                                state.animateTo(left, right)
-                                if (targetIndex == currentSelectedIndex) {
-                                    currentOnReselect?.invoke(targetIndex)
-                                } else {
-                                    currentOnSelect(targetIndex)
-                                }
-                            } else if (targetIndex == currentSelectedIndex) {
-                                state.animateTo(left, right)
-                                currentOnReselect?.invoke(targetIndex)
+                            // 若未进入拖动且指针已被父容器滚动/系统返回拦截消费，则视为取消，回弹原位而不切页
+                            val cancelled = !dragging && (!liftedCleanly || change.isConsumed)
+                            if (cancelled) {
+                                val curLeft = padPx + slotW * currentSelectedIndex
+                                state.animateTo(curLeft, curLeft + slotW)
                             } else {
-                                state.animateTo(left, right)
-                                currentOnSelect(targetIndex)
+                                val clampedX = lastX.coerceIn(padPx, padPx + contentW)
+                                val targetIndex = ((clampedX - padPx) / slotW)
+                                    .toInt()
+                                    .coerceIn(0, itemCount - 1)
+                                triggerSlotSelection(targetIndex)
                             }
+                            break
+                        }
+
+                        if (!dragging && change.isConsumed) {
+                            state.setPressing(false)
+                            val curLeft = padPx + slotW * currentSelectedIndex
+                            state.animateTo(curLeft, curLeft + slotW)
                             break
                         }
 
@@ -700,7 +731,7 @@ fun LiquidDropletTrack(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
-                    if (useNestedLens) Modifier.layerBackdrop(nestedItemsBackdrop) else Modifier
+                    if (nestedItemsBackdrop != null) Modifier.layerBackdrop(nestedItemsBackdrop) else Modifier
                 )
         ) {
             LiquidDropletIndicator(
@@ -728,10 +759,37 @@ fun LiquidDropletTrack(
                     } else {
                         0f
                     }
+                    val slotSelected = index == currentSelectedIndex
+                    val slotDescription = itemContentDescriptions?.invoke(index)
+
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxHeight(),
+                            .fillMaxHeight()
+                            .focusable()
+                            .onKeyEvent { keyEvent ->
+                                if (keyEvent.type == KeyEventType.KeyUp &&
+                                    (keyEvent.key == Key.DirectionCenter ||
+                                        keyEvent.key == Key.Enter ||
+                                        keyEvent.key == Key.NumPadEnter)
+                                ) {
+                                    triggerSlotSelection(index)
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                            .semantics(mergeDescendants = true) {
+                                role = Role.Tab
+                                selected = slotSelected
+                                if (!slotDescription.isNullOrBlank()) {
+                                    contentDescription = slotDescription
+                                }
+                                onClick {
+                                    triggerSlotSelection(index)
+                                    true
+                                }
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         itemContent(index, proximity, state.beadFactor)
@@ -742,7 +800,7 @@ fun LiquidDropletTrack(
 
         // 顶层透明光学透镜层（仅 Android 13+ FullRefraction 且非强调色模式）：
         // 中心保持文字锐利可读，边缘与滚珠移动时产生真实透镜折光与微妙色散
-        if (useNestedLens && state.initialized && trackSize.height > 0 && state.currentWidth > 2f) {
+        if (nestedItemsBackdrop != null && state.initialized && trackSize.height > 0 && state.currentWidth > 2f) {
             NestedDropletLensOverlay(
                 state = state,
                 trackSize = trackSize,
