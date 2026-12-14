@@ -18,7 +18,8 @@
         <include
             android:id="@+id/main_list"
             layout="@layout/common_recycler_list"
-            app:insets="@{self.surface.insets}" />
+            app:insets="@{self.surface.insets}"
+            app:extraBottomPadding="@{self.bottomClearance}" />
 
         <com.github.kr328.clash.design.view.ActivityBarLayout
             android:id="@+id/activity_bar_layout"

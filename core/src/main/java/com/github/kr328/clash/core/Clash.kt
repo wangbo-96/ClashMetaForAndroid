@@ -129,6 +129,65 @@ object Clash {
         Bridge.nativeHealthCheckAll()
     }
 
+    /**
+     * 离线查询指定配置目录中的代理分组名列表（不启动服务，不修改 tunnel 状态）。
+     */
+    fun queryOfflineGroupNames(
+        profilePath: File,
+        excludeNotSelectable: Boolean,
+        ageSecretKey: String? = null
+    ): List<String> {
+        val raw = Bridge.nativeQueryOfflineGroupNames(
+            profilePath.absolutePath,
+            excludeNotSelectable,
+            ageSecretKey
+        ) ?: return emptyList()
+
+        val names = Json.Default.decodeFromString(JsonArray.serializer(), raw)
+
+        return names.map {
+            require(it.jsonPrimitive.isString)
+
+            it.jsonPrimitive.content
+        }
+    }
+
+    /**
+     * 离线查询指定代理分组的节点详情与缓存延迟（不启动服务，不修改 tunnel 状态）。
+     */
+    fun queryOfflineGroup(
+        profilePath: File,
+        name: String,
+        sort: ProxySort,
+        ageSecretKey: String? = null
+    ): ProxyGroup {
+        return Bridge.nativeQueryOfflineGroup(
+            profilePath.absolutePath,
+            name,
+            sort.name,
+            ageSecretKey
+        )?.let { Json.Default.decodeFromString(ProxyGroup.serializer(), it) }
+            ?: ProxyGroup("Unknown", emptyList(), "")
+    }
+
+    /**
+     * 离线对指定代理分组内的实际代理节点发起直连 URLTest 测速，结果写入进程内缓存。
+     */
+    fun offlineHealthCheck(
+        profilePath: File,
+        name: String,
+        ageSecretKey: String? = null
+    ): CompletableDeferred<Unit> {
+        return CompletableDeferred<Unit>().apply {
+            Bridge.nativeOfflineHealthCheck(
+                this,
+                profilePath.absolutePath,
+                name,
+                ageSecretKey
+            )
+        }
+    }
+
     fun patchSelector(selector: String, name: String): Boolean {
         return Bridge.nativePatchSelector(selector, name)
     }

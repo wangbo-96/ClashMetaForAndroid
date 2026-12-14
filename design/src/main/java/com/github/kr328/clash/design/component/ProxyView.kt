@@ -6,8 +6,10 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.view.View
 import com.github.kr328.clash.common.compat.getDrawableCompat
-import com.github.kr328.clash.design.store.UiStore
 
+/**
+ * 代理节点自定义卡片视图（支持平滑大圆角、柔和描边与延迟语义色）。
+ */
 class ProxyView(
     context: Context,
     config: ProxyViewConfig,
@@ -19,6 +21,7 @@ class ProxyView(
 
     var state: ProxyViewState? = null
     constructor(context: Context) : this(context, ProxyViewConfig(context, 2))
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val state = state ?: return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
 
@@ -69,13 +72,13 @@ class ProxyView(
         val paint = state.paint
 
         paint.reset()
-
+        paint.isAntiAlias = true
         paint.color = state.background
         paint.style = Paint.Style.FILL
 
-        // draw background
+        // 绘制卡片背景与柔和描边
         canvas.apply {
-            if (state.config.proxyLine==1) {
+            if (state.config.proxyLine == 1) {
                 drawRect(0f, 0f, width, height, paint)
             } else {
                 val path = state.path
@@ -93,13 +96,22 @@ class ProxyView(
                 )
 
                 paint.setShadowLayer(
-                    state.config.cardRadius,
+                    state.config.cardRadius * 0.4f,
                     state.config.cardOffset,
                     state.config.cardOffset,
                     state.config.shadow
                 )
 
                 drawPath(path, paint)
+
+                // 未选中卡片绘制细腻的 1dp 圆角描边，提升明暗双色下的卡片边界质感
+                if (!state.isSelected && state.config.cardBorderWidth > 0f) {
+                    paint.clearShadowLayer()
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = state.config.cardBorderWidth
+                    paint.color = state.config.cardBorder
+                    drawPath(path, paint)
+                }
 
                 clipPath(path)
             }
@@ -120,7 +132,7 @@ class ProxyView(
 
         paint.textSize = state.config.textSize
 
-        // measure delay text bounds
+        // 计算延迟文案宽度
         val delayCount = paint.breakText(
             state.delayText,
             false,
@@ -141,7 +153,7 @@ class ProxyView(
                 )
             .coerceAtLeast(0f)
 
-        // measure title text bounds
+        // 计算标题与副标题可绘制字数
         val titleCount = paint.breakText(
             state.title,
             false,
@@ -149,7 +161,6 @@ class ProxyView(
             null,
         )
 
-        // measure subtitle text bounds
         val subtitleCount = paint.breakText(
             state.subtitle,
             false,
@@ -157,16 +168,14 @@ class ProxyView(
             null,
         )
 
-        // text draw measure
         val textOffset = (paint.descent() + paint.ascent()) / 2
 
         paint.reset()
-
         paint.textSize = state.config.textSize
         paint.isAntiAlias = true
-        paint.color = state.controls
 
-        // draw delay
+        // 绘制延迟（使用语义颜色）
+        paint.color = state.delayColor
         canvas.apply {
             val x = width - state.config.layoutPadding - state.config.contentPadding - delayWidth
             val y = height / 2f - textOffset
@@ -174,7 +183,8 @@ class ProxyView(
             drawText(state.delayText, 0, delayCount, x, y, paint)
         }
 
-        // draw title
+        // 绘制节点名称
+        paint.color = state.controls
         canvas.apply {
             val x = state.config.layoutPadding + state.config.contentPadding
             val y = state.config.layoutPadding +
@@ -183,7 +193,8 @@ class ProxyView(
             drawText(state.title, 0, titleCount, x, y, paint)
         }
 
-        // draw subtitle
+        // 绘制节点协议类型/子状态
+        paint.color = state.subtextControls
         canvas.apply {
             val x = state.config.layoutPadding + state.config.contentPadding
             val y = state.config.layoutPadding +

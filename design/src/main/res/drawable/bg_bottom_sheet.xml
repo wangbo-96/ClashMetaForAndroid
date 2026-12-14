@@ -4,8 +4,8 @@
         <shape android:shape="rectangle">
             <solid android:color="?attr/colorSurface" />
             <corners
-                android:topLeftRadius="16dp"
-                android:topRightRadius="16dp" />
+                android:topLeftRadius="24dp"
+                android:topRightRadius="24dp" />
         </shape>
     </item>
     <item
@@ -13,10 +13,10 @@
         android:top="@dimen/bottom_sheet_background_padding_top">
         <shape android:shape="rectangle">
             <size
-                android:width="40dp"
+                android:width="44dp"
                 android:height="@dimen/bottom_sheet_header_height" />
-            <solid android:color="?attr/colorControlHighlight" />
-            <corners android:radius="5dp" />
+            <solid android:color="?attr/colorClashCardBorder" />
+            <corners android:radius="4dp" />
         </shape>
     </item>
 </layer-list>

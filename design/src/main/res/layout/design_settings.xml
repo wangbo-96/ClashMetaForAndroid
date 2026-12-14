@@ -24,38 +24,125 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:clipToPadding="false"
                 android:orientation="vertical"
+                android:paddingHorizontal="@dimen/main_padding_horizontal"
                 android:paddingTop="@{(float) self.surface.insets.top + @dimen/toolbar_height}"
-                android:paddingBottom="@{self.surface.insets.bottom}">
+                android:paddingBottom="@{(float) self.surface.insets.bottom + self.bottomClearance}">
 
-                <com.github.kr328.clash.design.view.ActionLabel
+                <!-- 方案 A 风格分组卡片：将核心设置入口柔和收纳 -->
+                <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:onClick="@{() -> self.request(Request.StartApp)}"
-                    app:icon="@drawable/ic_baseline_settings"
-                    app:text="@string/app" />
+                    android:layout_marginTop="12dp"
+                    android:layout_marginBottom="16dp"
+                    app:cardBackgroundColor="?attr/colorSurface"
+                    app:cardCornerRadius="@dimen/main_section_card_radius"
+                    app:cardElevation="0dp"
+                    app:strokeColor="?attr/colorClashCardBorder"
+                    app:strokeWidth="@dimen/card_stroke_width">
 
-                <com.github.kr328.clash.design.view.ActionLabel
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:onClick="@{() -> self.request(Request.StartNetwork)}"
-                    app:icon="@drawable/ic_baseline_dns"
-                    app:text="@string/network" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingVertical="4dp">
 
-                <com.github.kr328.clash.design.view.ActionLabel
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:onClick="@{() -> self.request(Request.StartOverride)}"
-                    app:icon="@drawable/ic_baseline_extension"
-                    app:text="@string/override" />
+                        <com.github.kr328.clash.design.view.ActionLabel
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:onClick="@{() -> self.request(Request.StartApp)}"
+                            app:icon="@drawable/ic_baseline_settings"
+                            app:text="@string/app" />
 
-                <com.github.kr328.clash.design.view.ActionLabel
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:onClick="@{() -> self.request(Request.StartMetaFeature)}"
-                    app:icon="@drawable/ic_baseline_meta"
-                    app:text="@string/meta_features" />
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginStart="60dp"
+                            android:layout_marginEnd="18dp"
+                            android:background="?attr/colorClashCardBorder" />
 
+                        <com.github.kr328.clash.design.view.ActionLabel
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:onClick="@{() -> self.request(Request.StartNetwork)}"
+                            app:icon="@drawable/ic_baseline_dns"
+                            app:text="@string/network" />
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginStart="60dp"
+                            android:layout_marginEnd="18dp"
+                            android:background="?attr/colorClashCardBorder" />
+
+                        <com.github.kr328.clash.design.view.ActionLabel
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:onClick="@{() -> self.request(Request.StartOverride)}"
+                            app:icon="@drawable/ic_baseline_extension"
+                            app:text="@string/override" />
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginStart="60dp"
+                            android:layout_marginEnd="18dp"
+                            android:background="?attr/colorClashCardBorder" />
+
+                        <com.github.kr328.clash.design.view.ActionLabel
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:onClick="@{() -> self.request(Request.StartMetaFeature)}"
+                            app:icon="@drawable/ic_baseline_meta"
+                            app:text="@string/meta_features" />
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginStart="60dp"
+                            android:layout_marginEnd="18dp"
+                            android:background="?attr/colorClashCardBorder" />
+
+                        <com.github.kr328.clash.design.view.ActionLabel
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:onClick="@{() -> self.request(Request.StartHelp)}"
+                            app:icon="@drawable/ic_baseline_help_center"
+                            app:text="@string/help" />
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginStart="60dp"
+                            android:layout_marginEnd="18dp"
+                            android:background="?attr/colorClashCardBorder" />
+
+                        <com.github.kr328.clash.design.view.ActionLabel
+                            android:id="@+id/check_update_action_label"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:onClick="@{() -> self.request(Request.CheckUpdate)}"
+                            app:icon="@drawable/ic_baseline_update"
+                            app:subtext="@string/check_update_summary_idle"
+                            app:text="@string/check_update" />
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginStart="60dp"
+                            android:layout_marginEnd="18dp"
+                            android:background="?attr/colorClashCardBorder" />
+
+                        <com.github.kr328.clash.design.view.ActionLabel
+                            android:id="@+id/about_action_label"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:onClick="@{() -> self.request(Request.StartAbout)}"
+                            app:icon="@drawable/ic_baseline_info"
+                            app:text="@string/about" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
         </com.github.kr328.clash.design.view.ObservableScrollView>
 

@@ -18,6 +18,7 @@ class ProxyPageAdapter(
     private val surface: Surface,
     private val config: ProxyViewConfig,
     private val adapters: List<ProxyAdapter>,
+    private val extraBottomPadding: Int = 0,
     private val stateChanged: (Int) -> Unit,
 ) : RecyclerView.Adapter<ProxyPageFactory.Holder>() {
     private val factory = ProxyPageFactory(config)
@@ -32,6 +33,8 @@ class ProxyPageAdapter(
         parent: ProxyState,
         links: Map<String, ProxyState>
     ) {
+        val targetAdapter = adapters.getOrNull(position) ?: return
+
         val states = withContext(Dispatchers.Default) {
             proxies.map {
                 val link = if (it.isGroup) links[it.name] else null
@@ -41,7 +44,7 @@ class ProxyPageAdapter(
         }
 
         withContext(Dispatchers.Main) {
-            adapters[position].apply {
+            targetAdapter.apply {
                 this.selectable = selectable
                 this.swapDataSet(this::states, states, false)
             }
@@ -55,16 +58,29 @@ class ProxyPageAdapter(
             .recyclerView.invalidateChildren()
     }
 
+    /**
+     * 将指定策略组页的节点列表平滑滚动回顶部。
+     */
+    fun scrollToTop(position: Int) {
+        val pageRoot = parent?.layoutManager?.findViewByPosition(position)
+            ?: parent?.firstVisibleView
+            ?: return
+        val recyclerView = factory.fromRoot(pageRoot).recyclerView
+        if ((recyclerView.adapter?.itemCount ?: 0) > 0) {
+            recyclerView.smoothScrollToPosition(0)
+        }
+    }
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ProxyPageFactory.Holder {
         val holder = factory.newInstance()
 
         val toolbarHeight = config.context.getPixels(R.dimen.toolbar_height)
         val tabHeight = config.context.getPixels(R.dimen.tab_layout_height)
 
-        holder.recyclerView.bindInsets(surface, toolbarHeight + tabHeight)
+        holder.recyclerView.bindInsets(surface, toolbarHeight + tabHeight, extraBottomPadding)
         holder.recyclerView.addScrolledToBottomObserver { view, bottom ->
             val position = view.position
-            val state = states[position]
+            val state = states.getOrNull(position) ?: return@addScrolledToBottomObserver
 
             if (state.bottom != bottom) {
                 state.bottom = bottom
@@ -100,7 +116,6 @@ class ProxyPageAdapter(
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
         this.parent = null
     }
-
 
     private var RecyclerView.position: Int
         get() {

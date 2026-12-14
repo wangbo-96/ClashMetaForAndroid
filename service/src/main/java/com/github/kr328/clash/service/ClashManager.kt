@@ -1,17 +1,26 @@
 package com.github.kr328.clash.service
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
+import androidx.core.content.getSystemService
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.model.*
+import com.github.kr328.clash.service.data.Imported
+import com.github.kr328.clash.service.data.ImportedDao
 import com.github.kr328.clash.service.data.Selection
 import com.github.kr328.clash.service.data.SelectionDao
 import com.github.kr328.clash.service.remote.IClashManager
 import com.github.kr328.clash.service.remote.ILogObserver
 import com.github.kr328.clash.service.store.ServiceStore
+import com.github.kr328.clash.service.util.importedDir
+import com.github.kr328.clash.service.util.resolveDns
 import com.github.kr328.clash.service.util.sendOverrideChanged
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.ReceiveChannel
+import java.io.File
 
 class ClashManager(private val context: Context) : IClashManager,
     CoroutineScope by CoroutineScope(Dispatchers.IO) {
@@ -107,5 +116,166 @@ class ClashManager(private val context: Context) : IClashManager,
                 }
             }
         }
+    }
+
+    /**
+     * 离线查询当前激活配置的代理分组名列表（不修改服务启动状态，不调用 hub.ApplyConfig）。
+     */
+    override fun queryOfflineProxyGroupNames(excludeNotSelectable: Boolean): List<String> {
+        return runBlocking(Dispatchers.IO) {
+            val active = resolveActiveOfflineProfile() ?: return@runBlocking emptyList()
+
+            Clash.queryOfflineGroupNames(
+                active.profileDir,
+                excludeNotSelectable,
+                active.ageSecretKey
+            )
+        }
+    }
+
+    /**
+     * 离线查询当前激活配置的指定代理分组，并结合数据库已保存记录填回当前选中的节点名。
+     */
+    override fun queryOfflineProxyGroup(name: String, proxySort: ProxySort): ProxyGroup {
+        return runBlocking(Dispatchers.IO) {
+            val active = resolveActiveOfflineProfile()
+                ?: return@runBlocking ProxyGroup("Unknown", emptyList(), "")
+
+            val group = Clash.queryOfflineGroup(
+                active.profileDir,
+                name,
+                proxySort,
+                active.ageSecretKey
+            )
+            if (group.proxies.isEmpty()) {
+                return@runBlocking group
+            }
+
+            // 优先使用用户已持久化的选择记录；若无记录或节点已不存在，回退到分组默认首个节点。
+            val savedNow = SelectionDao().querySelections(active.imported.uuid)
+                .firstOrNull { it.proxy == name }
+                ?.selected
+            val resolvedNow = when {
+                savedNow != null && group.proxies.any { it.name == savedNow } -> savedNow
+                group.now.isNotBlank() && group.proxies.any { it.name == group.now } -> group.now
+                else -> group.proxies.first().name
+            }
+
+            group.copy(now = resolvedNow)
+        }
+    }
+
+    /**
+     * 离线预选代理节点：直接持久化到 SelectionDao，供下次启动服务时由 ConfigurationModule 自动应用。
+     */
+    override fun patchOfflineSelector(group: String, name: String): Boolean {
+        if (group.isBlank() || name.isBlank()) {
+            return false
+        }
+
+        return runBlocking(Dispatchers.IO) {
+            val active = resolveActiveOfflineProfile() ?: return@runBlocking false
+
+            try {
+                SelectionDao().setSelected(Selection(active.imported.uuid, group, name))
+                true
+            } catch (e: Exception) {
+                Log.w("Patch offline selector failed: $group -> $name", e)
+                false
+            }
+        }
+    }
+
+    /**
+     * 离线对当前激活配置的指定分组发起直连代理协议 URLTest 测速。
+     */
+    override suspend fun offlineHealthCheck(group: String) {
+        if (group.isBlank()) {
+            return
+        }
+
+        val active = withContext(Dispatchers.IO) {
+            resolveActiveOfflineProfile()
+        } ?: return
+
+        // 仅在服务未运行时主动同步系统 DNS，避免干扰在线状态下的 NetworkObserveModule。
+        syncOfflineSystemDnsIfNeeded()
+
+        Clash.offlineHealthCheck(
+            active.profileDir,
+            group,
+            active.ageSecretKey
+        ).await()
+    }
+
+    private data class ActiveOfflineProfile(
+        val imported: Imported,
+        val profileDir: File,
+        val ageSecretKey: String?,
+    )
+
+    private suspend fun resolveActiveOfflineProfile(): ActiveOfflineProfile? {
+        val activeUuid = store.activeProfile ?: return null
+        val active = ImportedDao().queryByUUID(activeUuid) ?: return null
+        val profileDir = context.importedDir.resolve(active.uuid.toString())
+        if (!profileDir.isDirectory || !profileDir.resolve("config.yaml").isFile) {
+            return null
+        }
+
+        return ActiveOfflineProfile(
+            imported = active,
+            profileDir = profileDir,
+            ageSecretKey = active.ageSecretKey?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    private fun syncOfflineSystemDnsIfNeeded() {
+        if (StatusProvider.serviceRunning) {
+            return
+        }
+
+        val connectivity = context.getSystemService<ConnectivityManager>() ?: return
+        val dnsList = try {
+            queryActiveSystemDns(connectivity)
+        } catch (e: Exception) {
+            Log.w("Query active system DNS failed", e)
+            emptyList()
+        }
+
+        // 若获取到系统网络 DNS 则同步至内核；为空时传空列表，由 mihomo SystemResolver 回退到内置 defaultNS。
+        Clash.notifyDnsChanged(dnsList)
+    }
+
+    private fun queryActiveSystemDns(connectivity: ConnectivityManager): List<String> {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val active = connectivity.activeNetwork
+            if (active != null) {
+                val capabilities = connectivity.getNetworkCapabilities(active)
+                if (capabilities == null || !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                    val dns = connectivity.resolveDns(active)
+                    if (dns.isNotEmpty()) {
+                        return dns
+                    }
+                }
+            }
+        }
+
+        @Suppress("DEPRECATION")
+        val networks = connectivity.allNetworks
+        for (network in networks) {
+            val capabilities = connectivity.getNetworkCapabilities(network) ?: continue
+            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                continue
+            }
+            if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                continue
+            }
+            val dns = connectivity.resolveDns(network)
+            if (dns.isNotEmpty()) {
+                return dns
+            }
+        }
+
+        return emptyList()
     }
 }

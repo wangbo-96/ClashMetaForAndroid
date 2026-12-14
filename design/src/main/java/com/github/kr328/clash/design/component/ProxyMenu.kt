@@ -25,6 +25,13 @@ class ProxyMenu(
         menu.show()
     }
 
+    /**
+     * 关闭已展开的弹出菜单，便于代理页原地重建时安全释放旧菜单。
+     */
+    fun dismiss() {
+        menu.dismiss()
+    }
+
     override fun onMenuItemClick(item: MenuItem): Boolean {
         item.isChecked = !item.isChecked
 

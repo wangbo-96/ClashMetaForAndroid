@@ -74,13 +74,30 @@ fun RecyclerView.bindInsets(surface: Surface, top: Int = 0, bottom: Int = 0) {
         setPaddingRelative(0, t, 0, b)
     }
 
-    surface.addOnPropertyChangedCallback(object : Observable.OnPropertyChangedCallback() {
+    val callback = object : Observable.OnPropertyChangedCallback() {
         override fun onPropertyChanged(sender: Observable?, propertyId: Int) {
             if (propertyId == BR.insets) {
                 applyInsets()
             }
         }
+    }
+
+    // 随视图附着/分离生命周期自动挂载与卸载监听，避免原地重建代理页时累积旧 RecyclerView 引用
+    addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) {
+            surface.removeOnPropertyChangedCallback(callback)
+            surface.addOnPropertyChangedCallback(callback)
+            applyInsets()
+        }
+
+        override fun onViewDetachedFromWindow(v: View) {
+            surface.removeOnPropertyChangedCallback(callback)
+        }
     })
+
+    if (isAttachedToWindow) {
+        surface.addOnPropertyChangedCallback(callback)
+    }
 
     applyInsets()
 }

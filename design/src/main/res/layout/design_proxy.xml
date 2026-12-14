@@ -44,13 +44,43 @@
                     android:layout_height="wrap_content"
                     android:paddingEnd="@dimen/item_tailing_margin">
 
-                    <include
-                        layout="@layout/common_activity_bar"
+                    <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_alignParentStart="true"
                         android:layout_centerVertical="true"
-                        android:layout_toStartOf="@id/url_test_layout" />
+                        android:layout_toStartOf="@id/url_test_layout"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <include
+                            layout="@layout/common_activity_bar"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+
+                        <!-- 服务未启动离线浏览时的轻提示徽章，不影响节点预选与测速 -->
+                        <com.google.android.material.card.MaterialCardView
+                            android:id="@+id/offline_badge_view"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:visibility="gone"
+                            app:cardBackgroundColor="?attr/colorClashSurfaceVariant"
+                            app:cardCornerRadius="10dp"
+                            app:cardElevation="0dp"
+                            app:strokeWidth="0dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingHorizontal="8dp"
+                                android:paddingVertical="3dp"
+                                android:text="@string/offline"
+                                android:textColor="?attr/colorClashTextSecondary"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+                        </com.google.android.material.card.MaterialCardView>
+                    </LinearLayout>
 
                     <FrameLayout
                         android:id="@+id/url_test_layout"
@@ -101,21 +131,25 @@
                 android:id="@+id/tab_layout_view"
                 android:layout_width="match_parent"
                 android:layout_height="@dimen/tab_layout_height"
-                android:alpha="0.96"
+                android:alpha="0.98"
                 android:background="?android:windowBackground"
                 app:tabBackground="@android:color/transparent"
-                app:tabMode="scrollable" />
+                app:tabIndicatorColor="?attr/colorPrimary"
+                app:tabIndicatorFullWidth="false"
+                app:tabIndicatorHeight="3dp"
+                app:tabMode="scrollable"
+                app:tabSelectedTextColor="?attr/colorPrimary"
+                app:tabTextColor="?attr/colorClashTextSecondary" />
 
             <View
                 android:id="@+id/elevation_view"
                 android:layout_width="match_parent"
                 android:layout_height="@dimen/divider_size"
-                android:alpha="0.96"
-                android:background="?android:windowBackground"
-                android:elevation="@dimen/tab_layout_elevation" />
+                android:background="?attr/colorClashCardBorder" />
         </LinearLayout>
 
         <FrameLayout
+            android:id="@+id/url_test_float_container"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="end|bottom"
@@ -128,7 +162,9 @@
                 android:layout_margin="@dimen/item_tailing_margin"
                 android:contentDescription="@string/delay_test"
                 android:onClick="@{() -> self.requestUrlTesting()}"
-                android:src="@drawable/ic_baseline_flash_on" />
+                android:src="@drawable/ic_baseline_flash_on"
+                app:backgroundTint="?attr/colorPrimary"
+                app:elevation="4dp" />
         </FrameLayout>
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 </layout>

@@ -29,6 +29,15 @@ subprojects {
 
     val isApp = name == "app"
 
+    // 支持通过 -PtargetAbi=arm64-v8a 指定单架构或部分架构构建，避免重复编译多余 ABI
+    val targetAbiProperty = (rootProject.findProperty("targetAbi") as? String)?.trim().orEmpty()
+    val enabledAbis = if (targetAbiProperty.isNotEmpty()) {
+        targetAbiProperty.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+    } else {
+        listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+    }
+    val isSingleAbiBuild = targetAbiProperty.isNotEmpty()
+
     apply(plugin = if (isApp) "com.android.application" else "com.android.library")
 
     fun queryConfigProperty(key: String): Any? {
@@ -47,7 +56,12 @@ subprojects {
         defaultConfig {
             if (isApp) {
                 val customApplicationId = queryConfigProperty("custom.application.id") as? String?
-                applicationId = customApplicationId.takeIf { it?.isNotBlank() == true } ?: "com.github.metacubex.clash"
+                applicationId = customApplicationId.takeIf { it?.isNotBlank() == true } ?: "com.github.wangbo96.clash"
+                buildConfigField(
+                    "String",
+                    "UPDATE_MANIFEST_URL",
+                    "\"https://github.com/wangbo-96/ClashMetaForAndroid/releases/latest/download/update.json\""
+                )
             }
 
             project.name.let { name ->
@@ -64,13 +78,17 @@ subprojects {
             resValue("string", "release_name", "v$versionName")
             resValue("integer", "release_code", "$versionCode")
 
-            ndk {
-                abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+            // AGP 在 app 模块关闭 universalApk 时禁止同时设置 ndk.abiFilters 与 splits.abi；
+            // 单架构构建时 app 交由 splits.abi 过滤，library（如 core）保留 ndk.abiFilters
+            if (!isApp || !isSingleAbiBuild) {
+                ndk {
+                    abiFilters += enabledAbis
+                }
             }
 
             externalNativeBuild {
                 cmake {
-                    abiFilters("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+                    abiFilters(*enabledAbis.toTypedArray())
                 }
             }
 
@@ -151,7 +169,12 @@ subprojects {
                         keystore.inputStream().use(this::load)
                     }
 
-                    storeFile = rootProject.file("release.keystore")
+                    // 优先读取 signing.properties 指定的独立签名文件，避免改动仓库内已跟踪的 release.keystore
+                    val keystoreFileName = prop.getProperty("keystore.file")
+                        ?.takeIf { it.isNotBlank() }
+                        ?: "release.keystore"
+
+                    storeFile = rootProject.file(keystoreFileName)
                     storePassword = prop.getProperty("keystore.password")!!
                     keyAlias = prop.getProperty("key.alias")!!
                     keyPassword = prop.getProperty("key.password")!!
@@ -186,9 +209,9 @@ subprojects {
             splits {
                 abi {
                     isEnable = true
-                    isUniversalApk = true
+                    isUniversalApk = !isSingleAbiBuild
                     reset()
-                    include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+                    include(*enabledAbis.toTypedArray())
                 }
             }
         }

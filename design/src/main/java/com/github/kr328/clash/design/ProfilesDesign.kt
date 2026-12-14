@@ -26,7 +26,13 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
-class ProfilesDesign(context: Context) : Design<ProfilesDesign.Request>(context) {
+/**
+ * 配置文件列表界面设计，支持独立 ProfilesActivity 与主壳内嵌两种模式。
+ */
+class ProfilesDesign(
+    context: Context,
+    val embeddedInMain: Boolean = false,
+) : Design<ProfilesDesign.Request>(context) {
     sealed class Request {
         object UpdateAll : Request()
         object Create : Request()
@@ -41,6 +47,15 @@ class ProfilesDesign(context: Context) : Design<ProfilesDesign.Request>(context)
     private val binding = DesignProfilesBinding
         .inflate(context.layoutInflater, context.root, false)
     private val adapter = ProfileAdapter(context, this::requestActive, this::showMenu)
+
+    /**
+     * 嵌入主壳时在列表底部预留悬浮导航栏避让高度；独立页面模式为 0。
+     */
+    val bottomClearance: Float = if (embeddedInMain) {
+        context.getPixels(R.dimen.main_bottom_nav_clearance).toFloat()
+    } else {
+        0f
+    }
 
     private var allUpdating: Boolean
         get() = adapter.states.allUpdating;
@@ -78,10 +93,24 @@ class ProfilesDesign(context: Context) : Design<ProfilesDesign.Request>(context)
         adapter.updateElapsed()
     }
 
+    /**
+     * 将配置文件列表平滑滚动回顶部。
+     */
+    fun scrollToTop() {
+        val list = binding.mainList.recyclerList
+        if ((list.adapter?.itemCount ?: 0) > 0) {
+            list.smoothScrollToPosition(0)
+        }
+    }
+
     init {
         binding.self = this
 
-        binding.activityBarLayout.applyFrom(context)
+        if (embeddedInMain) {
+            binding.activityBarLayout.applyEmbedded(context.getString(R.string.profiles))
+        } else {
+            binding.activityBarLayout.applyFrom(context)
+        }
 
         binding.mainList.recyclerList.also {
             it.bindAppBarElevation(binding.activityBarLayout)

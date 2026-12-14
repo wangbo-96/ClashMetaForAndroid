@@ -22,6 +22,9 @@
     <RelativeLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/main_padding_horizontal"
+        android:layout_marginVertical="6dp"
+        android:background="@drawable/bg_b"
         android:minHeight="@dimen/item_min_height"
         android:paddingStart="@dimen/item_header_margin"
         android:paddingEnd="0dp">
@@ -32,20 +35,23 @@
             android:layout_alignParentStart="true"
             android:layout_centerVertical="true"
             android:layout_toStartOf="@id/elapsed_view"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:paddingVertical="@dimen/item_padding_vertical">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@{provider.name}"
-                android:textAppearance="@style/TextAppearance.MaterialComponents.Body1" />
+                android:textAppearance="@style/TextAppearance.MaterialComponents.Body1"
+                android:textStyle="bold" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/item_text_margin"
                 android:text="@{I18nKt.type(provider, context)}"
-                android:textAppearance="@style/TextAppearance.MaterialComponents.Body2" />
+                android:textAppearance="@style/TextAppearance.MaterialComponents.Body2"
+                android:textColor="?attr/colorClashTextSecondary" />
         </LinearLayout>
 
         <TextView
@@ -55,16 +61,16 @@
             android:layout_centerVertical="true"
             android:layout_marginEnd="@dimen/item_midden_margin"
             android:layout_toStartOf="@id/end_view"
-            android:text="@{IntervalKt.elapsedIntervalString(currentTime.value - state.updatedAt, context)}" />
+            android:text="@{IntervalKt.elapsedIntervalString(currentTime.value - state.updatedAt, context)}"
+            android:textColor="?attr/colorClashTextSecondary" />
 
         <View
             android:id="@+id/divider"
             android:layout_width="@dimen/divider_size"
-            android:layout_height="wrap_content"
+            android:layout_height="28dp"
             android:layout_centerVertical="true"
             android:layout_toStartOf="@id/end_view"
-            android:background="?attr/colorControlHighlight"
-            android:minHeight="@{@dimen/item_tailing_component_size * 1.5f}" />
+            android:background="?attr/colorClashCardBorder" />
 
         <FrameLayout
             android:id="@+id/end_view"
@@ -72,10 +78,9 @@
             android:layout_height="wrap_content"
             android:layout_alignParentEnd="true"
             android:layout_centerVertical="true"
-            android:background="?attr/selectableItemBackground"
+            android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="@{!state.updating}"
             android:focusable="@{!state.updating}"
-            android:nextFocusLeft="@id/root_view"
             android:onClick="@{update}">
 
             <ImageView

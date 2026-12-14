@@ -27,6 +27,25 @@ object Bridge {
     external fun nativeQueryGroup(name: String, sort: String): String?
     external fun nativeHealthCheck(completable: CompletableDeferred<Unit>, name: String)
     external fun nativeHealthCheckAll()
+    external fun nativeQueryOfflineGroupNames(
+        profilePath: String,
+        excludeNotSelectable: Boolean,
+        ageSecretKey: String?
+    ): String?
+
+    external fun nativeQueryOfflineGroup(
+        profilePath: String,
+        name: String,
+        sort: String,
+        ageSecretKey: String?
+    ): String?
+
+    external fun nativeOfflineHealthCheck(
+        completable: CompletableDeferred<Unit>,
+        profilePath: String,
+        name: String,
+        ageSecretKey: String?
+    )
     external fun nativePatchSelector(selector: String, name: String): Boolean
     external fun nativeFetchAndValid(
         completable: FetchCallback,

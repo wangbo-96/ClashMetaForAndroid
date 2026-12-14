@@ -7,6 +7,7 @@ import (
 	"unsafe"
 
 	"cfa/native/app"
+	"cfa/native/config"
 	"cfa/native/tunnel"
 )
 
@@ -72,6 +73,61 @@ func healthCheck(completable unsafe.Pointer, name C.c_string) {
 
 		C.complete(completable, nil)
 	}(C.GoString(name))
+}
+
+//export queryOfflineGroupNames
+func queryOfflineGroupNames(profilePath C.c_string, excludeNotSelectable C.int, ageSecretKey C.c_string) *C.char {
+	p := C.GoString(profilePath)
+	k := ""
+	if ageSecretKey != nil {
+		k = C.GoString(ageSecretKey)
+	}
+
+	return marshalJson(config.QueryOfflineProxyGroupNames(p, excludeNotSelectable != 0, k))
+}
+
+//export queryOfflineGroup
+func queryOfflineGroup(profilePath, name, sortMode, ageSecretKey C.c_string) *C.char {
+	p := C.GoString(profilePath)
+	n := C.GoString(name)
+	s := C.GoString(sortMode)
+	k := ""
+	if ageSecretKey != nil {
+		k = C.GoString(ageSecretKey)
+	}
+
+	mode := tunnel.Default
+	switch s {
+	case "Title":
+		mode = tunnel.Title
+	case "Delay":
+		mode = tunnel.Delay
+	}
+
+	response := config.QueryOfflineProxyGroup(p, n, mode, k)
+	if response == nil {
+		return nil
+	}
+
+	return marshalJson(response)
+}
+
+//export offlineHealthCheck
+func offlineHealthCheck(completable unsafe.Pointer, profilePath, name, ageSecretKey C.c_string) {
+	p := C.GoString(profilePath)
+	n := C.GoString(name)
+	k := ""
+	if ageSecretKey != nil {
+		k = C.GoString(ageSecretKey)
+	}
+
+	go func(profilePath, name, ageSecretKey string) {
+		defer C.release_object(completable)
+
+		config.OfflineHealthCheck(profilePath, name, ageSecretKey)
+
+		C.complete(completable, nil)
+	}(p, n, k)
 }
 
 //export healthCheckAll

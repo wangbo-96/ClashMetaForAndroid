@@ -78,6 +78,24 @@ class UiStore(context: Context) {
         defaultValue = false,
     )
 
+    // 是否启用每天一次的自动静默检查更新
+    var autoCheckUpdate: Boolean by store.boolean(
+        key = "auto_check_update",
+        defaultValue = true,
+    )
+
+    // 上次成功完成更新检查的时间戳（毫秒），用于控制自动检查冷却间隔
+    var lastUpdateCheckTime: Long by store.long(
+        key = "last_update_check_time",
+        defaultValue = 0L,
+    )
+
+    // 用户点击“忽略此版本”后记录的版本号，自动检查时跳过弹窗提醒
+    var ignoredUpdateVersionCode: Int by store.int(
+        key = "ignored_update_version_code",
+        defaultValue = 0,
+    )
+
     companion object {
         private const val PREFERENCE_NAME = "ui"
 

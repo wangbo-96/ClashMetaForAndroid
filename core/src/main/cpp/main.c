@@ -195,6 +195,69 @@ Java_com_github_kr328_clash_core_bridge_Bridge_nativeHealthCheck(JNIEnv *env, jo
     healthCheck(_completable, _name);
 }
 
+// 离线查询配置中的代理分组名称列表
+JNIEXPORT jstring JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryOfflineGroupNames(
+        JNIEnv *env, jobject thiz,
+        jstring profile_path,
+        jboolean exclude_not_selectable,
+        jstring age_secret_key) {
+    TRACE_METHOD();
+
+    scoped_string _profile_path = get_string(profile_path);
+    scoped_string _age_secret_key = age_secret_key == NULL ? NULL : get_string(age_secret_key);
+
+    scoped_string response = queryOfflineGroupNames(
+            _profile_path, (int) exclude_not_selectable, _age_secret_key);
+
+    if (response == NULL)
+        return NULL;
+
+    return new_string(response);
+}
+
+// 离线查询指定代理分组的节点列表与缓存延迟
+JNIEXPORT jstring JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryOfflineGroup(
+        JNIEnv *env, jobject thiz,
+        jstring profile_path,
+        jstring name,
+        jstring mode,
+        jstring age_secret_key) {
+    TRACE_METHOD();
+
+    scoped_string _profile_path = get_string(profile_path);
+    scoped_string _name = get_string(name);
+    scoped_string _mode = get_string(mode);
+    scoped_string _age_secret_key = age_secret_key == NULL ? NULL : get_string(age_secret_key);
+
+    scoped_string response = queryOfflineGroup(
+            _profile_path, _name, _mode, _age_secret_key);
+
+    if (response == NULL)
+        return NULL;
+
+    return new_string(response);
+}
+
+// 离线对指定代理分组内的实际代理节点发起直连 URLTest 测速
+JNIEXPORT void JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeOfflineHealthCheck(
+        JNIEnv *env, jobject thiz,
+        jobject completable,
+        jstring profile_path,
+        jstring name,
+        jstring age_secret_key) {
+    TRACE_METHOD();
+
+    jobject _completable = new_global(completable);
+    scoped_string _profile_path = get_string(profile_path);
+    scoped_string _name = get_string(name);
+    scoped_string _age_secret_key = age_secret_key == NULL ? NULL : get_string(age_secret_key);
+
+    offlineHealthCheck(_completable, _profile_path, _name, _age_secret_key);
+}
+
 JNIEXPORT void JNICALL
 Java_com_github_kr328_clash_core_bridge_Bridge_nativeHealthCheckAll(JNIEnv *env, jobject thiz) {
     TRACE_METHOD();

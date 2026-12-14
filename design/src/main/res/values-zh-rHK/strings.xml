@@ -263,4 +263,45 @@
     <string name="override_destination">Override Destination</string>
     <string name="import_from_qr_no_permission">相機權限受限，請前往設定開啟。</string>
     <string name="import_from_qr_exception">發生系統未知異常，操作失敗。</string>
+
+    <string name="home">首頁</string>
+    <string name="tap_to_stop">點擊停止運行</string>
+    <string name="start_clash_first">請先啟動代理服務</string>
+    <string name="mode_rule_short">規則分流</string>
+    <string name="mode_global_short">全局代理</string>
+    <string name="mode_direct_short">全部直連</string>
+    <string name="format_profile_expire">到期 %s</string>
+    <string name="no_proxy_selected">暫無可用節點</string>
+    <string name="logs_recording">錄製中</string>
+    <string name="logs_recording_hint">點擊查看即時運行日誌</string>
+    <string name="logs_empty_hint">查看或錄製運行日誌</string>
+    <string name="format_logs_saved_single">已儲存 1 份日誌</string>
+    <string name="format_logs_saved_count">已儲存 %d 份日誌</string>
+    <string name="format_providers_single">1 個外部資源</string>
+    <string name="format_providers_count">%d 個外部資源</string>
+
+    <string name="check_update">檢查更新</string>
+    <string name="check_update_summary_idle">點擊檢查新版本</string>
+    <string name="check_update_checking">正在檢查更新…</string>
+    <string name="check_update_up_to_date">目前已是最新版本</string>
+    <string name="check_update_new_version_subtext">發現新版本 v%s</string>
+    <string name="check_update_failed">檢查更新失敗，請開啟代理或檢查網絡後重試</string>
+    <string name="auto_check_update">自動檢查更新</string>
+    <string name="auto_check_update_summary">每天自動靜默檢查是否有新版本</string>
+    <string name="update_available_title">發現新版本 v%s</string>
+    <string name="update_package_size">安裝包大小：%s</string>
+    <string name="update_no_release_notes">暫無更新說明。</string>
+    <string name="update_now">立即更新</string>
+    <string name="update_later">稍後再說</string>
+    <string name="update_ignore_version">忽略此版本</string>
+    <string name="update_downloading_title">正在下載更新</string>
+    <string name="update_downloading_progress">已下載 %1$s / %2$s（%3$d%%）</string>
+    <string name="update_downloading_progress_unknown">已下載 %s</string>
+    <string name="update_verifying">正在校驗安裝包完整性…</string>
+    <string name="update_download_failed">下載更新失敗：%s</string>
+    <string name="update_verify_failed">安裝包校驗失敗，檔案可能已損壞，請重試</string>
+    <string name="update_install_permission_title">需要安裝權限</string>
+    <string name="update_install_permission_message">安裝更新需要先在系統設定中開啟「允許安裝未知應用程式」，開啟後返回即可繼續安裝。</string>
+    <string name="update_go_settings">前往設定</string>
+    <string name="update_install_permission_denied">未授予安裝權限，已取消安裝</string>
 </resources>

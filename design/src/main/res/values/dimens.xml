@@ -1,87 +1,97 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Common -->
+    <!-- 通用尺寸 -->
     <dimen name="divider_size">1dp</dimen>
+    <dimen name="card_stroke_width">1dp</dimen>
 
-    <!-- Dialog -->
+    <!-- 对话框 -->
     <dimen name="dialog_padding">20dp</dimen>
     <dimen name="dialog_button_margin">5dp</dimen>
     <dimen name="dialog_menu_min_width">150dp</dimen>
 
-    <!-- Surface -->
+    <!-- 横屏适配 -->
     <dimen name="surface_landscape_min_width">500dp</dimen>
 
-    <!--  Toolbar  -->
+    <!-- 顶部栏 -->
     <dimen name="toolbar_height">56dp</dimen>
-    <dimen name="toolbar_elevation">5dp</dimen>
+    <dimen name="toolbar_elevation">2dp</dimen>
     <dimen name="toolbar_image_action_padding">5dp</dimen>
 
-    <!--  Tab Layout  -->
+    <!-- 标签栏 -->
     <dimen name="tab_layout_height">48dp</dimen>
-    <dimen name="tab_layout_elevation">5dp</dimen>
+    <dimen name="tab_layout_elevation">2dp</dimen>
 
-    <!--  Bottom Sheet  -->
+    <!-- 底部弹窗 -->
     <dimen name="bottom_sheet_background_padding_top">10dp</dimen>
-    <dimen name="bottom_sheet_header_height">5dp</dimen>
-    <dimen name="bottom_sheet_menu_items_padding">5dp</dimen>
+    <dimen name="bottom_sheet_header_height">4dp</dimen>
+    <dimen name="bottom_sheet_menu_items_padding">6dp</dimen>
 
-    <!-- Large Item -->
+    <!-- 大号列表项 -->
     <dimen name="large_item_padding_vertical">15dp</dimen>
-    <dimen name="large_item_header_component_size">30dp</dimen>
-    <dimen name="large_item_header_margin_horizontal">20dp</dimen>
-    <!-- @dimen/large_item_header_component_size + @dimen/large_item_header_margin_horizontal x2 -->
-    <dimen name="large_item_header_layout_size">70dp</dimen>
-    <dimen name="large_item_tailing_margin_horizontal">20dp</dimen>
-    <dimen name="large_item_text_margin">5dp</dimen>
+    <dimen name="large_item_header_component_size">24dp</dimen>
+    <dimen name="large_item_header_margin_horizontal">18dp</dimen>
+    <dimen name="large_item_header_layout_size">60dp</dimen>
+    <dimen name="large_item_tailing_margin_horizontal">18dp</dimen>
+    <dimen name="large_item_text_margin">4dp</dimen>
 
-    <!--  Common Item  -->
-    <dimen name="item_min_height">75dp</dimen>
-    <dimen name="item_header_component_size">30dp</dimen>
-    <dimen name="item_header_margin">17.5dp</dimen>
-    <dimen name="item_tailing_component_size">30dp</dimen>
-    <dimen name="item_tailing_margin">17.5dp</dimen>
+    <!-- 常规列表项 -->
+    <dimen name="item_min_height">72dp</dimen>
+    <dimen name="item_header_component_size">28dp</dimen>
+    <dimen name="item_header_margin">16dp</dimen>
+    <dimen name="item_tailing_component_size">28dp</dimen>
+    <dimen name="item_tailing_margin">16dp</dimen>
     <dimen name="item_padding_vertical">16dp</dimen>
-    <dimen name="item_text_margin">5dp</dimen>
+    <dimen name="item_text_margin">4dp</dimen>
     <dimen name="item_midden_margin">10dp</dimen>
 
-    <!-- Large Card -->
-    <dimen name="large_action_card_radius">8dp</dimen>
-    <dimen name="large_action_card_elevation">5dp</dimen>
-    <dimen name="large_action_card_min_height">85dp</dimen>
+    <!-- Material You 大圆角卡片 -->
+    <dimen name="large_action_card_radius">20dp</dimen>
+    <dimen name="large_action_card_elevation">0dp</dimen>
+    <dimen name="large_action_card_min_height">82dp</dimen>
 
-    <!-- Tips -->
-    <dimen name="tips_icon_size">25dp</dimen>
-    <dimen name="tips_icon_margin">20dp</dimen>
+    <!-- 提示卡片 -->
+    <dimen name="tips_icon_size">24dp</dimen>
+    <dimen name="tips_icon_margin">18dp</dimen>
 
-    <!-- Preference -->
+    <!-- 设置项 -->
     <dimen name="preference_fullscreen_button_padding">20dp</dimen>
 
-    <!-- Main Design -->
-    <dimen name="main_card_margin_vertical">5dp</dimen>
-    <dimen name="main_label_margin_vertical">2dp</dimen>
-    <dimen name="main_padding_horizontal">30dp</dimen>
-    <dimen name="main_logo_size">50dp</dimen>
-    <dimen name="main_top_banner_height">90dp</dimen>
+    <!-- 首页布局（方案 A） -->
+    <dimen name="main_card_margin_vertical">6dp</dimen>
+    <dimen name="main_label_margin_vertical">0dp</dimen>
+    <dimen name="main_padding_horizontal">20dp</dimen>
+    <dimen name="main_logo_size">34dp</dimen>
+    <dimen name="main_logo_badge_size">48dp</dimen>
+    <dimen name="main_top_banner_height">72dp</dimen>
+    <dimen name="main_hero_card_radius">26dp</dimen>
+    <dimen name="main_section_card_radius">20dp</dimen>
+    <dimen name="main_pill_container_radius">18dp</dimen>
+    <dimen name="main_pill_item_radius">13dp</dimen>
+    <dimen name="main_floating_nav_radius">24dp</dimen>
+    <dimen name="main_floating_nav_elevation">6dp</dimen>
+    <dimen name="main_floating_nav_margin_bottom">14dp</dimen>
+    <!-- 首页滚动区域底部预留空间，避免最底部入口被悬浮导航栏遮挡 -->
+    <dimen name="main_bottom_nav_clearance">96dp</dimen>
 
-    <!--  Proxy Design -->
-    <dimen name="proxy_layout_padding">3dp</dimen>
-    <dimen name="proxy_content_padding">15dp</dimen>
+    <!-- 代理节点卡片（大圆角柔和网格） -->
+    <dimen name="proxy_layout_padding">5dp</dimen>
+    <dimen name="proxy_content_padding">16dp</dimen>
     <dimen name="proxy_content_padding_grid3">12dp</dimen>
     <dimen name="proxy_text_margin">10dp</dimen>
     <dimen name="proxy_text_margin_grid3">5dp</dimen>
     <dimen name="proxy_text_size">12sp</dimen>
     <dimen name="proxy_text_size_grid3">11sp</dimen>
-    <dimen name="proxy_card_radius">5dp</dimen>
+    <dimen name="proxy_card_radius">16dp</dimen>
     <dimen name="proxy_card_offset">0dp</dimen>
 
-    <!-- Properties Design -->
+    <!-- 属性页 -->
     <dimen name="properties_element_margin_vertical">2.5dp</dimen>
 
-    <!-- About Design -->
+    <!-- 关于弹窗 -->
     <dimen name="about_icon_size">50dp</dimen>
     <dimen name="about_text_margin">15dp</dimen>
 
-    <!-- Logcat Design -->
+    <!-- 日志页 -->
     <dimen name="logcat_padding_vertical">12dp</dimen>
     <dimen name="logcat_padding_horizontal">12dp</dimen>
 </resources>

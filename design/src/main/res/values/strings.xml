@@ -1,8 +1,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="PluralsCandidate">
-    <string name="launch_name_meta">Clash Meta</string>
-    <string name="launch_name_alpha">Clash Meta Alpha</string>
-    <string name="application_name_meta">Clash Meta for Android</string>
-    <string name="application_name_alpha">Clash Meta for Android Alpha</string>
+    <string name="launch_name_meta">Clash Meta MintFlow</string>
+    <string name="launch_name_alpha">Clash Meta MintFlow Alpha</string>
+    <string name="application_name_meta">Clash Meta MintFlow</string>
+    <string name="application_name_alpha">Clash Meta MintFlow Alpha</string>
 
     <string name="stopped">Stopped</string>
     <string name="tap_to_start">Tap to start</string>
@@ -373,4 +373,46 @@
     <string name="shortcut_start_long">Start Clash service</string>
     <string name="shortcut_stop_short">Stop Clash</string>
     <string name="shortcut_stop_long">Stop Clash service</string>
+
+    <string name="home">Home</string>
+    <string name="offline">Offline</string>
+    <string name="tap_to_stop">Tap to stop</string>
+    <string name="start_clash_first">Start Clash service first</string>
+    <string name="mode_rule_short">Rule</string>
+    <string name="mode_global_short">Global</string>
+    <string name="mode_direct_short">Direct</string>
+    <string name="format_profile_expire">Expires %s</string>
+    <string name="no_proxy_selected">No node selected</string>
+    <string name="logs_recording">Recording</string>
+    <string name="logs_recording_hint">Tap to view live logs</string>
+    <string name="logs_empty_hint">View or record runtime logs</string>
+    <string name="format_logs_saved_single">1 saved log</string>
+    <string name="format_logs_saved_count">%d saved logs</string>
+    <string name="format_providers_single">1 provider</string>
+    <string name="format_providers_count">%d providers</string>
+
+    <string name="check_update">Check for Updates</string>
+    <string name="check_update_summary_idle">Tap to check for new versions</string>
+    <string name="check_update_checking">Checking for updates…</string>
+    <string name="check_update_up_to_date">Already up to date</string>
+    <string name="check_update_new_version_subtext">New version v%s available</string>
+    <string name="check_update_failed">Failed to check for updates. Please enable proxy or check your network and try again.</string>
+    <string name="auto_check_update">Auto Check for Updates</string>
+    <string name="auto_check_update_summary">Silently check for new versions once a day</string>
+    <string name="update_available_title">New Version Available (v%s)</string>
+    <string name="update_package_size">Package size: %s</string>
+    <string name="update_no_release_notes">No release notes provided.</string>
+    <string name="update_now">Update Now</string>
+    <string name="update_later">Later</string>
+    <string name="update_ignore_version">Ignore This Version</string>
+    <string name="update_downloading_title">Downloading Update</string>
+    <string name="update_downloading_progress">Downloaded %1$s / %2$s (%3$d%%)</string>
+    <string name="update_downloading_progress_unknown">Downloaded %s</string>
+    <string name="update_verifying">Verifying package integrity…</string>
+    <string name="update_download_failed">Download failed: %s</string>
+    <string name="update_verify_failed">Package verification failed. The file may be corrupted. Please try again.</string>
+    <string name="update_install_permission_title">Install Permission Required</string>
+    <string name="update_install_permission_message">Please allow this app to install unknown apps in system settings, then return to continue updating.</string>
+    <string name="update_go_settings">Open Settings</string>
+    <string name="update_install_permission_denied">Install permission not granted. Update cancelled.</string>
 </resources>

@@ -41,6 +41,10 @@ cmake-build-*
 # local.properties
 local.properties
 
+# Local release output directory and optional token
+release-dist/
+github-token.txt
+
 
 # tracker
 tracker.properties

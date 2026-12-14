@@ -23,4 +23,9 @@ interface IClashManager {
     fun clearOverride(slot: Clash.OverrideSlot)
 
     fun setLogObserver(observer: ILogObserver?)
+
+    fun queryOfflineProxyGroupNames(excludeNotSelectable: Boolean): List<String>
+    fun queryOfflineProxyGroup(name: String, proxySort: ProxySort): ProxyGroup
+    fun patchOfflineSelector(group: String, name: String): Boolean
+    suspend fun offlineHealthCheck(group: String)
 }

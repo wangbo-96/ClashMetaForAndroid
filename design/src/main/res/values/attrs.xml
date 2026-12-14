@@ -6,6 +6,16 @@
     <attr name="colorControlDisabled" format="color" />
     <attr name="colorLogo" format="color" />
 
+    <!-- 方案 A（Material You）语义主题色属性，带前缀避免与 Material 库内置属性冲突 -->
+    <attr name="colorClashPrimaryContainer" format="color" />
+    <attr name="colorClashOnPrimaryContainer" format="color" />
+    <attr name="colorClashSurfaceVariant" format="color" />
+    <attr name="colorClashCardBorder" format="color" />
+    <attr name="colorClashTextSecondary" format="color" />
+    <attr name="colorClashHeroStart" format="color" />
+    <attr name="colorClashHeroEnd" format="color" />
+    <attr name="colorClashFloatingNav" format="color" />
+
     <attr name="enabled" format="boolean" />
     <attr name="text" format="string" />
     <attr name="subtext" format="string" />

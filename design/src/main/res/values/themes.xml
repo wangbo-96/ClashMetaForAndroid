@@ -15,15 +15,26 @@
 
         <item name="colorPrimary">@color/color_clash_light</item>
         <item name="colorOnPrimary">@android:color/white</item>
-        <item name="colorControlNormal">@android:color/black</item>
+        <item name="colorSurface">@color/color_light_surface</item>
+        <item name="colorOnSurface">@color/color_light_text_primary</item>
+        <item name="colorControlNormal">@color/color_light_text_primary</item>
         <item name="colorClashStopped">@color/color_light_clash_stopped</item>
         <item name="colorControlDisabled">@color/color_light_control_disabled</item>
+        <item name="colorClashPrimaryContainer">@color/color_light_primary_container</item>
+        <item name="colorClashOnPrimaryContainer">@color/color_light_on_primary_container</item>
+        <item name="colorClashSurfaceVariant">@color/color_light_surface_variant</item>
+        <item name="colorClashCardBorder">@color/color_light_card_border</item>
+        <item name="colorClashTextSecondary">@color/color_light_text_secondary</item>
+        <item name="colorClashHeroStart">@color/color_light_hero_start</item>
+        <item name="colorClashHeroEnd">@color/color_light_hero_end</item>
+        <item name="colorClashFloatingNav">@color/color_light_floating_nav</item>
 
         <item name="colorPrimaryDark">?attr/colorPrimary</item>
         <item name="colorSecondary">?attr/colorPrimary</item>
         <item name="colorOnSecondary">?attr/colorOnPrimary</item>
         <item name="colorControlActivated">?attr/colorPrimary</item>
         <item name="android:textColor">?attr/colorControlNormal</item>
+        <item name="android:textColorSecondary">@color/color_light_text_secondary</item>
         <item name="android:windowBackground">@color/color_light_background</item>
     </style>
 
@@ -39,15 +50,26 @@
         <item name="colorPrimary">@color/color_clash_dark</item>
         <item name="colorOnPrimary">@android:color/white</item>
         <item name="colorSurface">@color/color_dark_surface</item>
+        <item name="colorOnSurface">@color/color_dark_text_primary</item>
+        <item name="colorControlNormal">@color/color_dark_text_primary</item>
         <item name="colorControlDisabled">@color/color_dark_control_disabled</item>
+        <item name="colorClashPrimaryContainer">@color/color_dark_primary_container</item>
+        <item name="colorClashOnPrimaryContainer">@color/color_dark_on_primary_container</item>
+        <item name="colorClashSurfaceVariant">@color/color_dark_surface_variant</item>
+        <item name="colorClashCardBorder">@color/color_dark_card_border</item>
+        <item name="colorClashTextSecondary">@color/color_dark_text_secondary</item>
+        <item name="colorClashHeroStart">@color/color_dark_hero_start</item>
+        <item name="colorClashHeroEnd">@color/color_dark_hero_end</item>
+        <item name="colorClashFloatingNav">@color/color_dark_floating_nav</item>
         <item name="android:windowBackground">@color/color_dark_background</item>
 
         <item name="colorPrimaryDark">?attr/colorPrimary</item>
         <item name="colorSecondary">?attr/colorPrimary</item>
         <item name="colorOnSecondary">?attr/colorOnPrimary</item>
         <item name="colorControlActivated">?attr/colorPrimary</item>
-        <item name="colorClashStopped">?attr/colorSurface</item>
+        <item name="colorClashStopped">@color/color_dark_clash_stopped</item>
         <item name="android:textColor">?attr/colorControlNormal</item>
+        <item name="android:textColorSecondary">@color/color_dark_text_secondary</item>
     </style>
 
     <style name="AppFullScreenDialogLight" parent="AppFullScreenDialogLightBase">
@@ -68,15 +90,26 @@
 
         <item name="colorPrimary">@color/color_clash_light</item>
         <item name="colorOnPrimary">@android:color/white</item>
-        <item name="colorControlNormal">@android:color/black</item>
+        <item name="colorSurface">@color/color_light_surface</item>
+        <item name="colorOnSurface">@color/color_light_text_primary</item>
+        <item name="colorControlNormal">@color/color_light_text_primary</item>
         <item name="colorClashStopped">@color/color_light_clash_stopped</item>
         <item name="colorControlDisabled">@color/color_light_control_disabled</item>
+        <item name="colorClashPrimaryContainer">@color/color_light_primary_container</item>
+        <item name="colorClashOnPrimaryContainer">@color/color_light_on_primary_container</item>
+        <item name="colorClashSurfaceVariant">@color/color_light_surface_variant</item>
+        <item name="colorClashCardBorder">@color/color_light_card_border</item>
+        <item name="colorClashTextSecondary">@color/color_light_text_secondary</item>
+        <item name="colorClashHeroStart">@color/color_light_hero_start</item>
+        <item name="colorClashHeroEnd">@color/color_light_hero_end</item>
+        <item name="colorClashFloatingNav">@color/color_light_floating_nav</item>
 
         <item name="colorPrimaryDark">?attr/colorPrimary</item>
         <item name="colorSecondary">?attr/colorPrimary</item>
         <item name="colorOnSecondary">?attr/colorOnPrimary</item>
         <item name="colorControlActivated">?attr/colorPrimary</item>
         <item name="android:textColor">?attr/colorControlNormal</item>
+        <item name="android:textColorSecondary">@color/color_light_text_secondary</item>
 
         <item name="bottomSheetStyle">@style/AppBottomSheetStyle</item>
     </style>
@@ -90,14 +123,25 @@
         <item name="colorPrimary">@color/color_clash_dark</item>
         <item name="colorOnPrimary">@android:color/white</item>
         <item name="colorSurface">@color/color_dark_surface</item>
+        <item name="colorOnSurface">@color/color_dark_text_primary</item>
+        <item name="colorControlNormal">@color/color_dark_text_primary</item>
         <item name="colorControlDisabled">@color/color_dark_control_disabled</item>
+        <item name="colorClashPrimaryContainer">@color/color_dark_primary_container</item>
+        <item name="colorClashOnPrimaryContainer">@color/color_dark_on_primary_container</item>
+        <item name="colorClashSurfaceVariant">@color/color_dark_surface_variant</item>
+        <item name="colorClashCardBorder">@color/color_dark_card_border</item>
+        <item name="colorClashTextSecondary">@color/color_dark_text_secondary</item>
+        <item name="colorClashHeroStart">@color/color_dark_hero_start</item>
+        <item name="colorClashHeroEnd">@color/color_dark_hero_end</item>
+        <item name="colorClashFloatingNav">@color/color_dark_floating_nav</item>
 
         <item name="colorPrimaryDark">?attr/colorPrimary</item>
         <item name="colorSecondary">?attr/colorPrimary</item>
         <item name="colorOnSecondary">?attr/colorOnPrimary</item>
         <item name="colorControlActivated">?attr/colorPrimary</item>
-        <item name="colorClashStopped">?attr/colorSurface</item>
+        <item name="colorClashStopped">@color/color_dark_clash_stopped</item>
         <item name="android:textColor">?attr/colorControlNormal</item>
+        <item name="android:textColorSecondary">@color/color_dark_text_secondary</item>
 
         <item name="bottomSheetStyle">@style/AppBottomSheetStyle</item>
     </style>
@@ -114,14 +158,24 @@
 
     <style name="AppThemeLightBase" parent="Theme.MaterialComponents.Light.NoActionBar">
         <item name="android:windowBackground">@color/color_light_background</item>
-        <item name="android:ambientShadowAlpha">0.08</item>
-        <item name="android:spotShadowAlpha">0.08</item>
+        <item name="android:ambientShadowAlpha">0.05</item>
+        <item name="android:spotShadowAlpha">0.06</item>
 
         <item name="colorPrimary">@color/color_clash_light</item>
         <item name="colorOnPrimary">@android:color/white</item>
-        <item name="colorControlNormal">@android:color/black</item>
+        <item name="colorSurface">@color/color_light_surface</item>
+        <item name="colorOnSurface">@color/color_light_text_primary</item>
+        <item name="colorControlNormal">@color/color_light_text_primary</item>
         <item name="colorClashStopped">@color/color_light_clash_stopped</item>
         <item name="colorControlDisabled">@color/color_light_control_disabled</item>
+        <item name="colorClashPrimaryContainer">@color/color_light_primary_container</item>
+        <item name="colorClashOnPrimaryContainer">@color/color_light_on_primary_container</item>
+        <item name="colorClashSurfaceVariant">@color/color_light_surface_variant</item>
+        <item name="colorClashCardBorder">@color/color_light_card_border</item>
+        <item name="colorClashTextSecondary">@color/color_light_text_secondary</item>
+        <item name="colorClashHeroStart">@color/color_light_hero_start</item>
+        <item name="colorClashHeroEnd">@color/color_light_hero_end</item>
+        <item name="colorClashFloatingNav">@color/color_light_floating_nav</item>
 
         <item name="colorPrimaryDark">?attr/colorPrimary</item>
         <item name="colorSecondary">?attr/colorPrimary</item>
@@ -129,6 +183,7 @@
         <item name="colorControlActivated">?attr/colorPrimary</item>
         <item name="colorLogo">?attr/colorControlActivated</item>
         <item name="android:textColor">?attr/colorControlNormal</item>
+        <item name="android:textColorSecondary">@color/color_light_text_secondary</item>
 
         <item name="bottomSheetDialogTheme">@style/AppBottomSheetDialogLight</item>
         <item name="fullScreenDialogTheme">@style/AppFullScreenDialogLight</item>
@@ -142,16 +197,26 @@
         <item name="colorPrimary">@color/color_clash_dark</item>
         <item name="colorOnPrimary">@android:color/white</item>
         <item name="colorSurface">@color/color_dark_surface</item>
-        <item name="colorControlNormal">@android:color/white</item>
+        <item name="colorOnSurface">@color/color_dark_text_primary</item>
+        <item name="colorControlNormal">@color/color_dark_text_primary</item>
         <item name="colorControlDisabled">@color/color_dark_control_disabled</item>
+        <item name="colorClashPrimaryContainer">@color/color_dark_primary_container</item>
+        <item name="colorClashOnPrimaryContainer">@color/color_dark_on_primary_container</item>
+        <item name="colorClashSurfaceVariant">@color/color_dark_surface_variant</item>
+        <item name="colorClashCardBorder">@color/color_dark_card_border</item>
+        <item name="colorClashTextSecondary">@color/color_dark_text_secondary</item>
+        <item name="colorClashHeroStart">@color/color_dark_hero_start</item>
+        <item name="colorClashHeroEnd">@color/color_dark_hero_end</item>
+        <item name="colorClashFloatingNav">@color/color_dark_floating_nav</item>
 
         <item name="colorPrimaryDark">?attr/colorPrimary</item>
         <item name="colorSecondary">?attr/colorPrimary</item>
         <item name="colorOnSecondary">?attr/colorOnPrimary</item>
         <item name="colorControlActivated">?attr/colorPrimary</item>
-        <item name="colorClashStopped">?attr/colorSurface</item>
+        <item name="colorClashStopped">@color/color_dark_clash_stopped</item>
         <item name="colorLogo">?attr/colorControlNormal</item>
         <item name="android:textColor">?attr/colorControlNormal</item>
+        <item name="android:textColorSecondary">@color/color_dark_text_secondary</item>
 
         <item name="bottomSheetDialogTheme">@style/AppBottomSheetDialogDark</item>
         <item name="fullScreenDialogTheme">@style/AppFullScreenDialogDark</item>
