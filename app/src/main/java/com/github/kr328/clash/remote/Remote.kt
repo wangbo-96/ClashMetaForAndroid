@@ -2,9 +2,9 @@ package com.github.kr328.clash.remote
 
 import android.content.Context
 import android.content.Intent
-import com.github.kr328.clash.ApkBrokenActivity
-import com.github.kr328.clash.AppCrashedActivity
+import com.github.kr328.clash.MainActivity
 import com.github.kr328.clash.common.Global
+import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.common.util.intent
 import com.github.kr328.clash.store.AppStore
@@ -19,8 +19,9 @@ object Remote {
     val service: Service = Service(Global.application) {
         ApplicationObserver.createdActivities.forEach { it.finish() }
 
-        val intent = AppCrashedActivity::class.intent
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intent = MainActivity::class.intent
+            .putExtra(Intents.EXTRA_ROUTE, Intents.ROUTE_APP_CRASHED)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
 
         Global.application.startActivity(intent)
     }
@@ -57,8 +58,9 @@ object Remote {
             if (!context.verifyApk()) {
                 ApplicationObserver.createdActivities.forEach { it.finish() }
 
-                val intent = ApkBrokenActivity::class.intent
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val intent = MainActivity::class.intent
+                    .putExtra(Intents.EXTRA_ROUTE, Intents.ROUTE_APK_BROKEN)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
 
                 return context.startActivity(intent)
             } else {

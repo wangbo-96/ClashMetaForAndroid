@@ -2,10 +2,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:tint="?attr/colorControlNormal"
+    android:tint="@android:color/white"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- iOS SF Symbols questionmark.circle.fill（设置-帮助圆润问号徽标） -->
+    <!-- iOS SF Symbols questionmark.circle.fill锛堣缃?甯姪鍦嗘鼎闂彿寰芥爣锛?-->
     <path
         android:fillColor="@android:color/white"
         android:fillType="evenOdd"

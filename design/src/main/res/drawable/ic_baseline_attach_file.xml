@@ -2,10 +2,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:tint="?attr/colorControlNormal"
+    android:tint="@android:color/white"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- iOS SF Symbols paperclip（本地文件导入回形针图标） -->
+    <!-- iOS SF Symbols paperclip锛堟湰鍦版枃浠跺鍏ュ洖褰㈤拡鍥炬爣锛?-->
     <path
         android:fillColor="@android:color/transparent"
         android:pathData="M15.8,6.6 L8.6,13.8 C7.72,14.68 7.72,16.1 8.6,16.98 C9.48,17.86 10.9,17.86 11.78,16.98 L18.6,10.16 C20.16,8.6 20.16,6.06 18.6,4.5 C17.04,2.94 14.5,2.94 12.94,4.5 L5.8,11.64 C3.56,13.88 3.56,17.52 5.8,19.76 C8.04,22.0 11.68,22.0 13.92,19.76 L19.4,14.28"

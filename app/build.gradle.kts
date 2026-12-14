@@ -5,6 +5,7 @@ import java.nio.file.StandardCopyOption
 plugins {
     kotlin("android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("kotlinx-serialization")
     id("com.android.application")
 }
 
@@ -17,14 +18,13 @@ dependencies {
     implementation(project(":common"))
 
     implementation(libs.kotlin.coroutine)
+    implementation(libs.kotlin.serialization.json)
     implementation(libs.androidx.core)
     implementation(libs.androidx.activity)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.appcompat)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
-    implementation(libs.google.material)
     implementation(libs.quickie.bundled)
     implementation(libs.androidx.activity.ktx)
 

@@ -1,5 +1,6 @@
 package com.github.kr328.clash.design.compose.components
 
+import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -48,6 +49,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.github.kr328.clash.design.R
+import com.github.kr328.clash.design.compose.dialog.showLiquidAlertDialog
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
 import com.github.kr328.clash.design.compose.glass.evaluateCubicBezierY
@@ -60,7 +63,10 @@ import com.github.kr328.clash.design.model.AppBackground
 import com.github.kr328.clash.design.ui.ToastDuration
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -96,7 +102,7 @@ class LiquidToastHostState {
         private set
 
     /**
-     * 非阻塞展示一条液态玻璃悬浮 Toast（匹配原版 `Snackbar.show()` 的立即返回 + 覆盖旧提示语义），
+     * 非阻塞展示一条液态玻璃悬浮 Toast（匹配立即返回 + 覆盖旧提示语义），并返回本次 Toast 唯一 ID，
      * 避免阻塞业务协程循环或因 `ToastDuration.Indefinite` 长期锁死后续提示。
      */
     fun enqueue(
@@ -104,11 +110,12 @@ class LiquidToastHostState {
         duration: ToastDuration = ToastDuration.Short,
         actionLabel: String? = null,
         onAction: (() -> Unit)? = null,
-    ) {
+    ): Long {
         val previousCont = activeContinuation
         activeContinuation = null
+        val id = idGenerator.getAndIncrement()
         currentToast = LiquidToastMessage(
-            id = idGenerator.getAndIncrement(),
+            id = id,
             message = message,
             duration = duration,
             actionLabel = actionLabel,
@@ -117,7 +124,40 @@ class LiquidToastHostState {
         if (previousCont != null && previousCont.isActive) {
             previousCont.resume(Unit)
         }
+        return id
     }
+
+    /**
+     * 展示带“详情”操作按钮的异常悬浮 Toast，点击后在 Layer 3 弹出液态玻璃错误详情对话框。
+     */
+    fun showExceptionToast(
+        context: Context,
+        scope: CoroutineScope,
+        message: CharSequence,
+    ): Long {
+        val text = message.toString()
+        return enqueue(
+            message = text,
+            duration = ToastDuration.Long,
+            actionLabel = context.getString(R.string.detail),
+            onAction = {
+                scope.launch(Dispatchers.Main) {
+                    context.showLiquidAlertDialog(
+                        title = context.getString(R.string.error),
+                        message = text,
+                        positiveText = context.getString(R.string.ok),
+                        cancelable = true,
+                    )
+                }
+            },
+        )
+    }
+
+    fun showExceptionToast(
+        context: Context,
+        scope: CoroutineScope,
+        exception: Throwable,
+    ): Long = showExceptionToast(context, scope, exception.message ?: "Unknown")
 
     /**
      * 排队展示一条液态玻璃悬浮 Toast，并在自动超时或手动关闭后恢复挂起协程。

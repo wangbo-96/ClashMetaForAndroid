@@ -2,10 +2,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:tint="?attr/colorControlNormal"
+    android:tint="@android:color/white"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- iOS SF Symbols pencil（圆润编辑铅笔图标） -->
+    <!-- iOS SF Symbols pencil锛堝渾娑︾紪杈戦搮绗斿浘鏍囷級 -->
     <path
         android:fillColor="@android:color/transparent"
         android:pathData="M15.4,4.7 L19.3,8.6 L9.1,18.8 L4.4,19.6 L5.2,14.9 Z"

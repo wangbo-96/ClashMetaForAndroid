@@ -2,10 +2,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:tint="?attr/colorControlNormal"
+    android:tint="@android:color/white"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- iOS SF Symbols magnifyingglass（圆润放大镜搜索图标） -->
+    <!-- iOS SF Symbols magnifyingglass锛堝渾娑︽斁澶ч暅鎼滅储鍥炬爣锛?-->
     <path
         android:fillColor="@android:color/transparent"
         android:pathData="M10.8,4.3 A6.5,6.5 0 1,0 10.8,17.3 A6.5,6.5 0 1,0 10.8,4.3 Z"

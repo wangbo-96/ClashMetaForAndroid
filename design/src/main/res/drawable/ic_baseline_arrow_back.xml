@@ -3,10 +3,10 @@
     android:width="24dp"
     android:height="24dp"
     android:autoMirrored="true"
-    android:tint="?attr/colorControlNormal"
+    android:tint="@android:color/white"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- iOS SF Symbols chevron.left（顶部栏圆润精致返回箭头） -->
+    <!-- iOS SF Symbols chevron.left锛堥《閮ㄦ爮鍦嗘鼎绮捐嚧杩斿洖绠ご锛?-->
     <path
         android:fillColor="@android:color/transparent"
         android:pathData="M15.2,5.0 L8.2,12.0 L15.2,19.0"

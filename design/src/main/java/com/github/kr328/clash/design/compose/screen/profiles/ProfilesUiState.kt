@@ -84,7 +84,7 @@ data class ProfilesScreenActions(
 /**
  * 将服务层 [Profile] 转为 Compose 稳定快照模型。
  */
-internal fun Profile.toCardUiModel(): ProfileCardUiModel {
+fun Profile.toCardUiModel(): ProfileCardUiModel {
     return ProfileCardUiModel(
         uuid = uuid,
         name = name,

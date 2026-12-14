@@ -2,10 +2,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:tint="?attr/colorControlNormal"
+    android:tint="@android:color/white"
     android:viewportWidth="236"
     android:viewportHeight="236">
-    <!-- 精修对称 MintFlow M 猫单色线性图标（设置页 Meta 特性入口） -->
+    <!-- 绮句慨瀵圭О MintFlow M 鐚崟鑹茬嚎鎬у浘鏍囷紙璁剧疆椤?Meta 鐗规€у叆鍙ｏ級 -->
     <group
         android:translateX="-138"
         android:translateY="-139">

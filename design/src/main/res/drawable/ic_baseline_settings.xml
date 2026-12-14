@@ -2,10 +2,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:tint="?attr/colorControlNormal"
+    android:tint="@android:color/white"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- iOS SF Symbols gearshape.fill（设置-应用圆润 8 齿图标） -->
+    <!-- iOS SF Symbols gearshape.fill锛堣缃?搴旂敤鍦嗘鼎 8 榻垮浘鏍囷級 -->
     <path
         android:fillColor="@android:color/white"
         android:fillType="evenOdd"

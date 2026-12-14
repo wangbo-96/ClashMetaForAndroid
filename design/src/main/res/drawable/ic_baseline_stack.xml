@@ -2,10 +2,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:tint="?attr/colorControlNormal"
+    android:tint="@android:color/white"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- iOS SF Symbols rectangle.on.rectangle（从最近任务隐藏重叠卡片图标） -->
+    <!-- iOS SF Symbols rectangle.on.rectangle锛堜粠鏈€杩戜换鍔￠殣钘忛噸鍙犲崱鐗囧浘鏍囷級 -->
     <path
         android:fillColor="@android:color/transparent"
         android:pathData="M6.4,15.6 L5.6,15.6 C4.38,15.6 3.4,14.62 3.4,13.4 L3.4,6.4 C3.4,5.18 4.38,4.2 5.6,4.2 L14.4,4.2 C15.62,4.2 16.6,5.18 16.6,6.4 L16.6,7.4"

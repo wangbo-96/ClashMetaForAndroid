@@ -2,10 +2,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:tint="?attr/colorControlNormal"
+    android:tint="@android:color/white"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- iOS SF Symbols link（配置订阅 URL 链接图标） -->
+    <!-- iOS SF Symbols link锛堥厤缃闃?URL 閾炬帴鍥炬爣锛?-->
     <path
         android:fillColor="@android:color/transparent"
         android:pathData="M9.7,14.3 L14.3,9.7"

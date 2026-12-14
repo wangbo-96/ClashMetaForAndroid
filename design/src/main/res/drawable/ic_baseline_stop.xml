@@ -2,10 +2,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:tint="?attr/colorControlNormal"
+    android:tint="@android:color/white"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- iOS SF Symbols stop.circle.fill（停止录制日志图标） -->
+    <!-- iOS SF Symbols stop.circle.fill锛堝仠姝㈠綍鍒舵棩蹇楀浘鏍囷級 -->
     <path
         android:fillColor="@android:color/white"
         android:fillType="evenOdd"

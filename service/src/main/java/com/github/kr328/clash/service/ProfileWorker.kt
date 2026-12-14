@@ -156,7 +156,11 @@ class ProfileWorker : BaseService() {
         val intent = PendingIntent.getActivity(
             this,
             id,
-            Intent().setComponent(Components.PROPERTIES_ACTIVITY).setUUID(uuid),
+            Intent()
+                .setComponent(Components.MAIN_ACTIVITY)
+                .putExtra(Intents.EXTRA_ROUTE, Intents.ROUTE_PROPERTIES)
+                .setUUID(uuid)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             pendingIntentFlags(PendingIntent.FLAG_UPDATE_CURRENT)
         )
 

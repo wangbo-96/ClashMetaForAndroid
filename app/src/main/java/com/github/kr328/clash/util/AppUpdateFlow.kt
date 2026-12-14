@@ -1,7 +1,7 @@
 package com.github.kr328.clash.util
 
-import androidx.activity.result.contract.ActivityResultContracts
-import com.github.kr328.clash.BaseActivity
+import android.app.Activity
+import android.content.Intent
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.design.R as DesignR
 import com.github.kr328.clash.design.compose.dialog.AlertDialogAction
@@ -28,7 +28,7 @@ private enum class UpdatePromptAction {
 }
 
 /**
- * 复用在 MainActivity 与 SettingsActivity 的应用更新交互流程：
+ * 单 Activity 架构下的应用更新交互流程：
  * 展示新版本详情 -> 带实时进度条下载并校验 -> 引导安装未知应用权限 -> 拉起系统安装器。
  */
 object AppUpdateFlow {
@@ -36,9 +36,10 @@ object AppUpdateFlow {
      * 弹出新版本提示对话框，并在用户确认后完成下载、校验与安装流程。
      */
     suspend fun promptAndInstallUpdate(
-        activity: BaseActivity<*>,
+        activity: Activity,
         uiStore: UiStore,
         info: AppUpdateInfo,
+        launchSettingsForResult: suspend (Intent) -> Unit,
         showMessage: suspend (String) -> Unit,
     ) {
         val action = showUpdateAvailableDialog(activity, info)
@@ -59,14 +60,14 @@ object AppUpdateFlow {
         }
 
         val downloadedApk = downloadWithProgressDialog(activity, info, showMessage) ?: return
-        installApkWithPermissionGuide(activity, downloadedApk, showMessage)
+        installApkWithPermissionGuide(activity, downloadedApk, launchSettingsForResult, showMessage)
     }
 
     /**
      * 展示新版本详情液态玻璃对话框（版本号、包大小、更新日志及 3 个操作按钮）。
      */
     private suspend fun showUpdateAvailableDialog(
-        activity: BaseActivity<*>,
+        activity: Activity,
         info: AppUpdateInfo,
     ): UpdatePromptAction = withContext(Dispatchers.Main) {
         if (activity.isFinishing || activity.isDestroyed) {
@@ -107,7 +108,7 @@ object AppUpdateFlow {
      * 用户取消或失败时返回 null。
      */
     private suspend fun downloadWithProgressDialog(
-        activity: BaseActivity<*>,
+        activity: Activity,
         info: AppUpdateInfo,
         showMessage: suspend (String) -> Unit,
     ): File? = withContext(Dispatchers.Main) {
@@ -212,8 +213,9 @@ object AppUpdateFlow {
      * 检查并引导“允许安装未知应用”权限，权限就绪后拉起系统安装器。
      */
     private suspend fun installApkWithPermissionGuide(
-        activity: BaseActivity<*>,
+        activity: Activity,
         apkFile: File,
+        launchSettingsForResult: suspend (Intent) -> Unit,
         showMessage: suspend (String) -> Unit,
     ) {
         if (!AppUpdater.canInstallPackages(activity)) {
@@ -223,10 +225,7 @@ object AppUpdateFlow {
             }
 
             try {
-                activity.startActivityForResult(
-                    ActivityResultContracts.StartActivityForResult(),
-                    AppUpdater.createUnknownSourcesSettingsIntent(activity)
-                )
+                launchSettingsForResult(AppUpdater.createUnknownSourcesSettingsIntent(activity))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -259,7 +258,7 @@ object AppUpdateFlow {
      * 弹窗提示用户前往系统设置开启“允许安装未知应用”权限。
      */
     private suspend fun showInstallPermissionDialog(
-        activity: BaseActivity<*>,
+        activity: Activity,
     ): Boolean = withContext(Dispatchers.Main) {
         if (activity.isFinishing || activity.isDestroyed) {
             return@withContext false

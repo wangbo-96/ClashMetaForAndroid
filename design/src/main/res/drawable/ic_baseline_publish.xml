@@ -2,10 +2,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:tint="?attr/colorControlNormal"
+    android:tint="@android:color/white"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- iOS SF Symbols square.and.arrow.up（导出 / 分享图标） -->
+    <!-- iOS SF Symbols square.and.arrow.up锛堝鍑?/ 鍒嗕韩鍥炬爣锛?-->
     <path
         android:fillColor="@android:color/transparent"
         android:pathData="M12,14.6 L12,3.8 M8.6,7.0 L12,3.6 L15.4,7.0"

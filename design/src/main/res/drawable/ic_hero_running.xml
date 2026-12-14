@@ -2,10 +2,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:tint="?attr/colorControlNormal"
+    android:tint="@android:color/white"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- iOS SF Symbols checkmark.shield.fill（首页运行中保护态盾牌对勾） -->
+    <!-- iOS SF Symbols checkmark.shield.fill锛堥椤佃繍琛屼腑淇濇姢鎬佺浘鐗屽鍕撅級 -->
     <path
         android:fillColor="@android:color/white"
         android:fillType="evenOdd"

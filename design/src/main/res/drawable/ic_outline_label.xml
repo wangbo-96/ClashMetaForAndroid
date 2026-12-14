@@ -2,10 +2,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:tint="?attr/colorControlNormal"
+    android:tint="@android:color/white"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- iOS SF Symbols tag（配置名称标签图标） -->
+    <!-- iOS SF Symbols tag锛堥厤缃悕绉版爣绛惧浘鏍囷級 -->
     <path
         android:fillColor="@android:color/transparent"
         android:pathData="M4.2,6.8 C4.2,5.36 5.36,4.2 6.8,4.2 L11.4,4.2 C12.09,4.2 12.75,4.47 13.24,4.96 L19.4,11.12 C20.42,12.14 20.42,13.79 19.4,14.8 L14.8,19.4 C13.79,20.42 12.14,20.42 11.12,19.4 L4.96,13.24 C4.47,12.75 4.2,12.09 4.2,11.4 Z"

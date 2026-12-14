@@ -4,7 +4,6 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,7 +47,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.kr328.clash.design.R
-import com.github.kr328.clash.design.SettingsDesign
 import com.github.kr328.clash.design.compose.components.LiquidBadgeShape
 import com.github.kr328.clash.design.compose.components.LiquidBadgeTone
 import com.github.kr328.clash.design.compose.components.LiquidCapsuleButton
@@ -78,7 +76,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 @Composable
 fun SettingsScreen(
     state: SettingsUiState,
-    onRequest: (SettingsDesign.Request) -> Unit,
+    onRequest: (SettingsRequest) -> Unit,
     modifier: Modifier = Modifier,
     onBackClick: (() -> Unit)? = null,
 ) {
@@ -182,7 +180,7 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                onClick = { onRequest(SettingsDesign.Request.StartBackground) },
+                onClick = { onRequest(SettingsRequest.StartBackground) },
             ) {
                 val backgroundTitle = stringResource(liveBackground.titleRes)
                 val appearanceModeLabel = stringResource(
@@ -252,28 +250,28 @@ fun SettingsScreen(
                         iconRes = R.drawable.ic_baseline_settings,
                         title = stringResource(R.string.app),
                         statusText = darkModeLabel,
-                        onClick = { onRequest(SettingsDesign.Request.StartApp) },
+                        onClick = { onRequest(SettingsRequest.StartApp) },
                     )
                     SettingsInsetDivider(color = dividerColor)
                     SettingsEntryRow(
                         iconRes = R.drawable.ic_baseline_dns,
                         title = stringResource(R.string.network),
                         statusText = networkLabel,
-                        onClick = { onRequest(SettingsDesign.Request.StartNetwork) },
+                        onClick = { onRequest(SettingsRequest.StartNetwork) },
                     )
                     SettingsInsetDivider(color = dividerColor)
                     SettingsEntryRow(
                         iconRes = R.drawable.ic_baseline_extension,
                         title = stringResource(R.string.override),
                         statusText = null,
-                        onClick = { onRequest(SettingsDesign.Request.StartOverride) },
+                        onClick = { onRequest(SettingsRequest.StartOverride) },
                     )
                     SettingsInsetDivider(color = dividerColor)
                     SettingsEntryRow(
                         iconRes = R.drawable.ic_baseline_meta,
                         title = stringResource(R.string.meta_features),
                         statusText = null,
-                        onClick = { onRequest(SettingsDesign.Request.StartMetaFeature) },
+                        onClick = { onRequest(SettingsRequest.StartMetaFeature) },
                     )
                 }
             }
@@ -291,21 +289,21 @@ fun SettingsScreen(
                         iconRes = R.drawable.ic_baseline_help_center,
                         title = stringResource(R.string.help),
                         statusText = null,
-                        onClick = { onRequest(SettingsDesign.Request.StartHelp) },
+                        onClick = { onRequest(SettingsRequest.StartHelp) },
                     )
                     SettingsInsetDivider(color = dividerColor)
                     SettingsEntryRow(
                         iconRes = R.drawable.ic_baseline_update,
                         title = stringResource(R.string.check_update),
                         statusText = updateStatusText,
-                        onClick = { onRequest(SettingsDesign.Request.CheckUpdate) },
+                        onClick = { onRequest(SettingsRequest.CheckUpdate) },
                     )
                     SettingsInsetDivider(color = dividerColor)
                     SettingsEntryRow(
                         iconRes = R.drawable.ic_baseline_info,
                         title = stringResource(R.string.about),
                         statusText = state.appVersion,
-                        onClick = { onRequest(SettingsDesign.Request.StartAbout) },
+                        onClick = { onRequest(SettingsRequest.StartAbout) },
                     )
                 }
             }
@@ -338,7 +336,6 @@ private fun SettingsEntryRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 55.dp)
-            .focusable(interactionSource = interactionSource)
             .clickable(
                 role = Role.Button,
                 interactionSource = interactionSource,

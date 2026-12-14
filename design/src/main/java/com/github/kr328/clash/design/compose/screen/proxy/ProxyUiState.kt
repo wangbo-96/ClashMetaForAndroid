@@ -67,7 +67,7 @@ data class ProxyScreenActions(
  * 将原始 [Proxy] 列表与当前策略组/子策略组实时选中状态快照为不可变 [ProxyNodeUiModel] 列表；
  * 自动为极少数畸形配置中的同名节点补齐去重稳定键，防止 `LazyVerticalGrid` 抛重键异常。
  */
-internal fun snapshotProxyNodes(
+fun snapshotProxyNodes(
     proxies: List<Proxy>,
     parent: ProxyState,
     links: Map<String, ProxyState>,

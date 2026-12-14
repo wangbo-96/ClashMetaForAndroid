@@ -15,6 +15,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.github.kr328.clash.common.compat.getColorCompat
 import com.github.kr328.clash.common.compat.pendingIntentFlags
 import com.github.kr328.clash.common.compat.startForegroundCompat
+import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.common.util.intent
 import com.github.kr328.clash.core.model.LogMessage
@@ -146,8 +147,9 @@ class LogcatService : Service(), CoroutineScope by CoroutineScope(Dispatchers.De
                 PendingIntent.getActivity(
                     this,
                     R.id.nf_logcat_status,
-                    LogcatActivity::class.intent
-                        .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                    MainActivity::class.intent
+                        .putExtra(Intents.EXTRA_ROUTE, Intents.ROUTE_LOGCAT)
+                        .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                     pendingIntentFlags(PendingIntent.FLAG_UPDATE_CURRENT)
                 )
             )

@@ -52,7 +52,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.kr328.clash.core.model.TunnelState
-import com.github.kr328.clash.design.MainDesign
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.compose.components.LiquidBadgeShape
 import com.github.kr328.clash.design.compose.components.LiquidBadgeTone
@@ -76,7 +75,7 @@ import java.util.Date
 @Composable
 fun HomeTabScreen(
     state: MainUiState,
-    onRequest: (MainDesign.Request) -> Unit,
+    onRequest: (MainHomeRequest) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
@@ -104,7 +103,7 @@ fun HomeTabScreen(
         HomeHeroStatusCard(
             clashRunning = state.clashRunning,
             forwardedText = state.forwardedText,
-            onClick = { onRequest(MainDesign.Request.ToggleStatus) },
+            onClick = { onRequest(MainHomeRequest.ToggleStatus) },
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -119,14 +118,14 @@ fun HomeTabScreen(
 
         HomeCurrentNodeCard(
             summary = state.nodeSummary,
-            onClick = { onRequest(MainDesign.Request.OpenProxy) },
+            onClick = { onRequest(MainHomeRequest.OpenProxy) },
         )
 
         Spacer(modifier = Modifier.height(10.dp))
 
         HomeActiveProfileCard(
             state = state,
-            onClick = { onRequest(MainDesign.Request.OpenProfiles) },
+            onClick = { onRequest(MainHomeRequest.OpenProfiles) },
         )
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -139,7 +138,7 @@ fun HomeTabScreen(
             Column {
                 HomeProvidersCard(
                     providerCount = state.providerCount,
-                    onClick = { onRequest(MainDesign.Request.OpenProviders) },
+                    onClick = { onRequest(MainHomeRequest.OpenProviders) },
                 )
                 Spacer(modifier = Modifier.height(10.dp))
             }
@@ -147,7 +146,7 @@ fun HomeTabScreen(
 
         HomeLogsCard(
             summary = state.logsSummary,
-            onClick = { onRequest(MainDesign.Request.OpenLogs) },
+            onClick = { onRequest(MainHomeRequest.OpenLogs) },
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -280,7 +279,7 @@ private fun HomeHeroStatusCard(
 private fun HomeModeSwitcherCard(
     mode: TunnelState.Mode,
     clashRunning: Boolean,
-    onSelectMode: (MainDesign.Request) -> Unit,
+    onSelectMode: (MainHomeRequest) -> Unit,
 ) {
     val colors = ClashLiquidTheme.colors
     val modeLabels = listOf(
@@ -298,11 +297,11 @@ private fun HomeModeSwitcherCard(
         maxCornerRadius = 13.dp,
     )
 
-    fun indexToRequest(index: Int): MainDesign.Request {
+    fun indexToRequest(index: Int): MainHomeRequest {
         return when (index) {
-            1 -> MainDesign.Request.SwitchModeGlobal
-            2 -> MainDesign.Request.SwitchModeDirect
-            else -> MainDesign.Request.SwitchModeRule
+            1 -> MainHomeRequest.SwitchModeGlobal
+            2 -> MainHomeRequest.SwitchModeDirect
+            else -> MainHomeRequest.SwitchModeRule
         }
     }
 
@@ -349,7 +348,7 @@ private fun HomeModeSwitcherCard(
 
 @Composable
 private fun HomeCurrentNodeCard(
-    summary: MainDesign.CurrentNodeSummary,
+    summary: CurrentNodeSummary,
     onClick: () -> Unit,
 ) {
     val colors = ClashLiquidTheme.colors
@@ -708,7 +707,7 @@ private fun HomeProvidersCard(
 
 @Composable
 private fun HomeLogsCard(
-    summary: MainDesign.LogsSummary,
+    summary: LogsSummary,
     onClick: () -> Unit,
 ) {
     val colors = ClashLiquidTheme.colors

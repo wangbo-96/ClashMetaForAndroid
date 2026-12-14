@@ -4,12 +4,9 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
 import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.common.util.intent
 import com.github.kr328.clash.common.util.setUUID
-import com.github.kr328.clash.design.MainDesign
-import com.github.kr328.clash.design.ui.ToastDuration
 import com.github.kr328.clash.remote.StatusClient
 import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.util.startClashService
@@ -49,7 +46,12 @@ class ExternalControlActivity : Activity(), CoroutineScope by MainScope() {
                             patch(it, name, url, intervalMs, null)
                         }
                     }
-                    startActivity(PropertiesActivity::class.intent.setUUID(uuid))
+                    startActivity(
+                        MainActivity::class.intent
+                            .putExtra(Intents.EXTRA_ROUTE, Intents.ROUTE_PROPERTIES)
+                            .setUUID(uuid)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    )
                     finish()
                 }
                 return

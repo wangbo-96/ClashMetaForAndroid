@@ -2,10 +2,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:tint="?attr/colorControlNormal"
+    android:tint="@android:color/white"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- iOS SF Symbols doc.text.fill（首页日志圆角文档图标） -->
+    <!-- iOS SF Symbols doc.text.fill锛堥椤垫棩蹇楀渾瑙掓枃妗ｅ浘鏍囷級 -->
     <path
         android:fillColor="@android:color/white"
         android:fillType="evenOdd"

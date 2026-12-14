@@ -2,10 +2,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:tint="?attr/colorControlNormal"
+    android:tint="@android:color/white"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- iOS SF Symbols house（底部导航未选中轻盈线框态） -->
+    <!-- iOS SF Symbols house锛堝簳閮ㄥ鑸湭閫変腑杞荤泩绾挎鎬侊級 -->
     <path
         android:fillColor="@android:color/transparent"
         android:pathData="M3.4,10.8 L11.1,4.2 C11.62,3.75 12.38,3.75 12.9,4.2 L20.6,10.8"

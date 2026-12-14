@@ -1,6 +1,8 @@
 package com.github.kr328.clash.design.compose.screen.profiles
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -67,6 +69,10 @@ import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
 import com.github.kr328.clash.design.compose.theme.LocalAppBackground
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
 import com.kyant.backdrop.Backdrop
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.WriterException
+import com.google.zxing.qrcode.QRCodeWriter
 import kotlin.math.min
 
 private val ActionRowShape = RoundedCornerShape(14.dp)
@@ -388,10 +394,39 @@ private fun DangerSquircleBadge(
 }
 
 /**
+ * 将配置订阅 URL 编码为正方形二维码位图（纯 Kotlin + ZXing Core，供配置分享弹窗展示）。
+ */
+fun generateProfileQrCodeBitmap(
+    content: String,
+    sizePx: Int = 768,
+): Bitmap? {
+    if (content.isBlank() || sizePx <= 0) return null
+    return try {
+        val matrix = QRCodeWriter().encode(
+            content,
+            BarcodeFormat.QR_CODE,
+            sizePx,
+            sizePx,
+            mapOf(EncodeHintType.CHARACTER_SET to "UTF-8"),
+        )
+        val pixels = IntArray(matrix.width * matrix.height) { index ->
+            if (matrix[index % matrix.width, index / matrix.width]) {
+                AndroidColor.BLACK
+            } else {
+                AndroidColor.WHITE
+            }
+        }
+        Bitmap.createBitmap(pixels, matrix.width, matrix.height, Bitmap.Config.ARGB_8888)
+    } catch (_: WriterException) {
+        null
+    }
+}
+
+/**
  * 配置订阅链接二维码分享液态玻璃弹窗面板（经由 `showLiquidCustomModal` 在 Layer 3 展示）。
  */
 @Composable
-internal fun ProfileQrCodeModalContent(
+fun ProfileQrCodeModalContent(
     profileName: String,
     qrBitmap: ImageBitmap,
     backdrop: Backdrop,

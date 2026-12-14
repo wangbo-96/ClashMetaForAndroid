@@ -2,10 +2,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:tint="?attr/colorControlNormal"
+    android:tint="@android:color/white"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- iOS SF Symbols power（兼容未启动占位图标） -->
+    <!-- iOS SF Symbols power锛堝吋瀹规湭鍚姩鍗犱綅鍥炬爣锛?-->
     <path
         android:fillColor="@android:color/transparent"
         android:pathData="M12,3.4 L12,11.6"

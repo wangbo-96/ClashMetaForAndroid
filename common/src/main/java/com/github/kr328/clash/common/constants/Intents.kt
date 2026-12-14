@@ -27,4 +27,10 @@ object Intents {
     const val EXTRA_STOP_REASON = "stop_reason"
     const val EXTRA_UUID = "uuid"
     const val EXTRA_FAIL_REASON = "fail_reason"
+    const val EXTRA_ROUTE = "route"
+
+    const val ROUTE_PROPERTIES = "properties"
+    const val ROUTE_LOGCAT = "logcat"
+    const val ROUTE_APP_CRASHED = "app_crashed"
+    const val ROUTE_APK_BROKEN = "apk_broken"
 }

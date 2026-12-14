@@ -2,10 +2,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:tint="?attr/colorControlNormal"
+    android:tint="@android:color/white"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- iOS SF Symbols power（首页未启动电源开关态，圆头几何线条） -->
+    <!-- iOS SF Symbols power锛堥椤垫湭鍚姩鐢垫簮寮€鍏虫€侊紝鍦嗗ご鍑犱綍绾挎潯锛?-->
     <path
         android:fillColor="@android:color/transparent"
         android:pathData="M12,3.4 L12,11.6"

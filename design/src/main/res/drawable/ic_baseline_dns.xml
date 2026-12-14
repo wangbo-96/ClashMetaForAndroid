@@ -2,10 +2,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:tint="?attr/colorControlNormal"
+    android:tint="@android:color/white"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- iOS SF Symbols antenna.radiowaves.left.and.right（设置-网络无线电波图标） -->
+    <!-- iOS SF Symbols antenna.radiowaves.left.and.right锛堣缃?缃戠粶鏃犵嚎鐢垫尝鍥炬爣锛?-->
     <path
         android:fillColor="@android:color/white"
         android:pathData="M12,10.15 A1.85,1.85 0 1,0 12,13.85 A1.85,1.85 0 1,0 12,10.15 Z" />

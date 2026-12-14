@@ -57,3 +57,13 @@
     boolean getDEBUG() return false;
     boolean getRECOVER_STACK_TRACES() return false;
 }
+
+# Navigation Compose type-safe @Serializable routes (R8 release safety)
+-keepattributes *Annotation*, InnerClasses, Signature
+-keep class com.github.kr328.clash.navigation.AppRoute { *; }
+-keep class com.github.kr328.clash.navigation.AppRoute$** { *; }
+-keepclassmembers class com.github.kr328.clash.navigation.AppRoute** {
+    public static final ** INSTANCE;
+    public *** serializer(...);
+}
+-keep,includedescriptorclasses class com.github.kr328.clash.navigation.AppRoute**$$serializer { *; }

@@ -41,26 +41,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.github.kr328.clash.design.MainDesign
 import com.github.kr328.clash.design.R
-import com.github.kr328.clash.design.compose.components.LiquidModalHost
-import com.github.kr328.clash.design.compose.components.LiquidModalHostState
-import com.github.kr328.clash.design.compose.components.LiquidToastHost
-import com.github.kr328.clash.design.compose.components.LiquidToastHostState
-import com.github.kr328.clash.design.compose.glass.LiquidBackdropContainer
 import com.github.kr328.clash.design.compose.glass.LiquidDropletTrack
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
 import com.github.kr328.clash.design.compose.glass.rememberLiquidDropletState
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
-import com.github.kr328.clash.design.compose.theme.LocalContentBackdrop
+import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
+import com.github.kr328.clash.design.compose.theme.LocalWallBackdrop
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.emptyBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 /**
- * 单树 4 页签主壳（Home / Proxy / Profiles / Settings）与底部悬浮液态玻璃导航栏：
- * - Layer 0：全局壁纸层（`wallBackdrop`），在预见式返回手势期间保持静止稳定；
- * - Layer 1：4 页签 `HorizontalPager`（禁用外层横向滑动防与代理页策略组手势冲突，`beyondViewportPageCount = 3`
- *   保活全部 4 页签滚动位置），整体包入 `contentBackdrop`；
- * - Layer 2/3：底部悬浮液态玻璃胶囊导航栏（实时折射 4 页签动态像素 + 内层透镜滚珠）、全局模态弹窗与悬浮 Toast。
+ * 单 Activity 导航架构下的 4 页签主壳（Home / Proxy / Profiles / Settings）与底部悬浮液态玻璃导航栏：
+ * - 复用根容器静止壁纸层（`LocalWallBackdrop`）与全局 Layer 3 模态/Toast 宿主，绝不双层嵌套壁纸或弹窗宿主；
+ * - 仅将 4 页签 `HorizontalPager` 录制到局部 `pagerBackdrop`，使同级 [LiquidFloatingBottomNavBar] 通过
+ *   `rememberCombinedBackdrop(wallBackdrop, pagerBackdrop)` 实时折射底层壁纸与 4 页签动态像素，杜绝自采样递归；
+ * - 禁用外层 `HorizontalPager` 手势滑动以防与代理策略组横划冲突，`beyondViewportPageCount = 3` 保活 4 页签滚动状态。
  */
 @Composable
 fun MainShellScreen(
@@ -68,16 +68,14 @@ fun MainShellScreen(
     proxyTab: @Composable () -> Unit,
     profilesTab: @Composable () -> Unit,
     settingsTab: @Composable () -> Unit,
-    onHomeRequest: (MainDesign.Request) -> Unit,
-    onTabSelect: (MainDesign.MainTab) -> Unit,
-    onTabReselect: (MainDesign.MainTab) -> Unit,
-    modalHostState: LiquidModalHostState,
-    toastHostState: LiquidToastHostState,
+    onHomeRequest: (MainHomeRequest) -> Unit,
+    onTabSelect: (MainTab) -> Unit,
+    onTabReselect: (MainTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val pagerState = rememberPagerState(
         initialPage = state.currentTab.ordinal,
-        pageCount = { MainDesign.MainTab.entries.size },
+        pageCount = { MainTab.entries.size },
     )
 
     LaunchedEffect(state.currentTab, state.tabSelectionToken) {
@@ -118,27 +116,16 @@ fun MainShellScreen(
 
     val density = LocalDensity.current
     val maxShiftPx = with(density) { 24.dp.toPx() }
+    val usesRealtimeBackdrop = LocalGlassRenderTier.current.usesRealtimeBackdrop
+    val wallBackdrop = LocalWallBackdrop.current
+    val pagerBackdrop = if (usesRealtimeBackdrop) rememberLayerBackdrop() else null
+    val bottomNavBackdrop: Backdrop = if (pagerBackdrop != null) {
+        rememberCombinedBackdrop(wallBackdrop, pagerBackdrop)
+    } else {
+        emptyBackdrop()
+    }
 
-    LiquidBackdropContainer(
-        modifier = modifier,
-        frostedForTextPage = false,
-        overlay = {
-            LiquidFloatingBottomNavBar(
-                selectedTab = state.currentTab,
-                onTabSelect = onTabSelect,
-                onTabReselect = onTabReselect,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
-
-            // 模态弹窗与 Toast 位于底栏之上，避免弹窗内操作触发提示条被遮罩压住
-            LiquidModalHost(hostState = modalHostState)
-            LiquidToastHost(
-                hostState = toastHostState,
-                bottomOffset = 92.dp,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
-        },
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
         HorizontalPager(
             state = pagerState,
             userScrollEnabled = false,
@@ -146,6 +133,13 @@ fun MainShellScreen(
             key = { page -> page },
             modifier = Modifier
                 .fillMaxSize()
+                .then(
+                    if (pagerBackdrop != null) {
+                        Modifier.layerBackdrop(pagerBackdrop)
+                    } else {
+                        Modifier
+                    }
+                )
                 .graphicsLayer {
                     val p = predictiveProgress.value
                     if (p > 0.0001f) {
@@ -158,37 +152,46 @@ fun MainShellScreen(
                 },
         ) { page ->
             when (page) {
-                MainDesign.MainTab.Home.ordinal -> HomeTabScreen(
+                MainTab.Home.ordinal -> HomeTabScreen(
                     state = state,
                     onRequest = onHomeRequest,
                     modifier = Modifier.fillMaxSize(),
                 )
-                MainDesign.MainTab.Proxy.ordinal -> Box(modifier = Modifier.fillMaxSize()) {
+                MainTab.Proxy.ordinal -> Box(modifier = Modifier.fillMaxSize()) {
                     proxyTab()
                 }
-                MainDesign.MainTab.Profiles.ordinal -> Box(modifier = Modifier.fillMaxSize()) {
+                MainTab.Profiles.ordinal -> Box(modifier = Modifier.fillMaxSize()) {
                     profilesTab()
                 }
-                MainDesign.MainTab.Settings.ordinal -> Box(modifier = Modifier.fillMaxSize()) {
+                MainTab.Settings.ordinal -> Box(modifier = Modifier.fillMaxSize()) {
                     settingsTab()
                 }
             }
         }
+
+        LiquidFloatingBottomNavBar(
+            selectedTab = state.currentTab,
+            onTabSelect = onTabSelect,
+            onTabReselect = onTabReselect,
+            backdrop = bottomNavBackdrop,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
     }
 }
 
 /**
  * 底部常驻悬浮液态玻璃胶囊导航栏（4 页签：首页 / 代理 / 配置 / 设置）：
- * - 外壳通过 `clashLiquidGlass(backdrop = LocalContentBackdrop.current, spec = LiquidGlassSpecs.ChromeBar)`
- *   实时折射底层 4 页签页面内容与壁纸（含默认主题在内始终保持液态玻璃通透质感）；
+ * - 外壳通过 `clashLiquidGlass(backdrop = backdrop, spec = LiquidGlassSpecs.ChromeBar)`
+ *   实时折射底层 4 页签页面内容与壁纸；
  * - 内部挂载 [LiquidDropletTrack] 提供三段三次贝塞尔液滴滚滑、按住横向拖拽切页、嵌套透镜放大折射、
  *   以及线框/实心双态 iOS 图标与主题色平滑插值。
  */
 @Composable
 fun LiquidFloatingBottomNavBar(
-    selectedTab: MainDesign.MainTab,
-    onTabSelect: (MainDesign.MainTab) -> Unit,
-    onTabReselect: (MainDesign.MainTab) -> Unit,
+    selectedTab: MainTab,
+    onTabSelect: (MainTab) -> Unit,
+    onTabReselect: (MainTab) -> Unit,
+    backdrop: Backdrop,
     modifier: Modifier = Modifier,
 ) {
     val colors = ClashLiquidTheme.colors
@@ -234,18 +237,18 @@ fun LiquidFloatingBottomNavBar(
                 .height(64.dp)
                 .clashLiquidGlass(
                     shape = RoundedCornerShape(24.dp),
-                    backdrop = LocalContentBackdrop.current,
+                    backdrop = backdrop,
                     spec = LiquidGlassSpecs.ChromeBar,
                 ),
         ) {
             LiquidDropletTrack(
-                itemCount = MainDesign.MainTab.entries.size,
+                itemCount = MainTab.entries.size,
                 selectedIndex = selectedTab.ordinal,
                 onSelect = { index ->
-                    onTabSelect(MainDesign.MainTab.entries[index])
+                    onTabSelect(MainTab.entries[index])
                 },
                 onReselect = { index ->
-                    onTabReselect(MainDesign.MainTab.entries[index])
+                    onTabReselect(MainTab.entries[index])
                 },
                 modifier = Modifier.fillMaxSize(),
                 state = dropletState,

@@ -2,10 +2,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:tint="?attr/colorControlNormal"
+    android:tint="@android:color/white"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- iOS SF Symbols moon.stars.fill（深色模式优雅弯月星芒图标） -->
+    <!-- iOS SF Symbols moon.stars.fill锛堟繁鑹叉ā寮忎紭闆呭集鏈堟槦鑺掑浘鏍囷級 -->
     <path
         android:fillColor="@android:color/white"
         android:pathData="M19.45,14.85 C18.18,15.32 16.76,15.42 15.32,15.04 C11.88,14.12 9.84,10.58 10.76,7.14 C11.14,5.7 12.02,4.48 13.18,3.62 C13.52,3.36 13.38,2.82 12.95,2.76 C12.64,2.72 12.32,2.7 12.0,2.7 C7.04,2.7 3.0,6.74 3.0,11.7 C3.0,16.66 7.04,20.7 12.0,20.7 C15.72,20.7 18.92,18.42 20.28,15.18 C20.42,14.84 19.8,14.72 19.45,14.85 Z" />
