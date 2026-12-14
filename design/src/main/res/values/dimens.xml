@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- 通用尺寸 -->
     <dimen name="divider_size">1dp</dimen>
     <dimen name="card_stroke_width">1dp</dimen>
@@ -70,6 +70,18 @@
     <dimen name="main_floating_nav_radius">24dp</dimen>
     <dimen name="main_floating_nav_elevation">6dp</dimen>
     <dimen name="main_floating_nav_margin_bottom">14dp</dimen>
+    <!-- MintFlow 方案 B 浅薄荷悬浮胶囊提示条尺寸 -->
+    <dimen name="toast_corner_radius">20dp</dimen>
+    <dimen name="toast_elevation">6dp</dimen>
+    <dimen name="toast_margin_horizontal">24dp</dimen>
+    <dimen name="toast_margin_bottom">12dp</dimen>
+    <dimen name="toast_padding_horizontal">16dp</dimen>
+    <dimen name="toast_padding_end_with_action">10dp</dimen>
+    <dimen name="toast_dot_size">7dp</dimen>
+    <dimen name="toast_dot_gap">8dp</dimen>
+    <!-- 覆写 Material SnackbarContentLayout 默认 14dp/24dp 垂直内边距，使胶囊保持约 38dp 的纤细比例 -->
+    <dimen name="design_snackbar_padding_vertical" tools:override="true">10dp</dimen>
+    <dimen name="design_snackbar_padding_vertical_2lines" tools:override="true">12dp</dimen>
     <!-- 首页滚动区域底部预留空间，避免最底部入口被悬浮导航栏遮挡 -->
     <dimen name="main_bottom_nav_clearance">96dp</dimen>
 

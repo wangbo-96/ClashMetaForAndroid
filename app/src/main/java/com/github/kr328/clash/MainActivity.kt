@@ -213,7 +213,7 @@ class MainActivity : BaseActivity<MainDesign>() {
                             Event.ClashStop,
                             Event.ProfileLoaded,
                             Event.ProfileChanged -> {
-                                mainDesign.fetch()
+                                mainDesign.fetch(preferOverrideMode = event == Event.ClashStart)
 
                                 if (event == Event.ProfileChanged || event == Event.ServiceRecreated) {
                                     profilesDesign.fetch()
@@ -283,7 +283,7 @@ class MainActivity : BaseActivity<MainDesign>() {
                     }
 
                     mainDesign.requests.onReceive { request ->
-                        handleMainRequest(mainDesign, proxyDesign, request)
+                        handleMainRequest(mainDesign, proxyDesign, proxyJobs, request)
                     }
 
                     proxyDesign.requests.onReceive { request ->
@@ -334,6 +334,7 @@ class MainActivity : BaseActivity<MainDesign>() {
     private suspend fun handleMainRequest(
         mainDesign: MainDesign,
         proxyDesign: ProxyDesign,
+        proxyJobs: Job,
         request: MainDesign.Request,
     ) {
         when (request) {
@@ -361,11 +362,11 @@ class MainActivity : BaseActivity<MainDesign>() {
                 }
             }
             MainDesign.Request.SwitchModeRule ->
-                switchTunnelMode(mainDesign, proxyDesign, TunnelState.Mode.Rule)
+                applyTunnelModeOverride(mainDesign, proxyDesign, proxyJobs, TunnelState.Mode.Rule, fromProxyMenu = false)
             MainDesign.Request.SwitchModeGlobal ->
-                switchTunnelMode(mainDesign, proxyDesign, TunnelState.Mode.Global)
+                applyTunnelModeOverride(mainDesign, proxyDesign, proxyJobs, TunnelState.Mode.Global, fromProxyMenu = false)
             MainDesign.Request.SwitchModeDirect ->
-                switchTunnelMode(mainDesign, proxyDesign, TunnelState.Mode.Direct)
+                applyTunnelModeOverride(mainDesign, proxyDesign, proxyJobs, TunnelState.Mode.Direct, fromProxyMenu = false)
         }
     }
 
@@ -482,44 +483,13 @@ class MainActivity : BaseActivity<MainDesign>() {
                 }
             }
             is ProxyDesign.Request.PatchMode -> {
-                if (!clashRunning) {
-                    // 离线状态不修改服务启停状态，仅提示先启动服务并恢复右上角菜单勾选态
-                    resetProxyOverrideMenu(proxyDesign, proxyOverrideMode)
-                    mainDesign.showToast(DesignR.string.start_clash_first, ToastDuration.Short) {
-                        setAnchorView(mainDesign.toastAnchorView)
-                    }
-                    return
-                }
-
-                try {
-                    withClash {
-                        val override = queryOverride(Clash.OverrideSlot.Session)
-                        override.mode = request.mode
-                        patchOverride(Clash.OverrideSlot.Session, override)
-                    }
-
-                    proxyOverrideMode = request.mode
-                    resetProxyOverrideMenu(proxyDesign, request.mode)
-
-                    val resolvedMode = request.mode ?: withClash { queryTunnelState().mode }
-                    currentTunnelMode = resolvedMode
-                    mainDesign.setMode(resolvedMode)
-                    refreshHomeNodeSummary(mainDesign)
-                    mainDesign.showToast(DesignR.string.mode_switch_tips, ToastDuration.Short) {
-                        setAnchorView(mainDesign.toastAnchorView)
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w("Patch session mode failed: ${request.mode}", e)
-                    resetProxyOverrideMenu(proxyDesign, proxyOverrideMode)
-                    mainDesign.showToast(
-                        e.message ?: getString(DesignR.string.error),
-                        ToastDuration.Short
-                    ) {
-                        setAnchorView(mainDesign.toastAnchorView)
-                    }
-                }
+                applyTunnelModeOverride(
+                    mainDesign = mainDesign,
+                    proxyDesign = proxyDesign,
+                    proxyJobs = proxyJobs,
+                    targetMode = request.mode,
+                    fromProxyMenu = true
+                )
             }
         }
     }
@@ -740,15 +710,11 @@ class MainActivity : BaseActivity<MainDesign>() {
         var newGroupNames: List<String> = emptyList()
 
         try {
-            if (online) {
-                newOverrideMode = withClash {
-                    queryOverride(Clash.OverrideSlot.Session).mode
-                }
-                newGroupNames = withClash {
+            newOverrideMode = queryEffectiveOverrideMode()
+            newGroupNames = withClash {
+                if (online) {
                     queryProxyGroupNames(uiStore.proxyExcludeNotSelectable)
-                }
-            } else {
-                newGroupNames = withClash {
+                } else {
                     queryOfflineProxyGroupNames(uiStore.proxyExcludeNotSelectable)
                 }
             }
@@ -874,7 +840,7 @@ class MainActivity : BaseActivity<MainDesign>() {
         proxyDesign.updateOverrideMode(mode)
     }
 
-    private suspend fun MainDesign.fetch() {
+    private suspend fun MainDesign.fetch(preferOverrideMode: Boolean = false) {
         setClashRunning(clashRunning)
 
         val state = withClash {
@@ -884,8 +850,15 @@ class MainActivity : BaseActivity<MainDesign>() {
             queryProviders()
         }
 
-        currentTunnelMode = state.mode
-        setMode(state.mode)
+        // 启动瞬间的 ClashStart 广播可能早于配置加载完成，优先使用覆写模式避免界面短暂回闪
+        val resolvedMode = if (preferOverrideMode) {
+            queryEffectiveOverrideMode() ?: state.mode
+        } else {
+            state.mode
+        }
+
+        currentTunnelMode = resolvedMode
+        setMode(resolvedMode)
         setProviderCount(providers.size)
 
         withProfile {
@@ -921,10 +894,10 @@ class MainActivity : BaseActivity<MainDesign>() {
      */
     private suspend fun refreshHomeNodeSummary(mainDesign: MainDesign) {
         val online = clashRunning
-        if (online && currentTunnelMode == TunnelState.Mode.Direct) {
+        if (currentTunnelMode == TunnelState.Mode.Direct) {
             mainDesign.setCurrentNodeSummary(
                 MainDesign.CurrentNodeSummary(
-                    isOffline = false,
+                    isOffline = !online,
                     isDirectMode = true
                 )
             )
@@ -1035,34 +1008,113 @@ class MainActivity : BaseActivity<MainDesign>() {
     }
 
     /**
-     * 在首页快捷切换代理模式，并同步刷新代理页右上角菜单的会话级覆写模式。
+     * 查询当前生效的模式覆写；兼容旧会话覆写，优先返回 Session，其次返回 Persist。
      */
-    private suspend fun switchTunnelMode(
+    private suspend fun queryEffectiveOverrideMode(): TunnelState.Mode? {
+        return withClash {
+            queryOverride(Clash.OverrideSlot.Session).mode
+                ?: queryOverride(Clash.OverrideSlot.Persist).mode
+        }
+    }
+
+    /**
+     * 统一处理首页快捷模式切换与代理页右上角模式菜单选择；
+     * 通过 Persist 覆写持久化模式，使服务未启动时也能预选模式并在启动后自动生效。
+     */
+    private suspend fun applyTunnelModeOverride(
         mainDesign: MainDesign,
         proxyDesign: ProxyDesign,
-        mode: TunnelState.Mode,
+        proxyJobs: Job,
+        targetMode: TunnelState.Mode?,
+        fromProxyMenu: Boolean,
     ) {
-        if (!clashRunning) {
-            mainDesign.showToast(DesignR.string.start_clash_first, ToastDuration.Short) {
-                setAnchorView(mainDesign.toastAnchorView)
-            }
+        val online = clashRunning
+
+        // 重复点击当前已生效的相同模式时直接返回，避免在线状态下触发无意义的配置重载
+        if (fromProxyMenu && proxyOverrideMode == targetMode) {
+            resetProxyOverrideMenu(proxyDesign, proxyOverrideMode)
             return
         }
-
-        withClash {
-            val override = queryOverride(Clash.OverrideSlot.Session)
-            override.mode = mode
-            patchOverride(Clash.OverrideSlot.Session, override)
+        if (!fromProxyMenu && targetMode != null && currentTunnelMode == targetMode) {
+            if (proxyOverrideMode == targetMode || (online && proxyOverrideMode == null)) {
+                return
+            }
         }
 
-        proxyOverrideMode = mode
-        proxyDesign.updateOverrideMode(mode)
+        try {
+            withClash {
+                if (queryOverride(Clash.OverrideSlot.Session).mode != null) {
+                    clearOverride(Clash.OverrideSlot.Session)
+                }
+                val override = queryOverride(Clash.OverrideSlot.Persist)
+                override.mode = targetMode
+                patchOverride(Clash.OverrideSlot.Persist, override)
+            }
 
-        currentTunnelMode = mode
-        mainDesign.setMode(mode)
-        refreshHomeNodeSummary(mainDesign)
-        mainDesign.showToast(DesignR.string.mode_switch_tips, ToastDuration.Short) {
-            setAnchorView(mainDesign.toastAnchorView)
+            val resolvedMode = targetMode ?: withClash { queryTunnelState().mode }
+
+            proxyOverrideMode = targetMode
+            if (fromProxyMenu) {
+                resetProxyOverrideMenu(proxyDesign, targetMode)
+            } else {
+                proxyDesign.updateOverrideMode(targetMode)
+            }
+
+            currentTunnelMode = resolvedMode
+            mainDesign.setMode(resolvedMode)
+
+            if (online) {
+                // 在线时 patchOverride 会触发 ConfigurationModule 异步重载并发出 ProfileLoaded
+                refreshHomeNodeSummary(mainDesign)
+            } else {
+                // 离线时不会收到 ProfileLoaded 广播，主动原地刷新代理分组（如 GLOBAL 增删）与首页节点卡片
+                refreshProxyTab(
+                    proxyDesign = proxyDesign,
+                    proxyJobs = proxyJobs,
+                    forceRebind = false,
+                    reloadIfUnchanged = false
+                )
+                refreshHomeNodeSummary(mainDesign)
+            }
+
+            val tipMessage = formatModeSwitchToast(targetMode, online)
+            mainDesign.showToast(tipMessage, ToastDuration.Short) {
+                setAnchorView(mainDesign.toastAnchorView)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Apply tunnel mode override failed: $targetMode (online=$online)", e)
+            if (fromProxyMenu) {
+                resetProxyOverrideMenu(proxyDesign, proxyOverrideMode)
+            }
+            mainDesign.showToast(
+                e.message ?: getString(DesignR.string.error),
+                ToastDuration.Short
+            ) {
+                setAnchorView(mainDesign.toastAnchorView)
+            }
+        }
+    }
+
+    /**
+     * 按在线/离线状态生成模式切换提示文案，避免给出与持久化行为矛盾的会话提示。
+     */
+    private fun formatModeSwitchToast(targetMode: TunnelState.Mode?, online: Boolean): String {
+        if (targetMode == null) {
+            return getString(DesignR.string.mode_follow_profile_tips)
+        }
+
+        val modeLabel = when (targetMode) {
+            TunnelState.Mode.Direct -> getString(DesignR.string.direct_mode)
+            TunnelState.Mode.Global -> getString(DesignR.string.global_mode)
+            else -> getString(DesignR.string.rule_mode)
+        }
+
+        return if (online) {
+            getString(DesignR.string.format_mode_switched, modeLabel)
+        } else {
+            getString(DesignR.string.format_mode_preselected, modeLabel)
         }
     }
 

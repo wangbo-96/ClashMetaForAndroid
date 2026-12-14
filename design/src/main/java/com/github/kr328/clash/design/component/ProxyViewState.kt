@@ -1,9 +1,9 @@
 package com.github.kr328.clash.design.component
 
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
+import android.text.TextPaint
 import androidx.core.graphics.ColorUtils
 import com.github.kr328.clash.core.model.Proxy
 import com.github.kr328.clash.design.model.ProxyState
@@ -19,7 +19,7 @@ class ProxyViewState(
     private val parent: ProxyState,
     private val link: ProxyState?
 ) {
-    val paint = Paint()
+    val paint = TextPaint()
     val rect = Rect()
     val path = Path()
 

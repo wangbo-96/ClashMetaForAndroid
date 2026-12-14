@@ -15,6 +15,11 @@
     <color name="color_light_clash_stopped">#526764</color>
     <color name="color_light_control_disabled">#CBD5D3</color>
     <color name="color_light_floating_nav">#F7FFFFFF</color>
+    <color name="color_light_toast_background">#F7FFFFFF</color>
+    <color name="color_light_toast_stroke">#99DDD0</color>
+    <color name="color_light_toast_dot">#0D9488</color>
+    <color name="color_light_toast_text">#13201E</color>
+    <color name="color_light_toast_action">#0D9488</color>
 
     <!-- 方案 A（极简 Material You）暗夜薄荷青配色 -->
     <color name="color_clash_dark">#0F9D8F</color>
@@ -31,6 +36,11 @@
     <color name="color_dark_clash_stopped">#1E2C2A</color>
     <color name="color_dark_control_disabled">#526663</color>
     <color name="color_dark_floating_nav">#F5192624</color>
+    <color name="color_dark_toast_background">#F5182624</color>
+    <color name="color_dark_toast_stroke">#2C5E56</color>
+    <color name="color_dark_toast_dot">#5EEAD4</color>
+    <color name="color_dark_toast_text">#E6F1EF</color>
+    <color name="color_dark_toast_action">#5EEAD4</color>
 
     <!-- 系统遮罩与语义状态色 -->
     <color name="color_system_ui_overlay">#50000000</color>

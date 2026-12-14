@@ -15,6 +15,11 @@
     <attr name="colorClashHeroStart" format="color" />
     <attr name="colorClashHeroEnd" format="color" />
     <attr name="colorClashFloatingNav" format="color" />
+    <attr name="colorClashToastBackground" format="color" />
+    <attr name="colorClashToastStroke" format="color" />
+    <attr name="colorClashToastDot" format="color" />
+    <attr name="colorClashToastText" format="color" />
+    <attr name="colorClashToastAction" format="color" />
 
     <attr name="enabled" format="boolean" />
     <attr name="text" format="string" />

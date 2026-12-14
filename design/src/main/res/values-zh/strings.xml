@@ -290,6 +290,9 @@
     <string name="mode_rule_short">规则分流</string>
     <string name="mode_global_short">全局代理</string>
     <string name="mode_direct_short">全部直连</string>
+    <string name="format_mode_switched">已切换为%s</string>
+    <string name="format_mode_preselected">已预选%s，启动后生效</string>
+    <string name="mode_follow_profile_tips">已恢复跟随配置模式</string>
     <string name="format_profile_expire">到期 %s</string>
     <string name="no_proxy_selected">暂无可用节点</string>
     <string name="logs_recording">录制中</string>

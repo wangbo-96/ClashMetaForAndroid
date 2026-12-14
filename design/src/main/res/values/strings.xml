@@ -381,6 +381,9 @@
     <string name="mode_rule_short">Rule</string>
     <string name="mode_global_short">Global</string>
     <string name="mode_direct_short">Direct</string>
+    <string name="format_mode_switched">Switched to %s</string>
+    <string name="format_mode_preselected">Pre-selected %s, effective after starting</string>
+    <string name="mode_follow_profile_tips">Following profile default mode</string>
     <string name="format_profile_expire">Expires %s</string>
     <string name="no_proxy_selected">No node selected</string>
     <string name="logs_recording">Recording</string>

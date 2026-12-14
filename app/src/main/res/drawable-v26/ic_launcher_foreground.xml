@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <!-- 左侧流光丝带：左颊柱 + 左猫耳峰 + 额顶弧线收束 -->
+    <path android:pathData="M 157 171 Q 157 165.5 162.5 164.8 L 179.5 163 Q 185 162.4 189.2 166.5 L 251 220 Q 263 230 272 246 Q 274 252 269 255 Q 256 252 238 258 Q 233.5 259.4 230 256.2 L 200.4 229.6 Q 193 224.8 193 233 L 193 297 Q 193 303.2 187 302.6 L 161.5 299.2 Q 157 298.3 157 293.8 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="168.7"
+                android:startY="170.0"
+                android:endX="260.0"
+                android:endY="291.8">
+                <item android:offset="0.0" android:color="#FF0F766E" />
+                <item android:offset="0.58" android:color="#FF0D9488" />
+                <item android:offset="1.0" android:color="#FF14B8A6" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 丝带中央交汇折痕投影（严格裁切在左侧丝带内，模拟双层叠压立体感） -->
+    <group>
+        <clip-path android:pathData="M 157 171 Q 157 165.5 162.5 164.8 L 179.5 163 Q 185 162.4 189.2 166.5 L 251 220 Q 263 230 272 246 Q 274 252 269 255 Q 256 252 238 258 Q 233.5 259.4 230 256.2 L 200.4 229.6 Q 193 224.8 193 233 L 193 297 Q 193 303.2 187 302.6 L 161.5 299.2 Q 157 298.3 157 293.8 Z" />
+        <path android:pathData="M 262 218 L 240 262 L 222 250 L 246 206 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="250.0"
+                    android:startY="238.0"
+                    android:endX="235.0"
+                    android:endY="227.0">
+                    <item android:offset="0.0" android:color="#4A064E3B" />
+                    <item android:offset="1.0" android:color="#00064E3B" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+
+    <!-- 右侧流光丝带：额心叠压跃起 + 右猫耳峰 + 右颊柱 -->
+    <path android:pathData="M 239 246 Q 247 232 258 222 L 322.8 166.5 Q 327 162.4 332.5 163 L 349.5 164.8 Q 355 165.5 355 171 L 355 293.8 Q 355 298.3 350.5 299.2 L 325 302.6 Q 319 303.2 319 297 L 319 233 Q 319 224.8 311.6 229.6 L 282 256.2 Q 278.5 259.4 274 258 Q 259 252.6 244 255.8 Q 237 256.8 239 246 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="252.0"
+                android:startY="286.2"
+                android:endX="343.3"
+                android:endY="177.0">
+                <item android:offset="0.0" android:color="#FF0D9488" />
+                <item android:offset="0.48" android:color="#FF10B981" />
+                <item android:offset="1.0" android:color="#FF34D399" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 圆润倒三角猫鼻 -->
+    <path
+        android:fillColor="#FF0F766E"
+        android:pathData="M 250.2 307.6 Q 256 306.8 261.8 307.6 Q 265 308.1 263.4 311 L 258.3 318.6 Q 256 321.8 253.7 318.6 L 248.6 311 Q 247 308.1 250.2 307.6 Z" />
+
+    <!-- 四根微弯流线琥珀胡须 -->
+    <path
+        android:pathData="M 159 316 Q 184 312.5 208 315.5"
+        android:strokeWidth="8.2"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="159.0"
+                android:startY="315.0"
+                android:endX="208.0"
+                android:endY="315.0">
+                <item android:offset="0.0" android:color="#FFF59E0B" />
+                <item android:offset="1.0" android:color="#FFFB923C" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M 353 316 Q 328 312.5 304 315.5"
+        android:strokeWidth="8.2"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="304.0"
+                android:startY="315.0"
+                android:endX="353.0"
+                android:endY="315.0">
+                <item android:offset="0.0" android:color="#FFF59E0B" />
+                <item android:offset="1.0" android:color="#FFFB923C" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M 161 346.5 Q 186 337.5 208 332.5"
+        android:strokeWidth="8.2"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="161.0"
+                android:startY="340.0"
+                android:endX="208.0"
+                android:endY="340.0">
+                <item android:offset="0.0" android:color="#FFF59E0B" />
+                <item android:offset="1.0" android:color="#FFFB923C" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M 351 346.5 Q 326 337.5 304 332.5"
+        android:strokeWidth="8.2"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="304.0"
+                android:startY="340.0"
+                android:endX="351.0"
+                android:endY="340.0">
+                <item android:offset="0.0" android:color="#FFF59E0B" />
+                <item android:offset="1.0" android:color="#FFFB923C" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

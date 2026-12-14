@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- 方案 05 + 方案 03 浅薄荷柔雾底色基准色 -->
+    <color name="ic_launcher_background">#CCFBF1</color>
 </resources>

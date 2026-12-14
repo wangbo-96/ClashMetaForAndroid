@@ -4,6 +4,14 @@
         <item name="android:background">@drawable/bg_bottom_sheet</item>
     </style>
 
+    <!-- 全局 Snackbar 初始外边距与基础配置，配合 Design.showToast 渲染 MintFlow 浅薄荷悬浮胶囊 -->
+    <style name="AppSnackbarStyle" parent="Widget.MaterialComponents.Snackbar">
+        <item name="android:layout_marginStart">@dimen/toast_margin_horizontal</item>
+        <item name="android:layout_marginEnd">@dimen/toast_margin_horizontal</item>
+        <item name="android:layout_marginBottom">@dimen/toast_margin_bottom</item>
+        <item name="backgroundOverlayColorAlpha">0</item>
+    </style>
+
     <style name="AppFullScreenDialogLightBase" parent="Theme.MaterialComponents.Light.Dialog">
         <item name="android:windowIsFloating">false</item>
         <item name="android:windowFullscreen">false</item>
@@ -28,6 +36,12 @@
         <item name="colorClashHeroStart">@color/color_light_hero_start</item>
         <item name="colorClashHeroEnd">@color/color_light_hero_end</item>
         <item name="colorClashFloatingNav">@color/color_light_floating_nav</item>
+        <item name="colorClashToastBackground">@color/color_light_toast_background</item>
+        <item name="colorClashToastStroke">@color/color_light_toast_stroke</item>
+        <item name="colorClashToastDot">@color/color_light_toast_dot</item>
+        <item name="colorClashToastText">@color/color_light_toast_text</item>
+        <item name="colorClashToastAction">@color/color_light_toast_action</item>
+        <item name="snackbarStyle">@style/AppSnackbarStyle</item>
 
         <item name="colorPrimaryDark">?attr/colorPrimary</item>
         <item name="colorSecondary">?attr/colorPrimary</item>
@@ -61,6 +75,12 @@
         <item name="colorClashHeroStart">@color/color_dark_hero_start</item>
         <item name="colorClashHeroEnd">@color/color_dark_hero_end</item>
         <item name="colorClashFloatingNav">@color/color_dark_floating_nav</item>
+        <item name="colorClashToastBackground">@color/color_dark_toast_background</item>
+        <item name="colorClashToastStroke">@color/color_dark_toast_stroke</item>
+        <item name="colorClashToastDot">@color/color_dark_toast_dot</item>
+        <item name="colorClashToastText">@color/color_dark_toast_text</item>
+        <item name="colorClashToastAction">@color/color_dark_toast_action</item>
+        <item name="snackbarStyle">@style/AppSnackbarStyle</item>
         <item name="android:windowBackground">@color/color_dark_background</item>
 
         <item name="colorPrimaryDark">?attr/colorPrimary</item>
@@ -103,6 +123,12 @@
         <item name="colorClashHeroStart">@color/color_light_hero_start</item>
         <item name="colorClashHeroEnd">@color/color_light_hero_end</item>
         <item name="colorClashFloatingNav">@color/color_light_floating_nav</item>
+        <item name="colorClashToastBackground">@color/color_light_toast_background</item>
+        <item name="colorClashToastStroke">@color/color_light_toast_stroke</item>
+        <item name="colorClashToastDot">@color/color_light_toast_dot</item>
+        <item name="colorClashToastText">@color/color_light_toast_text</item>
+        <item name="colorClashToastAction">@color/color_light_toast_action</item>
+        <item name="snackbarStyle">@style/AppSnackbarStyle</item>
 
         <item name="colorPrimaryDark">?attr/colorPrimary</item>
         <item name="colorSecondary">?attr/colorPrimary</item>
@@ -134,6 +160,12 @@
         <item name="colorClashHeroStart">@color/color_dark_hero_start</item>
         <item name="colorClashHeroEnd">@color/color_dark_hero_end</item>
         <item name="colorClashFloatingNav">@color/color_dark_floating_nav</item>
+        <item name="colorClashToastBackground">@color/color_dark_toast_background</item>
+        <item name="colorClashToastStroke">@color/color_dark_toast_stroke</item>
+        <item name="colorClashToastDot">@color/color_dark_toast_dot</item>
+        <item name="colorClashToastText">@color/color_dark_toast_text</item>
+        <item name="colorClashToastAction">@color/color_dark_toast_action</item>
+        <item name="snackbarStyle">@style/AppSnackbarStyle</item>
 
         <item name="colorPrimaryDark">?attr/colorPrimary</item>
         <item name="colorSecondary">?attr/colorPrimary</item>
@@ -176,6 +208,12 @@
         <item name="colorClashHeroStart">@color/color_light_hero_start</item>
         <item name="colorClashHeroEnd">@color/color_light_hero_end</item>
         <item name="colorClashFloatingNav">@color/color_light_floating_nav</item>
+        <item name="colorClashToastBackground">@color/color_light_toast_background</item>
+        <item name="colorClashToastStroke">@color/color_light_toast_stroke</item>
+        <item name="colorClashToastDot">@color/color_light_toast_dot</item>
+        <item name="colorClashToastText">@color/color_light_toast_text</item>
+        <item name="colorClashToastAction">@color/color_light_toast_action</item>
+        <item name="snackbarStyle">@style/AppSnackbarStyle</item>
 
         <item name="colorPrimaryDark">?attr/colorPrimary</item>
         <item name="colorSecondary">?attr/colorPrimary</item>
@@ -208,6 +246,12 @@
         <item name="colorClashHeroStart">@color/color_dark_hero_start</item>
         <item name="colorClashHeroEnd">@color/color_dark_hero_end</item>
         <item name="colorClashFloatingNav">@color/color_dark_floating_nav</item>
+        <item name="colorClashToastBackground">@color/color_dark_toast_background</item>
+        <item name="colorClashToastStroke">@color/color_dark_toast_stroke</item>
+        <item name="colorClashToastDot">@color/color_dark_toast_dot</item>
+        <item name="colorClashToastText">@color/color_dark_toast_text</item>
+        <item name="colorClashToastAction">@color/color_dark_toast_action</item>
+        <item name="snackbarStyle">@style/AppSnackbarStyle</item>
 
         <item name="colorPrimaryDark">?attr/colorPrimary</item>
         <item name="colorSecondary">?attr/colorPrimary</item>

@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.text.TextPaint
+import android.text.TextUtils
 import android.view.View
 import com.github.kr328.clash.common.compat.getDrawableCompat
 
@@ -130,77 +132,84 @@ class ProxyView(
         val width = width.toFloat()
         val height = height.toFloat()
 
+        // 先重置画笔再进行测量，避免 draw() 遗留的描边（STROKE）或阴影影响文字宽度计算
+        paint.reset()
+        paint.isAntiAlias = true
         paint.textSize = state.config.textSize
 
-        // 计算延迟文案宽度
-        val delayCount = paint.breakText(
-            state.delayText,
-            false,
-            (width - state.config.layoutPadding * 2 - state.config.contentPadding * 2)
-                .coerceAtLeast(0f),
-            null
-        )
-
-        state.paint.getTextBounds(state.delayText, 0, delayCount, state.rect)
-
-        val delayWidth = state.rect.width()
-
-        val mainTextWidth = (width -
+        val contentWidth = (width -
                 state.config.layoutPadding * 2 -
-                state.config.contentPadding * 2 -
-                delayWidth -
-                state.config.textMargin * 2
-                )
+                state.config.contentPadding * 2)
             .coerceAtLeast(0f)
 
-        // 计算标题与副标题可绘制字数
-        val titleCount = paint.breakText(
-            state.title,
-            false,
-            mainTextWidth,
-            null,
-        )
+        // 从前向后测量延迟文案宽度（原 measureForwards=false 会从末尾倒算字符数）
+        val delayCount = if (state.delayText.isEmpty() || contentWidth <= 0f) {
+            0
+        } else {
+            paint.breakText(state.delayText, true, contentWidth, null)
+        }
+        val delayWidth = if (delayCount > 0) {
+            paint.measureText(state.delayText, 0, delayCount)
+        } else {
+            0f
+        }
 
-        val subtitleCount = paint.breakText(
-            state.subtitle,
-            false,
-            mainTextWidth,
-            null,
-        )
+        // 名称与延迟之间仅保留一份间距；无延迟文案时不预留空白，把宽度全部留给节点名称
+        val delayGap = if (delayCount > 0) state.config.textMargin else 0f
+        val mainTextWidth = (contentWidth - delayWidth - delayGap).coerceAtLeast(0f)
+
+        // 按可用宽度从左向右裁切标题与副标题，避免国旗等 Emoji 导致前缀被过早截断
+        val displayTitle = ellipsizeToFit(state.title, paint, mainTextWidth)
+        val displaySubtitle = ellipsizeToFit(state.subtitle, paint, mainTextWidth)
 
         val textOffset = (paint.descent() + paint.ascent()) / 2
 
-        paint.reset()
-        paint.textSize = state.config.textSize
-        paint.isAntiAlias = true
-
         // 绘制延迟（使用语义颜色）
-        paint.color = state.delayColor
-        canvas.apply {
+        if (delayCount > 0) {
+            paint.color = state.delayColor
             val x = width - state.config.layoutPadding - state.config.contentPadding - delayWidth
             val y = height / 2f - textOffset
 
-            drawText(state.delayText, 0, delayCount, x, y, paint)
+            canvas.drawText(state.delayText, 0, delayCount, x, y, paint)
         }
 
         // 绘制节点名称
-        paint.color = state.controls
-        canvas.apply {
+        if (displayTitle.isNotEmpty()) {
+            paint.color = state.controls
             val x = state.config.layoutPadding + state.config.contentPadding
             val y = state.config.layoutPadding +
                     (height - state.config.layoutPadding * 2) / 3f - textOffset
 
-            drawText(state.title, 0, titleCount, x, y, paint)
+            canvas.drawText(displayTitle, 0, displayTitle.length, x, y, paint)
         }
 
         // 绘制节点协议类型/子状态
-        paint.color = state.subtextControls
-        canvas.apply {
+        if (displaySubtitle.isNotEmpty()) {
+            paint.color = state.subtextControls
             val x = state.config.layoutPadding + state.config.contentPadding
             val y = state.config.layoutPadding +
                     (height - state.config.layoutPadding * 2) / 3f * 2 - textOffset
 
-            drawText(state.subtitle, 0, subtitleCount, x, y, paint)
+            canvas.drawText(displaySubtitle, 0, displaySubtitle.length, x, y, paint)
         }
+    }
+
+    /**
+     * 按最大可用宽度从左向右裁切单行文案；放得下时原样返回，超宽时安全补齐省略号且不拆断 Emoji。
+     */
+    private fun ellipsizeToFit(
+        text: String,
+        paint: TextPaint,
+        maxWidth: Float,
+    ): CharSequence {
+        if (text.isEmpty() || maxWidth <= 0f) {
+            return ""
+        }
+
+        if (paint.measureText(text) <= maxWidth) {
+            return text
+        }
+
+        return TextUtils.ellipsize(text, paint, maxWidth, TextUtils.TruncateAt.END)
     }
 }

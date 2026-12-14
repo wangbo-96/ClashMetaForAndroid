@@ -9,12 +9,6 @@
             name="clashRunning"
             type="boolean" />
         <variable
-            name="forwarded"
-            type="String" />
-        <variable
-            name="mode"
-            type="String" />
-        <variable
             name="profileName"
             type="String" />
         <variable
@@ -44,7 +38,7 @@
             android:paddingTop="@{self.surface.insets.top}"
             android:paddingBottom="@{(float) self.surface.insets.bottom + @dimen/main_bottom_nav_clearance}">
 
-            <!-- 顶部品牌栏：左侧标题，右侧薄荷青圆底图标徽章 -->
+            <!-- 顶部品牌栏：左侧应用主标题，右侧薄荷青圆底图标徽章 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -54,31 +48,16 @@
                 android:paddingTop="10dp"
                 android:paddingBottom="10dp">
 
-                <LinearLayout
+                <TextView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="MintFlow"
-                        android:textColor="?attr/colorClashTextSecondary"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="@string/application_name"
-                        android:textAppearance="@style/TextAppearance.MaterialComponents.Headline6"
-                        android:textColor="?attr/colorOnSurface"
-                        android:textStyle="bold" />
-                </LinearLayout>
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/application_name"
+                    android:textAppearance="@style/TextAppearance.MaterialComponents.Headline6"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textStyle="bold" />
 
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="@dimen/main_logo_badge_size"
@@ -97,7 +76,7 @@
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
 
-            <!-- 核心状态大胶囊卡片：运行中呈现薄荷青渐变，已停止呈现柔和描边卡片 -->
+            <!-- 核心状态大胶囊卡片：单层紧凑布局，运行中呈现薄荷青渐变并合并展示转发流量，已停止呈现柔和描边卡片 -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/hero_status_card"
                 android:layout_width="match_parent"
@@ -119,90 +98,54 @@
                     android:id="@+id/hero_status_container"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
                     android:padding="20dp">
 
                     <LinearLayout
-                        android:layout_width="match_parent"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-
-                            <TextView
-                                android:id="@+id/hero_status_label"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@{clashRunning ? @string/running : @string/stopped}"
-                                android:textSize="13sp" />
-
-                            <TextView
-                                android:id="@+id/hero_status_action"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
-                                android:text="@{clashRunning ? @string/tap_to_stop : @string/tap_to_start}"
-                                android:textSize="21sp"
-                                android:textStyle="bold" />
-                        </LinearLayout>
-
-                        <com.google.android.material.card.MaterialCardView
-                            android:id="@+id/hero_icon_badge"
-                            android:layout_width="48dp"
-                            android:layout_height="48dp"
-                            android:layout_marginStart="12dp"
-                            app:cardCornerRadius="16dp"
-                            app:cardElevation="0dp"
-                            app:strokeWidth="0dp">
-
-                            <ImageView
-                                android:id="@+id/hero_status_icon"
-                                android:layout_width="26dp"
-                                android:layout_height="26dp"
-                                android:layout_gravity="center"
-                                android:contentDescription="@{clashRunning ? @string/running : @string/stopped}"
-                                android:src="@drawable/ic_outline_not_interested" />
-                        </com.google.android.material.card.MaterialCardView>
-                    </LinearLayout>
-
-                    <View
-                        android:id="@+id/hero_divider"
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:layout_marginVertical="14dp" />
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:layout_weight="1"
+                        android:orientation="vertical">
 
                         <TextView
-                            android:id="@+id/hero_forwarded_text"
-                            android:layout_width="0dp"
+                            android:id="@+id/hero_status_label"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
                             android:ellipsize="end"
                             android:maxLines="1"
-                            android:text="@{clashRunning ? @string/format_traffic_forwarded(forwarded) : @string/stopped}"
-                            android:textSize="12sp" />
+                            android:text="@string/stopped"
+                            android:textSize="13sp" />
 
                         <TextView
-                            android:id="@+id/hero_mode_text"
-                            android:layout_width="wrap_content"
+                            android:id="@+id/hero_status_action"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="12dp"
+                            android:layout_marginTop="4dp"
                             android:ellipsize="end"
                             android:maxLines="1"
-                            android:text="@{mode}"
-                            android:textSize="12sp"
+                            android:text="@{clashRunning ? @string/tap_to_stop : @string/tap_to_start}"
+                            android:textSize="21sp"
                             android:textStyle="bold" />
                     </LinearLayout>
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/hero_icon_badge"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="12dp"
+                        app:cardCornerRadius="16dp"
+                        app:cardElevation="0dp"
+                        app:strokeWidth="0dp">
+
+                        <ImageView
+                            android:id="@+id/hero_status_icon"
+                            android:layout_width="26dp"
+                            android:layout_height="26dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@{clashRunning ? @string/running : @string/stopped}"
+                            android:src="@drawable/ic_outline_not_interested" />
+                    </com.google.android.material.card.MaterialCardView>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

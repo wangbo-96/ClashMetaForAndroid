@@ -154,6 +154,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     }
 
     private var isClashRunning: Boolean = false
+    private var forwardedText: String = 0L.trafficTotal()
     private var currentMode: TunnelState.Mode = TunnelState.Mode.Rule
     private var currentNodeSummary: CurrentNodeSummary = CurrentNodeSummary()
     private var activeProfile: Profile? = null
@@ -303,15 +304,20 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     suspend fun setClashRunning(running: Boolean) {
         withContext(Dispatchers.Main) {
             isClashRunning = running
+            if (!running) {
+                forwardedText = 0L.trafficTotal()
+            }
             homeBinding.clashRunning = running
             updateHeroCardStyle()
+            renderHeroStatusLabel()
             updateModeSwitcherStyle()
         }
     }
 
     suspend fun setForwarded(value: Long) {
         withContext(Dispatchers.Main) {
-            homeBinding.forwarded = value.trafficTotal()
+            forwardedText = value.trafficTotal()
+            renderHeroStatusLabel()
         }
     }
 
@@ -322,12 +328,6 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
                 TunnelState.Mode.Global,
                 TunnelState.Mode.Rule -> mode
                 else -> TunnelState.Mode.Rule
-            }
-
-            homeBinding.mode = when (currentMode) {
-                TunnelState.Mode.Direct -> context.getString(R.string.direct_mode)
-                TunnelState.Mode.Global -> context.getString(R.string.global_mode)
-                else -> context.getString(R.string.rule_mode)
             }
 
             updateModeSwitcherStyle()
@@ -363,12 +363,24 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     }
 
     /**
+     * 更新核心状态大卡片顶部的状态副标题：停止时显示“已停止”，运行中合并显示“运行中 · 已转发流量”。
+     */
+    private fun renderHeroStatusLabel() {
+        homeBinding.heroStatusLabel.text = if (isClashRunning) {
+            val runningLabel = context.getString(R.string.running)
+            val trafficLabel = context.getString(R.string.format_traffic_forwarded, forwardedText)
+            "$runningLabel · $trafficLabel"
+        } else {
+            context.getString(R.string.stopped)
+        }
+    }
+
+    /**
      * 同步顶部核心状态大卡片的配色、描边与文字对比度。
      */
     private fun updateHeroCardStyle() {
         if (isClashRunning) {
             val whiteSoft = ColorUtils.setAlphaComponent(colorOnPrimary, 215)
-            val whiteDivider = ColorUtils.setAlphaComponent(colorOnPrimary, 56)
             val whiteBadge = ColorUtils.setAlphaComponent(colorOnPrimary, 46)
 
             homeBinding.heroStatusCard.strokeWidth = 0
@@ -377,9 +389,6 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
             homeBinding.heroStatusLabel.setTextColor(whiteSoft)
             homeBinding.heroStatusAction.setTextColor(colorOnPrimary)
-            homeBinding.heroForwardedText.setTextColor(whiteSoft)
-            homeBinding.heroModeText.setTextColor(colorOnPrimary)
-            homeBinding.heroDivider.setBackgroundColor(whiteDivider)
 
             homeBinding.heroIconBadge.setCardBackgroundColor(whiteBadge)
             homeBinding.heroStatusIcon.setImageResource(R.drawable.ic_outline_check_circle)
@@ -397,9 +406,6 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
         homeBinding.heroStatusLabel.setTextColor(colorTextSecondary)
         homeBinding.heroStatusAction.setTextColor(colorTextPrimary)
-        homeBinding.heroForwardedText.setTextColor(colorTextSecondary)
-        homeBinding.heroModeText.setTextColor(colorTextSecondary)
-        homeBinding.heroDivider.setBackgroundColor(colorCardBorder)
 
         homeBinding.heroIconBadge.setCardBackgroundColor(colorSurfaceVariant)
         homeBinding.heroStatusIcon.setImageResource(R.drawable.ic_outline_not_interested)
@@ -410,10 +416,11 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     }
 
     /**
-     * 更新规则 / 全局 / 直连三段式胶囊按钮的激活高亮状态。
+     * 更新规则 / 全局 / 直连三段式胶囊按钮的激活高亮状态；
+     * 未启动时同样保持清晰可点击，通过柔和容器色与运行中实心主色区分状态。
      */
     private fun updateModeSwitcherStyle() {
-        homeBinding.modeSwitcherCard.alpha = if (isClashRunning) 1.0f else 0.72f
+        homeBinding.modeSwitcherCard.alpha = 1.0f
 
         applyModePillStyle(
             card = homeBinding.modeRuleCard,
@@ -690,8 +697,6 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     init {
         binding.self = this
         homeBinding.self = this
-        homeBinding.forwarded = 0L.trafficTotal()
-        homeBinding.mode = context.getString(R.string.rule_mode)
 
         // 禁用外层左右滑动手势，彻底防止与代理页内部 ViewPager2 滑动策略组冲突；
         // offscreenPageLimit = 3 保活全部 4 个页签，保留滚动位置与当前策略组。
@@ -724,6 +729,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         }
 
         updateHeroCardStyle()
+        renderHeroStatusLabel()
         updateModeSwitcherStyle()
         snapNavIndicatorTo(currentTab.ordinal)
         renderNodeCard()

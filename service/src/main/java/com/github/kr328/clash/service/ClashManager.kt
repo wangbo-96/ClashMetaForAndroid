@@ -28,7 +28,16 @@ class ClashManager(private val context: Context) : IClashManager,
     private var logReceiver: ReceiveChannel<LogMessage>? = null
 
     override fun queryTunnelState(): TunnelState {
-        return Clash.queryTunnelState()
+        if (StatusProvider.serviceRunning) {
+            return Clash.queryTunnelState()
+        }
+
+        // 服务未运行时内核处于默认空配置，改按覆写配置与当前激活配置解析离线生效模式
+        return TunnelState(
+            runBlocking(Dispatchers.IO) {
+                resolveOfflineMode()
+            }
+        )
     }
 
     override fun queryTrafficTotal(): Long {
@@ -124,6 +133,11 @@ class ClashManager(private val context: Context) : IClashManager,
     override fun queryOfflineProxyGroupNames(excludeNotSelectable: Boolean): List<String> {
         return runBlocking(Dispatchers.IO) {
             val active = resolveActiveOfflineProfile() ?: return@runBlocking emptyList()
+
+            // 离线直连模式与在线模式保持一致，不展示代理策略组
+            if (resolveOfflineMode(active) == TunnelState.Mode.Direct) {
+                return@runBlocking emptyList()
+            }
 
             Clash.queryOfflineGroupNames(
                 active.profileDir,
@@ -227,6 +241,82 @@ class ClashManager(private val context: Context) : IClashManager,
             profileDir = profileDir,
             ageSecretKey = active.ageSecretKey?.takeIf { it.isNotBlank() },
         )
+    }
+
+    /**
+     * 解析服务未运行时的有效代理模式：
+     * 优先会话覆写，其次持久化覆写，最后回退到当前激活配置的顶层 mode 字段或默认规则模式。
+     */
+    private suspend fun resolveOfflineMode(preloadedActive: ActiveOfflineProfile? = null): TunnelState.Mode {
+        val sessionMode = Clash.queryOverride(Clash.OverrideSlot.Session).mode
+        if (sessionMode != null) {
+            return sessionMode
+        }
+
+        val persistMode = Clash.queryOverride(Clash.OverrideSlot.Persist).mode
+        if (persistMode != null) {
+            return persistMode
+        }
+
+        val active = preloadedActive ?: resolveActiveOfflineProfile() ?: return TunnelState.Mode.Rule
+        return readProfileConfigMode(active.profileDir.resolve("config.yaml")) ?: TunnelState.Mode.Rule
+    }
+
+    /**
+     * 从配置文件顶层读取默认 mode 字段（忽略缩进子项与注释），供未覆写模式时展示准确离线状态。
+     */
+    private fun readProfileConfigMode(configFile: File): TunnelState.Mode? {
+        if (!configFile.isFile) {
+            return null
+        }
+
+        return try {
+            configFile.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                var isFirstLine = true
+                for (rawLine in lines) {
+                    val line = if (isFirstLine) {
+                        isFirstLine = false
+                        rawLine.removePrefix("\uFEFF")
+                    } else {
+                        rawLine
+                    }
+
+                    // 仅匹配顶层 mode 键，跳过空行、注释行与带缩进的子级配置
+                    if (line.isEmpty() || line[0].isWhitespace() || line[0] == '#') {
+                        continue
+                    }
+
+                    val colonIndex = line.indexOf(':')
+                    if (colonIndex <= 0) {
+                        continue
+                    }
+
+                    val key = line.substring(0, colonIndex).trim()
+                    if (!key.equals("mode", ignoreCase = true)) {
+                        continue
+                    }
+
+                    val normalizedValue = line.substring(colonIndex + 1)
+                        .substringBefore('#')
+                        .trim()
+                        .removeSurrounding("\"")
+                        .removeSurrounding("'")
+                        .trim()
+                        .lowercase()
+
+                    return@useLines when (normalizedValue) {
+                        "direct" -> TunnelState.Mode.Direct
+                        "global" -> TunnelState.Mode.Global
+                        "rule" -> TunnelState.Mode.Rule
+                        else -> null
+                    }
+                }
+                null
+            }
+        } catch (e: Exception) {
+            Log.w("Read offline profile mode failed: ${configFile.absolutePath}", e)
+            null
+        }
     }
 
     private fun syncOfflineSystemDnsIfNeeded() {
