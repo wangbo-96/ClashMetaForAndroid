@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_liquid_appearance_title">外観と表示</string>
+    <string name="settings_liquid_appearance_subtitle_format">%1$s · %2$s</string>
+    <string name="settings_liquid_mode_light">ライトモード</string>
+    <string name="settings_liquid_mode_dark">ダークモード</string>
+    <string name="settings_liquid_dark_mode_auto">システムに従う</string>
+    <string name="settings_liquid_network_vpn">VPN モード</string>
+    <string name="settings_liquid_network_proxy">プロキシモード</string>
+    <string name="about_copy_version">バージョン情報をコピー</string>
+    <string name="about_copy_version_hint">タップしてバージョン情報をコピー</string>
+    <string name="age_secret_key_hide">非表示</string>
+    <string name="age_secret_key_reveal">表示して編集</string>
+    <string name="geox_importing_title">Geo データベースをインポート中</string>
+    <string name="hide_app_icon_confirm_title">アプリアイコンを非表示にしますか？</string>
+    <string name="hide_app_icon_confirm_message">ランチャーアイコンを非表示にした後は、電話アプリで *#*#252746382#*#* とダイヤルすると Clash Meta を再度開けます。このコードを控えてから続行してください。</string>
+    <string name="hide_app_icon_confirm_action">非表示にする</string>
+    <string name="hide_system_apps">システムアプリを非表示</string>
+    <string name="invalid_port_range">ポート番号は 0 から 65535 の範囲で指定してください</string>
+    <string name="override_section_ports">プロキシポート</string>
+    <string name="override_section_network">ネットワークと実行設定</string>
+    <string name="override_section_external_controller">外部コントローラー</string>
+    <string name="override_section_dns_basic">DNS 基本設定</string>
+    <string name="override_section_dns_servers">DNS サーバー</string>
+    <string name="override_section_dns_filter">Fake-IP とフォールバックフィルター</string>
+</resources>

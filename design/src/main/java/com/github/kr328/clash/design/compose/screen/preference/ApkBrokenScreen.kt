@@ -23,12 +23,13 @@ fun buildApkBrokenPreferenceState(
 
         category(R.string.reinstall)
 
+        // 直接指向 GitHub Releases 发布页，方便下载完整架构安装包重装
         clickable(
             title = R.string.github_releases,
-            summary = R.string.meta_github_url,
+            summary = R.string.meta_github_releases_url,
         ) {
             clicked {
-                onOpenUrl(context.getString(R.string.meta_github_url))
+                onOpenUrl(context.getString(R.string.meta_github_releases_url))
             }
         }
     }.state
@@ -47,7 +48,7 @@ fun ApkBrokenScreen(
         title = stringResource(R.string.application_broken),
         state = screenState,
         onBackClick = onBackClick,
-        useLightweightCards = true,
+        useLightweightCards = false,
         modifier = modifier,
     )
 }

@@ -46,9 +46,6 @@ sealed interface AppRoute {
     data object BackgroundSettings : AppRoute
 
     @Serializable
-    data class BackgroundCrop(val imageUri: String) : AppRoute
-
-    @Serializable
     data object Logs : AppRoute
 
     @Serializable
@@ -101,8 +98,7 @@ fun parseDeepLinkTarget(intent: Intent?): DeepLinkTarget? {
 fun isFrostedTextRoute(destination: NavDestination?): Boolean {
     if (destination == null) return false
     return !destination.hasRoute<AppRoute.Main>() &&
-        !destination.hasRoute<AppRoute.BackgroundSettings>() &&
-        !destination.hasRoute<AppRoute.BackgroundCrop>()
+        !destination.hasRoute<AppRoute.BackgroundSettings>()
 }
 
 /**
@@ -111,12 +107,4 @@ fun isFrostedTextRoute(destination: NavDestination?): Boolean {
 fun isMainShellRoute(destination: NavDestination?): Boolean {
     if (destination == null) return true
     return destination.hasRoute<AppRoute.Main>()
-}
-
-/**
- * 判断当前路由是否为暗黑背景裁剪画布页（需要保持白色系统栏图标）。
- */
-fun isBackgroundCropRoute(destination: NavDestination?): Boolean {
-    if (destination == null) return false
-    return destination.hasRoute<AppRoute.BackgroundCrop>()
 }

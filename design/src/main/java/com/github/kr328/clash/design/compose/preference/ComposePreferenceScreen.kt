@@ -11,6 +11,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,28 +20,32 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -57,8 +62,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -73,8 +82,11 @@ import com.github.kr328.clash.design.compose.components.LightweightGlassCard
 import com.github.kr328.clash.design.compose.components.LiquidBadgeShape
 import com.github.kr328.clash.design.compose.components.LiquidBadgeTone
 import com.github.kr328.clash.design.compose.components.LiquidGlassCard
+import com.github.kr328.clash.design.compose.components.LiquidGlassDivider
+import com.github.kr328.clash.design.compose.components.LiquidGlassSwitch
 import com.github.kr328.clash.design.compose.components.LiquidIconBadge
 import com.github.kr328.clash.design.compose.components.LiquidTopBar
+import com.github.kr328.clash.design.compose.components.liquidPressHighlight
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
 import com.github.kr328.clash.design.compose.theme.LocalContentBackdrop
 import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
@@ -196,8 +208,10 @@ private fun groupPreferenceNodes(nodes: List<PreferenceNode>): List<PreferenceSe
     for (node in nodes) {
         when (node) {
             is TipsNode -> {
-                flushCard()
-                sections.add(PreferenceSection.TipsBanner(node))
+                if (!node.text.isNullOrBlank()) {
+                    flushCard()
+                    sections.add(PreferenceSection.TipsBanner(node))
+                }
             }
             is CategoryNode -> {
                 flushCard()
@@ -247,6 +261,8 @@ fun CharSequence.toComposeAnnotatedString(): AnnotatedString {
     }
 }
 
+private val PreferenceMaxContentWidth = 680.dp
+
 /**
  * 通用 iOS 26 液态玻璃设置页容器：
  * - 顶部悬浮 [LiquidTopBar] 实时采样下方滚动列表（[LocalContentBackdrop]）；
@@ -268,8 +284,12 @@ fun LiquidPreferenceScreen(
         derivedStateOf { groupPreferenceNodes(state.nodes) }
     }
 
+    val layoutDirection = LocalLayoutDirection.current
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val horizontalSafePadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues()
+    val startSafeInset = horizontalSafePadding.calculateStartPadding(layoutDirection)
+    val endSafeInset = horizontalSafePadding.calculateEndPadding(layoutDirection)
     val topBarClearance = statusBarTop + 74.dp
 
     val usesRealtimeBackdrop = LocalGlassRenderTier.current.usesRealtimeBackdrop
@@ -293,26 +313,35 @@ fun LiquidPreferenceScreen(
                     }
                 ),
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
+                start = startSafeInset + 16.dp,
+                end = endSafeInset + 16.dp,
                 top = topBarClearance + 8.dp,
                 bottom = navBarBottom + 28.dp,
             ),
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(
                 items = sections,
                 key = { it.key },
             ) { section ->
+                val itemModifier = Modifier
+                    .widthIn(max = PreferenceMaxContentWidth)
+                    .fillMaxWidth()
                 when (section) {
                     is PreferenceSection.TipsBanner -> {
-                        PreferenceTipsBanner(node = section.node)
+                        PreferenceTipsBanner(
+                            node = section.node,
+                            useLightweightCards = useLightweightCards,
+                            modifier = itemModifier,
+                        )
                     }
                     is PreferenceSection.GroupedCard -> {
                         PreferenceGroupCard(
                             header = section.header,
                             rows = section.rows,
                             useLightweightCards = useLightweightCards,
+                            modifier = itemModifier,
                         )
                     }
                 }
@@ -326,25 +355,28 @@ fun LiquidPreferenceScreen(
                 onBackClick = onBackClick,
                 actions = topBarActions,
                 backdrop = topBarBackdrop,
-                modifier = Modifier.align(Alignment.TopCenter),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
             )
         }
     }
 }
 
 @Composable
-private fun PreferenceTipsBanner(node: TipsNode) {
+private fun PreferenceTipsBanner(
+    node: TipsNode,
+    useLightweightCards: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val colors = ClashLiquidTheme.colors
     val text = node.text ?: return
     val annotated = remember(text) { text.toComposeAnnotatedString() }
 
-    LightweightGlassCard(
-        shape = ContinuousRoundedCornerShape(18.dp),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer { alpha = if (node.enabled) 1f else 0.33f },
-    ) {
+    val bannerModifier = modifier
+        .graphicsLayer { alpha = if (node.enabled) 1f else 0.33f }
+
+    val bannerContent: @Composable () -> Unit = {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -366,6 +398,24 @@ private fun PreferenceTipsBanner(node: TipsNode) {
             )
         }
     }
+
+    if (useLightweightCards) {
+        LightweightGlassCard(
+            shape = ContinuousRoundedCornerShape(18.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            modifier = bannerModifier,
+        ) {
+            bannerContent()
+        }
+    } else {
+        LiquidGlassCard(
+            shape = ContinuousRoundedCornerShape(18.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            modifier = bannerModifier,
+        ) {
+            bannerContent()
+        }
+    }
 }
 
 @Composable
@@ -373,9 +423,10 @@ private fun PreferenceGroupCard(
     header: CategoryNode?,
     rows: List<PreferenceNode>,
     useLightweightCards: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val colors = ClashLiquidTheme.colors
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = modifier) {
         if (header != null && header.title.isNotBlank()) {
             Text(
                 text = header.title,
@@ -387,7 +438,8 @@ private fun PreferenceGroupCard(
                 ),
                 modifier = Modifier
                     .padding(start = 12.dp, top = 4.dp, bottom = 8.dp)
-                    .graphicsLayer { alpha = if (header.enabled) 1f else 0.33f },
+                    .semantics { heading() }
+                    .graphicsLayer { alpha = if (header.enabled) 1f else 0.50f },
             )
         }
 
@@ -405,9 +457,9 @@ private fun PreferenceGroupCard(
                             is SwitchNode -> rowNode.iconRes != null || rowNode.iconDrawable != null
                             else -> false
                         }
-                        HorizontalDivider(
-                            thickness = 0.75.dp,
-                            color = colors.cardBorder.copy(alpha = 0.55f),
+                        // 按是否带左侧图标动态缩进发丝分割线，与条目正文左缘对齐
+                        LiquidGlassDivider(
+                            horizontalPadding = 0.dp,
                             modifier = Modifier.padding(
                                 start = if (hasLeadingIcon) 62.dp else 16.dp,
                                 end = 16.dp,
@@ -442,23 +494,31 @@ private fun PreferenceGroupCard(
 private fun PreferenceClickableRow(node: ClickableNode) {
     val colors = ClashLiquidTheme.colors
     val enabled = node.enabled
+    val interactionSource = remember { MutableInteractionSource() }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 58.dp)
-            .graphicsLayer { alpha = if (enabled) 1f else 0.33f }
+            // 禁用态保留足够对比度与 clickable(enabled = false) 语义，方便读屏与肉眼辨识
+            .graphicsLayer { alpha = if (enabled) 1f else 0.50f }
             .then(
                 if (enabled) {
                     Modifier
-                        .focusable()
-                        .clickable(role = Role.Button) {
-                            node.onClick?.invoke()
-                        }
+                        .liquidPressHighlight(interactionSource)
+                        .focusable(interactionSource = interactionSource)
                 } else {
                     Modifier
                 }
             )
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+            ) {
+                node.onClick?.invoke()
+            }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -498,7 +558,7 @@ private fun PreferenceClickableRow(node: ClickableNode) {
         }
         Spacer(modifier = Modifier.width(8.dp))
         Icon(
-            imageVector = Icons.Rounded.ChevronRight,
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
             tint = colors.textSecondary.copy(alpha = 0.55f),
             modifier = Modifier.size(18.dp),
@@ -510,25 +570,30 @@ private fun PreferenceClickableRow(node: ClickableNode) {
 private fun PreferenceSwitchRow(node: SwitchNode) {
     val colors = ClashLiquidTheme.colors
     val enabled = node.enabled
+    val interactionSource = remember { MutableInteractionSource() }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 58.dp)
-            .graphicsLayer { alpha = if (enabled) 1f else 0.33f }
+            // 行级统一施加 0.50f 禁用透明度，内部纯展示开关不再二次叠乘透明度（避免只剩 13.8% 近乎隐形）
+            .graphicsLayer { alpha = if (enabled) 1f else 0.50f }
             .then(
                 if (enabled) {
                     Modifier
-                        .focusable()
-                        .toggleable(
-                            value = node.checked,
-                            enabled = true,
-                            role = Role.Switch,
-                            onValueChange = { node.onToggle?.invoke() },
-                        )
+                        .liquidPressHighlight(interactionSource)
+                        .focusable(interactionSource = interactionSource)
                 } else {
                     Modifier
                 }
+            )
+            .toggleable(
+                value = node.checked,
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = { node.onToggle?.invoke() },
             )
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -571,17 +636,11 @@ private fun PreferenceSwitchRow(node: SwitchNode) {
             }
         }
         Spacer(modifier = Modifier.width(12.dp))
-        Switch(
+        // 行容器已接管 toggleable(enabled) 与 0.50f 禁用透明度，此处开关仅负责展示状态避免双重透明叠加
+        LiquidGlassSwitch(
             checked = node.checked,
             onCheckedChange = null,
-            enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = colors.onPrimary,
-                checkedTrackColor = colors.primary,
-                uncheckedThumbColor = colors.textSecondary,
-                uncheckedTrackColor = colors.surfaceVariant,
-                uncheckedBorderColor = colors.cardBorder,
-            ),
+            enabled = true,
         )
     }
 }
@@ -608,18 +667,23 @@ private fun PreferenceLeadingBadge(
                 tone = LiquidBadgeTone.Primary,
                 shape = LiquidBadgeShape.Squircle,
             ) { glyphColor ->
-                val tintArgb = android.graphics.Color.argb(
-                    (glyphColor.alpha * 255f).roundToInt(),
-                    (glyphColor.red * 255f).roundToInt(),
-                    (glyphColor.green * 255f).roundToInt(),
-                    (glyphColor.blue * 255f).roundToInt(),
-                )
+                // 在绘制外缓存着色后的 Drawable 副本，避免 Canvas 每一帧重复 mutate/wrap 分配对象
+                val tintArgb = glyphColor.toArgb()
+                val tintedDrawable = remember(iconDrawable, tintArgb) {
+                    val copied = iconDrawable.constantState?.newDrawable()?.mutate()
+                        ?: iconDrawable.mutate()
+                    DrawableCompat.wrap(copied).also { wrapped ->
+                        DrawableCompat.setTint(wrapped, tintArgb)
+                    }
+                }
                 Canvas(modifier = Modifier.size(19.dp)) {
                     drawIntoCanvas { canvas ->
-                        val wrapped = DrawableCompat.wrap(iconDrawable.mutate())
-                        DrawableCompat.setTint(wrapped, tintArgb)
-                        wrapped.setBounds(0, 0, size.width.roundToInt(), size.height.roundToInt())
-                        wrapped.draw(canvas.nativeCanvas)
+                        val widthPx = size.width.roundToInt()
+                        val heightPx = size.height.roundToInt()
+                        if (tintedDrawable.bounds.width() != widthPx || tintedDrawable.bounds.height() != heightPx) {
+                            tintedDrawable.setBounds(0, 0, widthPx, heightPx)
+                        }
+                        tintedDrawable.draw(canvas.nativeCanvas)
                     }
                 }
             }

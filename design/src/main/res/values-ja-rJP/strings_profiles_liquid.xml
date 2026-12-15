@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_active_badge">使用中</string>
+    <string name="profile_type_url_subscription">URL サブスクリプション</string>
+    <string name="profile_type_local_file">ローカルファイル</string>
+    <string name="profile_type_external">外部プロファイル</string>
+    <string name="profile_format_updated_ago">%s前に更新</string>
+    <string name="profile_updated_recently">たった今更新</string>
+    <string name="profile_traffic_used_of_total">使用量 %1$s / %2$s</string>
+    <string name="profile_traffic_used_only">使用量 %s</string>
+    <string name="profile_expire_date">有効期限 %s</string>
+    <string name="profile_updating">更新中…</string>
+    <string name="profile_expired_on">期限切れ %s</string>
+    <string name="profile_expire_soon_days">残り %1$d 日で期限切れ</string>
+    <string name="profile_traffic_over_limit">上限超過</string>
+    <string name="profile_update_failed_dialog_title">更新に失敗：%1$s</string>
+    <string name="copy_subscription_url">サブスクリプション URL をコピー</string>
+    <string name="profile_url_copied">サブスクリプション URL をコピーしました</string>
+    <string name="import_from_clipboard_summary">クリップボードのサブスクリプション URL や clash:// リンクを取り込む</string>
+    <string name="clipboard_no_valid_subscription_url">クリップボードに有効なサブスクリプションリンクが見つかりません</string>
+    <string name="save_and_apply">保存して適用</string>
+    <string name="files_root_dir">ルート</string>
+    <string name="files_import_new">ファイルをインポート</string>
+    <string name="file_imported_toast">「%1$s」をインポートしました</string>
+    <string name="file_renamed_toast">「%1$s」に名前を変更しました</string>
+    <string name="file_deleted_toast">「%1$s」を削除しました</string>
+    <string name="providers_update_all_success">全 %1$d 件のプロバイダーを更新しました</string>
+    <string name="providers_update_all_summary">成功 %1$d / 失敗 %2$d</string>
+    <string name="provider_update_failed_inline">更新失敗：%1$s</string>
+</resources>

@@ -4,9 +4,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -22,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import com.github.kr328.clash.design.compose.glass.buildIosContinuousRoundedRectPath
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,7 +33,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -45,7 +44,10 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -59,13 +61,19 @@ import com.github.kr328.clash.design.compose.components.LiquidBadgeTone
 import com.github.kr328.clash.design.compose.components.LiquidIconBadge
 import com.github.kr328.clash.design.compose.glass.GlassRenderTier
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
-import com.github.kr328.clash.design.compose.theme.LocalAppBackground
 import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
 import com.github.kr328.clash.design.compose.theme.LocalLiquidPalette
+import com.github.kr328.clash.design.util.format
 import com.github.kr328.clash.design.util.toBytesString
+import java.util.Date
 import kotlin.math.max
 import kotlin.math.min
+
+private const val TrafficNearLimitRatio = 0.85
+private const val TrafficOverLimitRatio = 1.0
+private const val MillisPerDay = 24L * 60L * 60L * 1000L
+private const val ExpireSoonThresholdMillis = 7L * MillisPerDay
 
 private val ProfileCardCornerRadius = 20.dp
 private val ProfileCardShape = ContinuousRoundedCornerShape(ProfileCardCornerRadius)
@@ -84,15 +92,15 @@ fun ProfileCardItem(
     onClick: () -> Unit,
     onMenuClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isUpdating: Boolean = false,
 ) {
     val context = LocalContext.current
     val colors = ClashLiquidTheme.colors
     val palette = LocalLiquidPalette.current
     val isNight = LocalIsNight.current
-    val background = LocalAppBackground.current
     val glassTier = LocalGlassRenderTier.current
 
-    val useGlassVisual = background.isCustomVisual && glassTier != GlassRenderTier.Off
+    val useGlassVisual = glassTier != GlassRenderTier.Off
     val isAmoledPureBlack = colors.isAmoledPureBlack
 
     val activeProgress by animateFloatAsState(
@@ -368,10 +376,10 @@ fun ProfileCardItem(
                 indication = null,
                 onClick = onClick,
             )
-            .padding(horizontal = 16.dp, vertical = 15.dp),
+            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 15.dp),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // 顶部主体行：左侧 36dp Squircle 徽章 + 中间标题/使用中胶囊/副标题 + 右侧 32dp 圆形菜单键
+            // 顶部主体行：左侧 36dp Squircle 徽章 + 中间标题/使用中胶囊/副标题 + 右侧 48dp 热区（视觉 32dp）圆形菜单键
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -381,7 +389,7 @@ fun ProfileCardItem(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = 12.dp, end = 10.dp),
+                        .padding(start = 12.dp, end = 4.dp),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -404,13 +412,32 @@ fun ProfileCardItem(
 
                     Spacer(modifier = Modifier.height(3.dp))
 
-                    Text(
-                        text = subtitleText,
-                        color = colors.textSecondary,
-                        fontSize = 11.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (isUpdating) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                color = colors.primary,
+                                strokeWidth = 1.6.dp,
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.profile_updating),
+                                color = colors.primary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = subtitleText,
+                            color = colors.textSecondary,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
 
                 ProfileCardMenuButton(
@@ -420,20 +447,25 @@ fun ProfileCardItem(
                 )
             }
 
-            // 底部订阅流量与到期信息块：仅当配置包含流量或到期数据时显示
+            // 底部订阅流量与到期信息块：仅当配置包含流量或到期数据时显示，右侧补齐 8dp 使视觉边距与顶部对齐
             if (profile.hasSubscriptionInfo) {
                 Spacer(modifier = Modifier.height(12.dp))
-                ProfileSubscriptionSection(
-                    profile = profile,
-                    useGlassVisual = useGlassVisual,
-                )
+                Box(modifier = Modifier.padding(end = 8.dp)) {
+                    ProfileSubscriptionSection(
+                        profile = profile,
+                        currentTimeMillis = currentTimeMillis,
+                        useGlassVisual = useGlassVisual,
+                    )
+                }
             }
         }
     }
 }
 
 /**
- * 左侧 36dp Squircle 图标徽章：激活态渲染饱满宝石渐变 + 勾选，未激活态使用中性液态玻璃文档徽章。
+ * 左侧 36dp Squircle 图标徽章：
+ * - 激活态在玻璃开启时渲染冰晶/宝石液态高光与勾选，在 `GlassRenderTier.Off` 时回落为纯色平涂徽章与细边；
+ * - 未激活态复用中性 [LiquidIconBadge]，同样自动适配 `GlassRenderTier.Off`。
  */
 @Composable
 private fun ProfileStatusSquircleBadge(active: Boolean) {
@@ -451,8 +483,14 @@ private fun ProfileStatusSquircleBadge(active: Boolean) {
 
     val colors = ClashLiquidTheme.colors
     val isNight = LocalIsNight.current
+    val glassTier = LocalGlassRenderTier.current
+    val isGlassOff = glassTier == GlassRenderTier.Off
     val isClearHighlight = ClashLiquidTheme.isClearGlassHighlight
-    val checkmarkTint = if (isClearHighlight && !isNight) colors.textPrimary else colors.onHero
+    val checkmarkTint = when {
+        isGlassOff -> colors.onPrimary
+        isClearHighlight && !isNight -> colors.textPrimary
+        else -> colors.onHero
+    }
 
     Box(
         modifier = Modifier
@@ -461,103 +499,123 @@ private fun ProfileStatusSquircleBadge(active: Boolean) {
                 val w = size.width.coerceAtLeast(1f)
                 val h = size.height.coerceAtLeast(1f)
                 val minSide = min(w, h)
-                val rimWidthPx = 1.05.dp.toPx()
+                val rimWidthPx = if (isGlassOff) 1.dp.toPx() else 0.85.dp.toPx()
                 val halfRim = rimWidthPx * 0.5f
                 val corner = minSide * 0.285f
 
                 val badgePath = Path().also {
-                    buildProfileSquirclePath(it, 0f, 0f, w, h, corner)
+                    buildIosContinuousRoundedRectPath(
+                        outPath = it,
+                        left = 0f,
+                        top = 0f,
+                        right = w,
+                        bottom = h,
+                        topLeftRadius = corner,
+                    )
                 }
                 val rimPath = Path().also {
-                    buildProfileSquirclePath(
-                        it,
-                        halfRim,
-                        halfRim,
-                        w - halfRim,
-                        h - halfRim,
-                        (corner - halfRim).coerceAtLeast(2f),
+                    buildIosContinuousRoundedRectPath(
+                        outPath = it,
+                        left = halfRim,
+                        top = halfRim,
+                        right = w - halfRim,
+                        bottom = h - halfRim,
+                        topLeftRadius = (corner - halfRim).coerceAtLeast(2f),
                     )
                 }
 
-                val bodyBrush = if (isClearHighlight) {
-                    // 默认透明液态主题：激活态勾选徽章使用高通透银白冰晶玻璃，与整页无色液态统一
-                    if (isNight) {
-                        Brush.verticalGradient(
-                            0f to Color(0xFFF1F5F9).copy(alpha = 0.36f),
-                            0.55f to Color(0xFF94A3B8).copy(alpha = 0.22f),
-                            1f to Color(0xFFE2E8F0).copy(alpha = 0.30f),
-                        )
-                    } else {
-                        Brush.verticalGradient(
-                            0f to Color.White.copy(alpha = 0.92f),
-                            0.55f to Color(0xFFDDE5F0).copy(alpha = 0.76f),
-                            1f to Color.White.copy(alpha = 0.86f),
+                if (isGlassOff) {
+                    val solidFill = colors.primary
+                    val flatBorder = colors.cardBorder
+                    onDrawBehind {
+                        drawPath(path = badgePath, color = solidFill)
+                        drawPath(
+                            path = rimPath,
+                            color = flatBorder,
+                            style = Stroke(width = rimWidthPx),
                         )
                     }
                 } else {
-                    val topTint = lerp(colors.heroStart, Color.White, if (isNight) 0.14f else 0.08f)
-                    Brush.linearGradient(
-                        colors = listOf(topTint, colors.heroEnd),
-                        start = Offset.Zero,
-                        end = Offset(w, h),
-                    )
-                }
-                val spotBrush = Brush.radialGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = (if (isNight) 68f else 88f) / 255f),
-                        Color.Transparent,
-                    ),
-                    center = Offset(w * 0.26f, h * 0.20f),
-                    radius = (minSide * 0.72f).coerceAtLeast(1f),
-                )
-                val domeInsetX = minSide * 0.08f
-                val domeTop = 0.8.dp.toPx()
-                val domeBottom = h * 0.48f
-                val domeBrush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = (if (isNight) 64f else 94f) / 255f),
-                        Color.Transparent,
-                    ),
-                    startY = domeTop,
-                    endY = domeBottom.coerceAtLeast(domeTop + 1f),
-                )
-                val rimBrush = if (isClearHighlight && !isNight) {
-                    Brush.linearGradient(
-                        0f to Color.White.copy(alpha = 250f / 255f),
-                        0.52f to Color(0xFF475569).copy(alpha = 96f / 255f),
-                        1f to Color.White.copy(alpha = 230f / 255f),
-                        start = Offset.Zero,
-                        end = Offset(w, h),
-                    )
-                } else {
-                    Brush.linearGradient(
-                        0f to Color.White.copy(alpha = 215f / 255f),
-                        0.52f to Color.White.copy(alpha = 70f / 255f),
-                        1f to Color.White.copy(alpha = 156f / 255f),
-                        start = Offset.Zero,
-                        end = Offset(w, h),
-                    )
-                }
-
-                onDrawBehind {
-                    clipPath(badgePath) {
-                        drawPath(path = badgePath, brush = bodyBrush)
-                        drawPath(path = badgePath, brush = spotBrush)
-                        val domeH = (domeBottom - domeTop).coerceAtLeast(1f)
-                        if (w > domeInsetX * 2f) {
-                            drawRoundRect(
-                                brush = domeBrush,
-                                topLeft = Offset(domeInsetX, domeTop),
-                                size = Size(w - domeInsetX * 2f, domeH),
-                                cornerRadius = CornerRadius(domeH * 0.6f, domeH * 0.6f),
+                    val bodyBrush = if (isClearHighlight) {
+                        // 默认透明液态主题：激活态勾选徽章使用高通透银白冰晶玻璃，与整页无色液态统一
+                        if (isNight) {
+                            Brush.verticalGradient(
+                                0f to Color(0xFFF1F5F9).copy(alpha = 0.36f),
+                                0.55f to Color(0xFF94A3B8).copy(alpha = 0.22f),
+                                1f to Color(0xFFE2E8F0).copy(alpha = 0.30f),
+                            )
+                        } else {
+                            Brush.verticalGradient(
+                                0f to Color.White.copy(alpha = 0.92f),
+                                0.55f to Color(0xFFDDE5F0).copy(alpha = 0.76f),
+                                1f to Color.White.copy(alpha = 0.86f),
                             )
                         }
+                    } else {
+                        val topTint = lerp(colors.heroStart, Color.White, if (isNight) 0.14f else 0.08f)
+                        Brush.linearGradient(
+                            colors = listOf(topTint, colors.heroEnd),
+                            start = Offset.Zero,
+                            end = Offset(w, h),
+                        )
                     }
-                    drawPath(
-                        path = rimPath,
-                        brush = rimBrush,
-                        style = Stroke(width = rimWidthPx),
+                    val spotBrush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = (if (isNight) 68f else 88f) / 255f),
+                            Color.Transparent,
+                        ),
+                        center = Offset(w * 0.26f, h * 0.20f),
+                        radius = (minSide * 0.72f).coerceAtLeast(1f),
                     )
+                    val domeInsetX = minSide * 0.08f
+                    val domeTop = 0.8.dp.toPx()
+                    val domeBottom = h * 0.48f
+                    val domeBrush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = (if (isNight) 64f else 94f) / 255f),
+                            Color.Transparent,
+                        ),
+                        startY = domeTop,
+                        endY = domeBottom.coerceAtLeast(domeTop + 1f),
+                    )
+                    val rimBrush = if (isClearHighlight && !isNight) {
+                        Brush.linearGradient(
+                            0f to Color.White.copy(alpha = 250f / 255f),
+                            0.52f to Color(0xFF475569).copy(alpha = 96f / 255f),
+                            1f to Color.White.copy(alpha = 230f / 255f),
+                            start = Offset.Zero,
+                            end = Offset(w, h),
+                        )
+                    } else {
+                        Brush.linearGradient(
+                            0f to Color.White.copy(alpha = 215f / 255f),
+                            0.52f to Color.White.copy(alpha = 70f / 255f),
+                            1f to Color.White.copy(alpha = 156f / 255f),
+                            start = Offset.Zero,
+                            end = Offset(w, h),
+                        )
+                    }
+
+                    onDrawBehind {
+                        clipPath(badgePath) {
+                            drawPath(path = badgePath, brush = bodyBrush)
+                            drawPath(path = badgePath, brush = spotBrush)
+                            val domeH = (domeBottom - domeTop).coerceAtLeast(1f)
+                            if (w > domeInsetX * 2f) {
+                                drawRoundRect(
+                                    brush = domeBrush,
+                                    topLeft = Offset(domeInsetX, domeTop),
+                                    size = Size(w - domeInsetX * 2f, domeH),
+                                    cornerRadius = CornerRadius(domeH * 0.6f, domeH * 0.6f),
+                                )
+                            }
+                        }
+                        drawPath(
+                            path = rimPath,
+                            brush = rimBrush,
+                            style = Stroke(width = rimWidthPx),
+                        )
+                    }
                 }
             },
         contentAlignment = Alignment.Center,
@@ -572,30 +630,117 @@ private fun ProfileStatusSquircleBadge(active: Boolean) {
 }
 
 /**
- * 激活态“使用中”行内半透明主题色胶囊。
+ * 激活态“使用中”行内液态玻璃胶囊（开启玻璃时呈现通透渐变与发丝级菲涅尔细边，关闭玻璃时回落为纯色实体胶囊）。
  */
 @Composable
 private fun ProfileActivePill() {
     val colors = ClashLiquidTheme.colors
     val isNight = LocalIsNight.current
+    val isGlassOff = LocalGlassRenderTier.current == GlassRenderTier.Off
     val isClearHighlight = ClashLiquidTheme.isClearGlassHighlight
-    val fillColor = if (isClearHighlight) {
-        if (isNight) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.72f)
-    } else {
-        val pillTint = if (isNight) lerp(colors.primary, Color.White, 0.14f) else colors.primary
-        pillTint.copy(alpha = (if (isNight) 62f else 36f) / 255f)
-    }
-    val borderColor = if (isClearHighlight) {
-        if (isNight) Color.White.copy(alpha = 0.36f) else Color(0xFF475569).copy(alpha = 0.28f)
-    } else {
-        val pillTint = if (isNight) lerp(colors.primary, Color.White, 0.14f) else colors.primary
-        pillTint.copy(alpha = (if (isNight) 120f else 72f) / 255f)
-    }
 
     Box(
         modifier = Modifier
-            .background(color = fillColor, shape = ActivePillShape)
-            .border(width = 0.85.dp, color = borderColor, shape = ActivePillShape)
+            .clip(ActivePillShape)
+            .drawWithCache {
+                val w = size.width.coerceAtLeast(1f)
+                val h = size.height.coerceAtLeast(1f)
+                val radiusPx = 10.dp.toPx()
+                val strokePx = if (isGlassOff) 0.75.dp.toPx() else 0.65.dp.toPx()
+                val halfStroke = strokePx * 0.5f
+
+                val fillPath = Path().also {
+                    buildIosContinuousRoundedRectPath(
+                        outPath = it,
+                        left = 0f,
+                        top = 0f,
+                        right = w,
+                        bottom = h,
+                        topLeftRadius = radiusPx,
+                    )
+                }
+                val rimPath = Path().also {
+                    buildIosContinuousRoundedRectPath(
+                        outPath = it,
+                        left = halfStroke,
+                        top = halfStroke,
+                        right = (w - halfStroke).coerceAtLeast(halfStroke + 1f),
+                        bottom = (h - halfStroke).coerceAtLeast(halfStroke + 1f),
+                        topLeftRadius = (radiusPx - halfStroke).coerceAtLeast(2f),
+                    )
+                }
+
+                if (isGlassOff) {
+                    val solidFill = colors.primaryContainer
+                    val solidBorder = colors.cardBorder
+                    onDrawBehind {
+                        drawPath(path = fillPath, color = solidFill)
+                        drawPath(
+                            path = rimPath,
+                            color = solidBorder,
+                            style = Stroke(width = strokePx),
+                        )
+                    }
+                } else {
+                    val pillTint = if (isNight) lerp(colors.primary, Color.White, 0.14f) else colors.primary
+                    val bodyBrush = if (isClearHighlight) {
+                        if (isNight) {
+                            Brush.verticalGradient(
+                                0f to Color.White.copy(alpha = 0.22f),
+                                0.52f to Color(0xFFCBD5E1).copy(alpha = 0.11f),
+                                1f to Color.White.copy(alpha = 0.16f),
+                            )
+                        } else {
+                            Brush.verticalGradient(
+                                0f to Color.White.copy(alpha = 0.80f),
+                                0.52f to Color(0xFFE6ECF5).copy(alpha = 0.58f),
+                                1f to Color.White.copy(alpha = 0.72f),
+                            )
+                        }
+                    } else {
+                        Brush.verticalGradient(
+                            0f to pillTint.copy(alpha = (if (isNight) 72f else 44f) / 255f),
+                            0.55f to pillTint.copy(alpha = (if (isNight) 46f else 26f) / 255f),
+                            1f to pillTint.copy(alpha = (if (isNight) 62f else 36f) / 255f),
+                        )
+                    }
+                    val rimBrush = if (isClearHighlight) {
+                        if (isNight) {
+                            Brush.linearGradient(
+                                0f to Color.White.copy(alpha = 0.48f),
+                                0.5f to Color(0xFFCBD5E1).copy(alpha = 0.22f),
+                                1f to Color.White.copy(alpha = 0.34f),
+                                start = Offset.Zero,
+                                end = Offset(w, h),
+                            )
+                        } else {
+                            Brush.linearGradient(
+                                0f to Color.White.copy(alpha = 0.92f),
+                                0.5f to Color(0xFF475569).copy(alpha = 0.26f),
+                                1f to Color.White.copy(alpha = 0.76f),
+                                start = Offset.Zero,
+                                end = Offset(w, h),
+                            )
+                        }
+                    } else {
+                        Brush.linearGradient(
+                            0f to lerp(pillTint, Color.White, 0.45f).copy(alpha = if (isNight) 0.52f else 0.42f),
+                            0.5f to pillTint.copy(alpha = if (isNight) 0.26f else 0.18f),
+                            1f to lerp(pillTint, Color.White, 0.30f).copy(alpha = if (isNight) 0.40f else 0.30f),
+                            start = Offset.Zero,
+                            end = Offset(w, h),
+                        )
+                    }
+                    onDrawBehind {
+                        drawPath(path = fillPath, brush = bodyBrush)
+                        drawPath(
+                            path = rimPath,
+                            brush = rimBrush,
+                            style = Stroke(width = strokePx),
+                        )
+                    }
+                }
+            }
             .padding(horizontal = 7.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -636,14 +781,27 @@ private fun ProfileCardMenuButton(
         colors.textSecondary
     }
 
+    // 外层 48dp 独立触控热区并拦截点击，避免单手点“⋯”稍微偏出就误触发激活配置；内层维持 32dp 精致圆球
     Box(
         modifier = Modifier
-            .size(32.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .drawWithCache {
+            .size(48.dp)
+            .focusable(interactionSource = interactionSource)
+            .clickable(
+                role = Role.Button,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .drawWithCache {
                 val w = size.width.coerceAtLeast(1f)
                 val h = size.height.coerceAtLeast(1f)
                 val rimWidthPx = 1.dp.toPx()
@@ -729,35 +887,47 @@ private fun ProfileCardMenuButton(
                     }
                 }
             }
-            .clip(CircleShape)
-            .clickable(
-                role = Role.Button,
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_baseline_more_vert),
-            contentDescription = stringResource(R.string.more),
-            tint = iconTint,
-            modifier = Modifier.size(16.dp),
-        )
+            .clip(CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_baseline_more_vert),
+                contentDescription = stringResource(R.string.more),
+                tint = iconTint,
+                modifier = Modifier.size(16.dp),
+            )
+        }
     }
 }
 
 /**
- * 底部订阅流量（粗体已用 + 总量）、到期时间与 6dp 圆角细进度条。
+ * 底部订阅流量（粗体已用 + 总量）、到期时间与 6dp 圆角细进度条：
+ * - 流量 >=85% 琥珀警告、>=100% 红色超额警示；
+ * - 到期时间 <=7 天琥珀临期提醒、已过期红色高亮提醒。
  */
 @Composable
 private fun ProfileSubscriptionSection(
     profile: ProfileCardUiModel,
+    currentTimeMillis: Long,
     useGlassVisual: Boolean,
 ) {
     val context = LocalContext.current
     val colors = ClashLiquidTheme.colors
     val isNight = LocalIsNight.current
+
+    val usageRatio = if (profile.hasTotal) {
+        profile.usedBytes.toDouble() / profile.total.toDouble()
+    } else {
+        0.0
+    }
+    val isTrafficOverLimit = profile.hasTotal && usageRatio >= TrafficOverLimitRatio
+    val isTrafficNearLimit = profile.hasTotal && !isTrafficOverLimit && usageRatio >= TrafficNearLimitRatio
+    val trafficEmphasisColor = when {
+        isTrafficOverLimit -> colors.error
+        isTrafficNearLimit -> colors.delayMedium
+        else -> colors.textPrimary
+    }
+    val trafficBaseColor = if (isTrafficOverLimit) colors.error else colors.textSecondary
 
     val showTrafficText = profile.hasTotal || profile.hasUsed
     val styledTraffic = remember(
@@ -765,7 +935,8 @@ private fun ProfileSubscriptionSection(
         profile.usedBytes,
         profile.total,
         profile.hasTotal,
-        colors.textPrimary,
+        isTrafficOverLimit,
+        trafficEmphasisColor,
     ) {
         if (!showTrafficText) {
             null
@@ -775,14 +946,56 @@ private fun ProfileSubscriptionSection(
                 usedBytes = profile.usedBytes,
                 totalBytes = profile.total,
                 hasTotal = profile.hasTotal,
-                emphasisColor = colors.textPrimary,
+                isOverLimit = isTrafficOverLimit,
+                emphasisColor = trafficEmphasisColor,
             )
         }
     }
 
-    val expireText = remember(context, profile.expire, profile.hasExpire) {
-        if (profile.hasExpire) formatProfileExpireDate(context, profile.expire) else null
+    val expireMillis = remember(profile.expire, profile.hasExpire) {
+        if (!profile.hasExpire) {
+            null
+        } else if (profile.expire < 10_000_000_000L) {
+            profile.expire * 1000L
+        } else {
+            profile.expire
+        }
     }
+    val remainingMillis = expireMillis?.let { it - currentTimeMillis }
+    val isExpired = remainingMillis != null && remainingMillis <= 0L
+    val isExpiringSoon = remainingMillis != null &&
+        remainingMillis > 0L &&
+        remainingMillis <= ExpireSoonThresholdMillis
+
+    val expireText = remember(context, expireMillis, isExpired, isExpiringSoon, remainingMillis) {
+        if (expireMillis == null || remainingMillis == null) {
+            null
+        } else {
+            when {
+                isExpired -> {
+                    val dateText = Date(expireMillis).format(
+                        context = context,
+                        includeDate = true,
+                        includeTime = false,
+                    )
+                    context.getString(R.string.profile_expired_on, dateText)
+                }
+                isExpiringSoon -> {
+                    val daysLeft = ((remainingMillis + MillisPerDay - 1L) / MillisPerDay)
+                        .coerceIn(1L, 7L)
+                        .toInt()
+                    context.getString(R.string.profile_expire_soon_days, daysLeft)
+                }
+                else -> formatProfileExpireDate(context, profile.expire)
+            }
+        }
+    }
+    val expireColor = when {
+        isExpired -> colors.error
+        isExpiringSoon -> colors.delayMedium
+        else -> colors.textSecondary
+    }
+    val expireFontWeight = if (isExpired || isExpiringSoon) FontWeight.SemiBold else FontWeight.Normal
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -792,7 +1005,7 @@ private fun ProfileSubscriptionSection(
             if (styledTraffic != null) {
                 Text(
                     text = styledTraffic,
-                    color = colors.textSecondary,
+                    color = trafficBaseColor,
                     fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -805,8 +1018,9 @@ private fun ProfileSubscriptionSection(
                 }
                 Text(
                     text = expireText,
-                    color = colors.textSecondary,
+                    color = expireColor,
                     fontSize = 11.5.sp,
+                    fontWeight = expireFontWeight,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -814,9 +1028,7 @@ private fun ProfileSubscriptionSection(
         }
 
         if (profile.hasTotal) {
-            val fraction = (profile.usedBytes.toDouble() / profile.total.toDouble())
-                .toFloat()
-                .coerceIn(0f, 1f)
+            val fraction = usageRatio.toFloat().coerceIn(0f, 1f)
             val trackColor = when {
                 !useGlassVisual -> colors.surfaceVariant
                 isNight -> Color.White.copy(alpha = 42f / 255f)
@@ -824,6 +1036,8 @@ private fun ProfileSubscriptionSection(
                 else -> Color.Black.copy(alpha = 26f / 255f)
             }
             val indicatorColor = when {
+                isTrafficOverLimit -> colors.error
+                isTrafficNearLimit -> colors.delayMedium
                 profile.active && isNight -> lerp(colors.primary, Color.White, 0.24f)
                 !profile.active && useGlassVisual ->
                     colors.primary.copy(alpha = (if (isNight) 196f else 220f) / 255f)
@@ -834,7 +1048,10 @@ private fun ProfileSubscriptionSection(
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp),
+                    .height(6.dp)
+                    .semantics {
+                        progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                    },
             ) {
                 val corner = CornerRadius(size.height * 0.5f, size.height * 0.5f)
                 drawRoundRect(
@@ -859,57 +1076,44 @@ private fun buildStyledTrafficText(
     usedBytes: Long,
     totalBytes: Long,
     hasTotal: Boolean,
+    isOverLimit: Boolean,
     emphasisColor: Color,
 ): AnnotatedString {
     val usedText = usedBytes.toBytesString()
-    val fullText = if (hasTotal) {
+    val baseText = if (hasTotal) {
         context.getString(R.string.profile_traffic_used_of_total, usedText, totalBytes.toBytesString())
     } else {
         context.getString(R.string.profile_traffic_used_only, usedText)
     }
+    val overLimitSuffix = if (isOverLimit) {
+        " · ${context.getString(R.string.profile_traffic_over_limit)}"
+    } else {
+        ""
+    }
+    val fullText = baseText + overLimitSuffix
 
     val startIndex = fullText.indexOf(usedText)
-    if (startIndex < 0) {
-        return AnnotatedString(fullText)
-    }
-
     return buildAnnotatedString {
         append(fullText)
-        addStyle(
-            style = SpanStyle(
-                fontWeight = FontWeight.Bold,
-                color = emphasisColor,
-            ),
-            start = startIndex,
-            end = startIndex + usedText.length,
-        )
+        if (startIndex >= 0) {
+            addStyle(
+                style = SpanStyle(
+                    fontWeight = FontWeight.Bold,
+                    color = emphasisColor,
+                ),
+                start = startIndex,
+                end = startIndex + usedText.length,
+            )
+        }
+        if (overLimitSuffix.isNotEmpty()) {
+            addStyle(
+                style = SpanStyle(
+                    fontWeight = FontWeight.SemiBold,
+                    color = emphasisColor,
+                ),
+                start = baseText.length,
+                end = fullText.length,
+            )
+        }
     }
-}
-
-/**
- * 4 段对称三次贝塞尔曲线构建苹果连续圆角（Squircle）路径（供配置激活徽章与删除危险徽章共享）。
- */
-internal fun buildProfileSquirclePath(
-    path: Path,
-    left: Float,
-    top: Float,
-    right: Float,
-    bottom: Float,
-    cornerRadius: Float,
-) {
-    val maxR = min(right - left, bottom - top) * 0.5f
-    val corner = cornerRadius.coerceIn(0f, maxR)
-    val lead = (corner * 1.28f).coerceAtMost(maxR)
-    val handle = corner * 0.56f
-
-    path.moveTo(left + lead, top)
-    path.lineTo(right - lead, top)
-    path.cubicTo(right - handle, top, right, top + handle, right, top + lead)
-    path.lineTo(right, bottom - lead)
-    path.cubicTo(right, bottom - handle, right - handle, bottom, right - lead, bottom)
-    path.lineTo(left + lead, bottom)
-    path.cubicTo(left + handle, bottom, left, bottom - handle, left, bottom - lead)
-    path.lineTo(left, top + lead)
-    path.cubicTo(left, top + handle, left + handle, top, left + lead, top)
-    path.close()
 }

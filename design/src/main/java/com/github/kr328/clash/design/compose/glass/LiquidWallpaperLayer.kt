@@ -1,147 +1,37 @@
 package com.github.kr328.clash.design.compose.glass
 
-import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
-import com.github.kr328.clash.design.compose.theme.LocalAppBackground
-import com.github.kr328.clash.design.compose.theme.LocalBackgroundVersion
 import com.github.kr328.clash.design.compose.theme.LocalContentBackdrop
 import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
 import com.github.kr328.clash.design.compose.theme.LocalWallBackdrop
-import com.github.kr328.clash.design.model.AppBackground
-import com.github.kr328.clash.design.util.AppBackgroundManager
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.emptyBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlin.math.max
 
 /**
- * 内存级相册壁纸 `ImageBitmap` LRU 缓存（最多保留 2 组 `(version, maxEdgePx)` 清晰原图条目），
- * 全应用零模糊，直接使用清晰原图并在版本升级后自动清理旧图。
- */
-private object WallpaperBitmapCache {
-    private const val MAX_ENTRIES = 2
-
-    private data class CacheKey(
-        val version: Long,
-        val maxEdgePx: Int,
-    )
-
-    private val lock = Any()
-    private val cache = object : LinkedHashMap<CacheKey, ImageBitmap>(4, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CacheKey, ImageBitmap>?): Boolean {
-            return size > MAX_ENTRIES
-        }
-    }
-
-    fun peek(version: Long, maxEdgePx: Int): ImageBitmap? {
-        synchronized(lock) {
-            return cache[CacheKey(version, maxEdgePx)]
-        }
-    }
-
-    fun load(
-        context: Context,
-        version: Long,
-        maxEdgePx: Int,
-    ): ImageBitmap? {
-        val key = CacheKey(version, maxEdgePx)
-        synchronized(lock) {
-            cache[key]?.let { return it }
-        }
-
-        val decodedBitmap = decodeScreenAwareRawBitmap(context, version, maxEdgePx)
-        val imageBitmap = decodedBitmap?.asImageBitmap()
-        synchronized(lock) {
-            // 新裁剪版本号落地时主动淘汰旧版本条目，防止过期大图滞留内存
-            val iterator = cache.entries.iterator()
-            while (iterator.hasNext()) {
-                if (iterator.next().key.version != version) {
-                    iterator.remove()
-                }
-            }
-            if (imageBitmap != null) {
-                cache[key] = imageBitmap
-            }
-        }
-        return imageBitmap
-    }
-
-    private fun decodeScreenAwareRawBitmap(
-        context: Context,
-        version: Long,
-        maxEdgePx: Int,
-    ): Bitmap? {
-        val file = AppBackgroundManager.getCustomImageFile(context)
-        if (!file.isFile || file.length() <= 0L) return null
-
-        return try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file.absolutePath, bounds)
-            val srcMax = max(bounds.outWidth, bounds.outHeight)
-            if (srcMax <= 0) return null
-
-            val targetEdge = maxEdgePx.coerceIn(720, 1600)
-            var sampleSize = 1
-            while (srcMax / (sampleSize * 2) >= targetEdge) {
-                sampleSize *= 2
-            }
-
-            if (sampleSize == 1) {
-                AppBackgroundManager.getRawCustomBitmap(context, version)
-            } else {
-                BitmapFactory.decodeFile(
-                    file.absolutePath,
-                    BitmapFactory.Options().apply {
-                        inSampleSize = sampleSize
-                        inPreferredConfig = Bitmap.Config.ARGB_8888
-                    }
-                )
-            }
-        } catch (_: Throwable) {
-            AppBackgroundManager.getRawCustomBitmap(context, version)
-        }
-    }
-}
-
-/**
  * 全屏全局壁纸层（Layer 0）：
- * - 支持默认纯净无色液态背景（中性渐变与柔和环境光晕）及相册自定义清晰原图；
+ * - 统一渲染默认纯净无色液态背景（中性渐变与柔和环境光晕）；
  * - 若传入 [wallBackdrop]，自动挂载 `Modifier.layerBackdrop(wallBackdrop)` 供上层卡片光学折射采样。
  */
 @Composable
 fun LiquidWallpaperLayer(
     modifier: Modifier = Modifier,
-    background: AppBackground = LocalAppBackground.current,
     isNight: Boolean = LocalIsNight.current,
-    backgroundVersion: Long = LocalBackgroundVersion.current,
     frostedForTextPage: Boolean = false,
     wallBackdrop: LayerBackdrop? = null,
 ) {
@@ -155,86 +45,9 @@ fun LiquidWallpaperLayer(
     Box(
         modifier = backdropModifier.background(windowBgColor)
     ) {
-        when (background) {
-            AppBackground.CustomImage -> {
-                CustomPhotoWallpaper(
-                    isNight = isNight,
-                    backgroundVersion = backgroundVersion,
-                    frostedForTextPage = frostedForTextPage,
-                )
-            }
-
-            AppBackground.Default -> {
-                DefaultLiquidWallpaper(
-                    isNight = isNight,
-                    frostedForTextPage = frostedForTextPage,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CustomPhotoWallpaper(
-    isNight: Boolean,
-    backgroundVersion: Long,
-    frostedForTextPage: Boolean,
-) {
-    val context = LocalContext.current
-    val configuration = LocalConfiguration.current
-    val density = LocalDensity.current
-    val screenMaxEdgePx = remember(configuration.screenWidthDp, configuration.screenHeightDp, density) {
-        with(density) {
-            max(configuration.screenWidthDp.dp.roundToPx(), configuration.screenHeightDp.dp.roundToPx())
-                .coerceAtLeast(1080)
-        }
-    }
-
-    val initialCached = remember(backgroundVersion, screenMaxEdgePx) {
-        WallpaperBitmapCache.peek(backgroundVersion, screenMaxEdgePx)
-    }
-    val imageBitmap by produceState(
-        initialValue = initialCached,
-        keys = arrayOf<Any>(backgroundVersion, screenMaxEdgePx),
-    ) {
-        val cached = WallpaperBitmapCache.peek(
-            version = backgroundVersion,
-            maxEdgePx = screenMaxEdgePx,
-        )
-        if (cached != null) {
-            value = cached
-        } else {
-            value = withContext(Dispatchers.IO) {
-                WallpaperBitmapCache.load(
-                    context = context.applicationContext,
-                    version = backgroundVersion,
-                    maxEdgePx = screenMaxEdgePx,
-                )
-            }
-        }
-    }
-
-    // 中性透明日夜薄纱（零模糊）：既保留原图清晰细节，又让前景文字在浅/深模式下自然可读
-    val veilColor = remember(frostedForTextPage, isNight) {
-        when {
-            frostedForTextPage && isNight -> Color(0xB40B0E14)
-            frostedForTextPage && !isNight -> Color(0xA6F4F7FA)
-            isNight -> Color(0x5C0B0E14)
-            else -> Color(0x34F4F7FA)
-        }
-    }
-
-    imageBitmap?.let { bitmap ->
-        Image(
-            bitmap = bitmap,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(veilColor)
+        DefaultLiquidWallpaper(
+            isNight = isNight,
+            frostedForTextPage = frostedForTextPage,
         )
     }
 }
@@ -244,8 +57,13 @@ private fun DefaultLiquidWallpaper(
     isNight: Boolean,
     frostedForTextPage: Boolean,
 ) {
+    // 浅色与暗黑模式下的中性背景渐变色板（左上到右下）
     val paletteColors = remember(isNight) {
-        AppBackground.Default.paletteColors(isNight).map { Color(it) }
+        if (isNight) {
+            listOf(Color(0xFF12161F), Color(0xFF19202C), Color(0xFF0B0E14))
+        } else {
+            listOf(Color(0xFFE4EAF2), Color(0xFFF5F7FA), Color(0xFFDCE3EE))
+        }
     }
     if (paletteColors.isEmpty()) return
 

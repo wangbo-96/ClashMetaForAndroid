@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -18,11 +19,14 @@ import com.github.kr328.clash.common.Global
 import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.common.util.grantPermissions
 import com.github.kr328.clash.core.model.FetchStatus
+import com.github.kr328.clash.core.model.Provider
 import com.github.kr328.clash.design.R as DesignR
 import com.github.kr328.clash.design.compose.components.LiquidTextInputResult
 import com.github.kr328.clash.design.compose.dialog.AlertDialogAction
 import com.github.kr328.clash.design.compose.dialog.showLiquidAlertDialog
 import com.github.kr328.clash.design.compose.dialog.withLiquidModalHost
+import com.github.kr328.clash.design.compose.dialog.withLiquidProgressDialog
+import com.github.kr328.clash.design.compose.screen.files.FileBreadcrumbSegment
 import com.github.kr328.clash.design.compose.screen.providers.ProviderItemUiState
 import com.github.kr328.clash.design.dialog.ModelProgressBarConfigure
 import com.github.kr328.clash.design.dialog.requestModelTextInput
@@ -46,6 +50,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -55,6 +61,68 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 // ==================== NewProfile ====================
+
+/**
+ * 解析扫码或剪贴板导入文本后得到的订阅链接与可选配置名称。
+ */
+data class ParsedProfileImportLink(
+    val url: String,
+    val name: String? = null,
+)
+
+private val SupportedImportDeepLinkSchemes = setOf("clash", "clashmeta", "mihomo")
+private val UnencodedInstallUrlRegex = Regex("(?:^|&)url=(https?://.*)", RegexOption.IGNORE_CASE)
+private val IllegalFileNameCharRegex = Regex("[*&%:/\\\\\\r\\n]+")
+
+/**
+ * 解析扫码或剪贴板中的订阅配置链接：
+ * - 直接 `http://` / `https://` 链接原样提取；
+ * - `clash://install-config?url=...&name=...`（兼容 `clashmeta://` 与 `mihomo://`）提取 `url` 与可选 `name`；
+ * - 兼容部分面板未对 `url` 参数做百分号编码、导致其中夹带 `&` 查询参数的场景；
+ * - 无效链接返回 `null`。
+ */
+fun parseProfileImportLink(raw: String): ParsedProfileImportLink? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+
+    if (ValidatorHttpUrl(trimmed)) {
+        return ParsedProfileImportLink(url = trimmed, name = null)
+    }
+
+    val uri = runCatching { Uri.parse(trimmed) }.getOrNull() ?: return null
+    val scheme = uri.scheme?.lowercase() ?: return null
+    if (scheme !in SupportedImportDeepLinkSchemes) return null
+
+    val hostMatches = uri.host.equals("install-config", ignoreCase = true)
+    val pathMatches = uri.path?.trim('/')?.equals("install-config", ignoreCase = true) == true
+    if (!hostMatches && !pathMatches) return null
+
+    val encodedQuery = uri.encodedQuery.orEmpty()
+    val unencodedMatch = UnencodedInstallUrlRegex.find(encodedQuery)
+    val extractedUrl = if (unencodedMatch != null) {
+        // 兼容未编码的 url=https://a.com/sub?a=1&b=2&name=Airport，截断尾部 &name= 参数
+        val candidate = unencodedMatch.groupValues[1]
+        val nameMarkerIndex = candidate.indexOf("&name=", ignoreCase = true)
+        if (nameMarkerIndex >= 0) {
+            candidate.substring(0, nameMarkerIndex).trim()
+        } else {
+            candidate.trim()
+        }
+    } else {
+        uri.getQueryParameter("url")?.trim().orEmpty()
+    }
+
+    if (!ValidatorHttpUrl(extractedUrl)) return null
+
+    val extractedName = uri.getQueryParameter("name")
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
+
+    return ParsedProfileImportLink(
+        url = extractedUrl,
+        name = extractedName,
+    )
+}
 
 class NewProfileViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext: Application = application
@@ -99,14 +167,21 @@ class NewProfileViewModel(application: Application) : AndroidViewModel(applicati
 
     fun createQrProfile(
         url: String,
+        name: String? = null,
         onCreated: (UUID) -> Unit,
     ) {
+        val parsed = parseProfileImportLink(url)
+        val resolvedUrl = parsed?.url ?: url.trim()
+        val resolvedName = name?.trim()?.takeIf { it.isNotBlank() }
+            ?: parsed?.name?.takeIf { it.isNotBlank() }
+            ?: appContext.getString(DesignR.string.new_profile)
+
         viewModelScope.launch {
             val uuid = withProfile {
                 create(
                     type = Profile.Type.Url,
-                    name = appContext.getString(DesignR.string.new_profile),
-                    source = url,
+                    name = resolvedName,
+                    source = resolvedUrl,
                 )
             }
             onCreated(uuid)
@@ -169,13 +244,20 @@ class PropertiesViewModel(
 
     private var canceledOrCleared: Boolean = false
     private var loaded: Boolean = false
+    private var visitedFiles: Boolean = false
 
     val hasUnsavedChanges: Boolean
         get() {
             val orig = originalProfile
             val cur = profile
-            return orig != null && cur != null && orig != cur
+            val fieldChanged = orig != null && cur != null && orig != cur
+            // 新建未提交配置（如扫码/外部导入）或进入文件管理改过配置时，按返回同样需要二次确认避免误丢数据
+            return fieldChanged || (loaded && (fromCreate || visitedFiles))
         }
+
+    fun markFilesVisited() {
+        visitedFiles = true
+    }
 
     init {
         val uuid = profileUuid
@@ -183,7 +265,13 @@ class PropertiesViewModel(
             shouldClose = true
         } else {
             viewModelScope.launch {
-                val found = withProfile { queryByUUID(uuid) }
+                val found = try {
+                    withProfile { queryByUUID(uuid) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
                 if (found == null) {
                     shouldClose = true
                 } else {
@@ -222,7 +310,7 @@ class PropertiesViewModel(
             val name = activityContext.requestModelTextInput(
                 initial = initial.name,
                 title = activityContext.getText(DesignR.string.name),
-                hint = activityContext.getText(DesignR.string.properties),
+                hint = activityContext.getText(DesignR.string.profile_name),
                 error = activityContext.getText(DesignR.string.should_not_be_blank),
                 validator = ValidatorNotBlank,
             )
@@ -360,14 +448,38 @@ class PropertiesViewModel(
     ) {
         try {
             processing = true
-            activityContext.withModelProgressBar {
+            var runningJob: Job? = null
+            var userCancelled = false
+            activityContext.withLiquidProgressDialog(
+                cancelText = activityContext.getString(DesignR.string.cancel),
+                onCancel = {
+                    userCancelled = true
+                    runningJob?.cancel()
+                },
+            ) {
                 configure {
                     isIndeterminate = true
                     text = appContext.getString(DesignR.string.initializing)
                 }
-                executeTask { status ->
-                    configure {
-                        applyFrom(status)
+                coroutineScope {
+                    if (userCancelled) {
+                        throw CancellationException("Commit cancelled")
+                    }
+                    val job = launch {
+                        executeTask { status ->
+                            configure {
+                                applyFrom(status)
+                            }
+                        }
+                    }
+                    runningJob = job
+                    if (userCancelled) {
+                        job.cancel()
+                    }
+                    job.join()
+                    // 用户主动取消子任务时 job.join() 会正常返回，必须显式抛出 CancellationException 避免误触发 onCommitted()
+                    if (userCancelled || job.isCancelled) {
+                        throw CancellationException("Commit cancelled")
                     }
                 }
             }
@@ -422,10 +534,17 @@ class FilesViewModel(
     private val route = savedStateHandle.toRoute<AppRoute.Files>()
     private val profileUuid: UUID? = runCatching { UUID.fromString(route.uuid) }.getOrNull()
     private val rootDocId: String = route.uuid
+    private val rootSegment = FileBreadcrumbSegment(
+        id = rootDocId,
+        name = application.getString(DesignR.string.files_root_dir),
+    )
     private val client = FilesClient(application)
-    private val dirStack = ArrayDeque<String>()
+    private val dirStack = ArrayDeque<FileBreadcrumbSegment>()
 
     var files by mutableStateOf<List<File>>(emptyList())
+        private set
+
+    var breadcrumbs by mutableStateOf<List<FileBreadcrumbSegment>>(listOf(rootSegment))
         private set
 
     var currentInBaseDir by mutableStateOf(true)
@@ -448,7 +567,13 @@ class FilesViewModel(
             shouldClose = true
         } else {
             viewModelScope.launch {
-                val profile = withProfile { queryByUUID(uuid) }
+                val profile = try {
+                    withProfile { queryByUUID(uuid) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
                 if (profile == null) {
                     shouldClose = true
                     return@launch
@@ -479,15 +604,37 @@ class FilesViewModel(
     }
 
     fun openDirectory(file: File) {
-        dirStack.addLast(file.id)
+        dirStack.addLast(FileBreadcrumbSegment(id = file.id, name = file.name))
+        syncBreadcrumbs()
         viewModelScope.launch { fetchCurrentDir() }
     }
 
     fun popDirectory(): Boolean {
         if (dirStack.isEmpty()) return false
         dirStack.removeLast()
+        syncBreadcrumbs()
         viewModelScope.launch { fetchCurrentDir() }
         return true
+    }
+
+    /**
+     * 通过顶部面包屑一键跳转至任意上级目录（`index == 0` 回到配置根目录）。
+     */
+    fun navigateToBreadcrumb(index: Int) {
+        if (index < 0 || index > dirStack.size) return
+        if (index == dirStack.size) return
+        while (dirStack.size > index) {
+            dirStack.removeLast()
+        }
+        syncBreadcrumbs()
+        viewModelScope.launch { fetchCurrentDir() }
+    }
+
+    private fun syncBreadcrumbs() {
+        breadcrumbs = buildList(dirStack.size + 1) {
+            add(rootSegment)
+            addAll(dirStack)
+        }
     }
 
     fun buildOpenFileIntent(file: File): Intent {
@@ -496,10 +643,30 @@ class FilesViewModel(
             .grantPermissions()
     }
 
-    fun deleteFile(file: File, onError: (Throwable) -> Unit) {
+    fun deleteFile(
+        activityContext: Context,
+        file: File,
+        onSuccess: (String) -> Unit = {},
+        onError: (Throwable) -> Unit,
+    ) {
         viewModelScope.launch {
+            val messageRes = if (file.isDirectory) {
+                DesignR.string.delete_directory_message
+            } else {
+                DesignR.string.delete_file_message
+            }
+            val confirmed = activityContext.showLiquidAlertDialog(
+                title = activityContext.getString(DesignR.string.delete_file_title),
+                message = activityContext.getString(messageRes, file.name),
+                positiveText = activityContext.getString(DesignR.string.delete),
+                negativeText = activityContext.getString(DesignR.string.cancel),
+                cancelable = true,
+            ) == AlertDialogAction.Positive
+            if (!confirmed) return@launch
+
             try {
                 client.deleteDocument(file.id)
+                onSuccess(appContext.getString(DesignR.string.file_deleted_toast, file.name))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -510,12 +677,18 @@ class FilesViewModel(
         }
     }
 
-    fun renameFile(activityContext: Context, file: File, onError: (Throwable) -> Unit) {
+    fun renameFile(
+        activityContext: Context,
+        file: File,
+        onSuccess: (String) -> Unit = {},
+        onError: (Throwable) -> Unit,
+    ) {
         viewModelScope.launch {
             try {
                 val newName = requestFileName(activityContext, file.name) ?: return@launch
                 if (newName != file.name) {
                     client.renameDocument(file.id, newName)
+                    onSuccess(appContext.getString(DesignR.string.file_renamed_toast, newName))
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -531,17 +704,20 @@ class FilesViewModel(
         activityContext: Context,
         targetFile: File?,
         uri: Uri,
+        onSuccess: (String) -> Unit = {},
         onError: (Throwable) -> Unit,
     ) {
         viewModelScope.launch {
             try {
                 if (targetFile == null) {
-                    val parentId = dirStack.lastOrNull() ?: return@launch
-                    val defaultName = uri.fileName ?: "File"
+                    val parentId = dirStack.lastOrNull()?.id ?: return@launch
+                    val defaultName = resolveImportedFileName(uri)
                     val name = requestFileName(activityContext, defaultName) ?: return@launch
                     client.importDocument(parentId, uri, name)
+                    onSuccess(appContext.getString(DesignR.string.file_imported_toast, name))
                 } else {
                     client.copyDocument(targetFile.id, uri)
+                    onSuccess(appContext.getString(DesignR.string.file_imported_toast, targetFile.name))
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -553,10 +729,16 @@ class FilesViewModel(
         }
     }
 
-    fun exportFile(file: File, uri: Uri, onError: (Throwable) -> Unit) {
+    fun exportFile(
+        file: File,
+        uri: Uri,
+        onSuccess: (String) -> Unit = {},
+        onError: (Throwable) -> Unit,
+    ) {
         viewModelScope.launch {
             try {
                 client.copyDocument(uri, file.id)
+                onSuccess(appContext.getString(DesignR.string.file_exported))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -564,6 +746,48 @@ class FilesViewModel(
             } finally {
                 fetchCurrentDir()
             }
+        }
+    }
+
+    /**
+     * 在 IO 线程优先查询 SAF `OpenableColumns.DISPLAY_NAME` 获取真实文件名，并清洗 `%`/`:`/`/` 等非法字符，
+     * 避免 Android 下载目录的 `msf%3A...` 原始路径直接触发文件名校验失败。
+     */
+    private suspend fun resolveImportedFileName(uri: Uri): String = withContext(Dispatchers.IO) {
+        val displayName = runCatching {
+            appContext.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (nameIndex >= 0 && cursor.moveToFirst()) {
+                    cursor.getString(nameIndex)
+                } else {
+                    null
+                }
+            }
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+
+        val rawName = displayName
+            ?: uri.fileName?.let { runCatching { Uri.decode(it) }.getOrDefault(it) }
+            ?: "file"
+
+        sanitizeImportedFileName(rawName)
+    }
+
+    private fun sanitizeImportedFileName(rawName: String): String {
+        val baseName = rawName.substringAfterLast('/').substringAfterLast('\\')
+        val cleaned = baseName
+            .replace(IllegalFileNameCharRegex, "_")
+            .trim()
+            .trim('.')
+        return if (cleaned.isNotBlank() && ValidatorFileName(cleaned)) {
+            cleaned
+        } else {
+            "file"
         }
     }
 
@@ -599,7 +823,7 @@ class FilesViewModel(
     }
 
     private suspend fun fetchCurrentDir() {
-        val documentId = dirStack.lastOrNull() ?: rootDocId
+        val documentId = dirStack.lastOrNull()?.id ?: rootDocId
         val list = try {
             if (dirStack.isEmpty()) {
                 val baseList = client.list(documentId)
@@ -613,6 +837,7 @@ class FilesViewModel(
         }
         files = list
         currentInBaseDir = dirStack.isEmpty()
+        syncBreadcrumbs()
         currentTimeMs = System.currentTimeMillis()
     }
 
@@ -664,13 +889,11 @@ class ProvidersViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun updateItem(index: Int, onError: (String) -> Unit) {
         val current = items.getOrNull(index) ?: return
-        if (current.provider.vehicleType == com.github.kr328.clash.core.model.Provider.VehicleType.Inline || current.updating) {
+        if (current.provider.vehicleType == Provider.VehicleType.Inline || current.updating) {
             return
         }
 
-        val mutable = items.toMutableList()
-        mutable[index] = current.copy(updating = true)
-        items = mutable
+        updateProviderState(current.provider) { it.copy(updating = true, errorMessage = null) }
 
         viewModelScope.launch {
             try {
@@ -678,43 +901,108 @@ class ProvidersViewModel(application: Application) : AndroidViewModel(applicatio
                     updateProvider(current.provider.type, current.provider.name)
                 }
                 val now = System.currentTimeMillis()
-                val updated = items.toMutableList()
-                val curIdx = updated.indexOfFirst {
-                    it.provider.name == current.provider.name && it.provider.type == current.provider.type
-                }
-                if (curIdx in updated.indices) {
-                    updated[curIdx] = updated[curIdx].copy(updatedAt = now, updating = false)
-                    items = updated
+                updateProviderState(current.provider) {
+                    it.copy(updatedAt = now, updating = false, errorMessage = null)
                 }
                 currentTimeMs = now
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                val reason = e.message?.takeIf { it.isNotBlank() }
+                    ?: appContext.getString(DesignR.string.error)
+                updateProviderState(current.provider) {
+                    it.copy(updating = false, errorMessage = reason)
+                }
                 onError(
                     appContext.getString(
                         DesignR.string.format_update_provider_failure,
                         current.provider.name,
-                        e.message,
+                        reason,
                     )
                 )
-                val updated = items.toMutableList()
-                val curIdx = updated.indexOfFirst {
-                    it.provider.name == current.provider.name && it.provider.type == current.provider.type
-                }
-                if (curIdx in updated.indices) {
-                    updated[curIdx] = updated[curIdx].copy(updating = false)
-                    items = updated
-                }
             }
         }
     }
 
-    fun updateAll(onError: (String) -> Unit) {
-        items.indices.forEach { index ->
-            val item = items[index]
-            if (item.provider.vehicleType != com.github.kr328.clash.core.model.Provider.VehicleType.Inline && !item.updating) {
-                updateItem(index, onError)
+    /**
+     * 并发更新全部非内联外部资源：每条失败原因持久保留在对应卡片上不清空，
+     * 并在全部结束后汇总提示成功与失败数量。
+     */
+    fun updateAll(
+        onSummary: (String) -> Unit = {},
+        onError: (String) -> Unit,
+    ) {
+        val targets = items.filter {
+            it.provider.vehicleType != Provider.VehicleType.Inline && !it.updating
+        }.map { it.provider }
+        if (targets.isEmpty()) return
+
+        targets.forEach { target ->
+            updateProviderState(target) { it.copy(updating = true, errorMessage = null) }
+        }
+
+        viewModelScope.launch {
+            val failures = coroutineScope {
+                targets.map { target ->
+                    async {
+                        try {
+                            withClash {
+                                updateProvider(target.type, target.name)
+                            }
+                            val now = System.currentTimeMillis()
+                            updateProviderState(target) {
+                                it.copy(updatedAt = now, updating = false, errorMessage = null)
+                            }
+                            currentTimeMs = now
+                            null
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            val reason = e.message?.takeIf { it.isNotBlank() }
+                                ?: appContext.getString(DesignR.string.error)
+                            updateProviderState(target) {
+                                it.copy(updating = false, errorMessage = reason)
+                            }
+                            target.name to reason
+                        }
+                    }
+                }.awaitAll().filterNotNull()
             }
+
+            val failureCount = failures.size
+            val successCount = targets.size - failureCount
+            if (failureCount == 0) {
+                onSummary(
+                    appContext.getString(
+                        DesignR.string.providers_update_all_success,
+                        successCount,
+                    )
+                )
+            } else {
+                val summary = appContext.getString(
+                    DesignR.string.providers_update_all_summary,
+                    successCount,
+                    failureCount,
+                )
+                val details = failures.joinToString("\n") { (name, reason) ->
+                    appContext.getString(DesignR.string.format_update_provider_failure, name, reason)
+                }
+                onError("$summary\n$details")
+            }
+        }
+    }
+
+    private fun updateProviderState(
+        target: Provider,
+        transform: (ProviderItemUiState) -> ProviderItemUiState,
+    ) {
+        val updated = items.toMutableList()
+        val curIdx = updated.indexOfFirst {
+            it.provider.name == target.name && it.provider.type == target.type
+        }
+        if (curIdx in updated.indices) {
+            updated[curIdx] = transform(updated[curIdx])
+            items = updated
         }
     }
 
@@ -729,6 +1017,7 @@ class ProvidersViewModel(application: Application) : AndroidViewModel(applicatio
                 provider = provider,
                 updatedAt = provider.updatedAt,
                 updating = false,
+                errorMessage = null,
             )
         }
         currentTimeMs = System.currentTimeMillis()

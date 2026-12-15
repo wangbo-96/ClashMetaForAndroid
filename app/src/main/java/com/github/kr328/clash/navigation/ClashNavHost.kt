@@ -1,24 +1,44 @@
 package com.github.kr328.clash.navigation
 
 import android.app.Activity
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.SystemClock
 import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -27,9 +47,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -45,9 +68,14 @@ import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.common.util.componentName
 import com.github.kr328.clash.core.model.TunnelState
 import com.github.kr328.clash.design.R as DesignR
+import com.github.kr328.clash.design.compose.components.LiquidCapsuleButton
+import com.github.kr328.clash.design.compose.components.LiquidGlassCard
 import com.github.kr328.clash.design.compose.components.LiquidToastHostState
+import com.github.kr328.clash.design.compose.components.LiquidTopBar
+import com.github.kr328.clash.design.compose.components.LocalLiquidModalHostState
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
+import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
 import com.github.kr328.clash.design.compose.screen.accesscontrol.AccessControlScreen
-import com.github.kr328.clash.design.compose.screen.background.BackgroundCropScreen
 import com.github.kr328.clash.design.compose.screen.background.BackgroundSettingsScreen
 import com.github.kr328.clash.design.compose.screen.crash.AppCrashedScreen
 import com.github.kr328.clash.design.compose.screen.files.FilesScreen
@@ -78,8 +106,7 @@ import com.github.kr328.clash.design.compose.screen.proxy.ProxyScreen
 import com.github.kr328.clash.design.compose.screen.proxy.ProxyScreenActions
 import com.github.kr328.clash.design.compose.screen.settings.SettingsRequest
 import com.github.kr328.clash.design.compose.screen.settings.SettingsScreen
-import com.github.kr328.clash.design.compose.theme.LocalAppBackground
-import com.github.kr328.clash.design.compose.theme.LocalBackgroundVersion
+import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.model.Behavior
 import com.github.kr328.clash.design.model.File
 import com.github.kr328.clash.design.model.ProfileProvider
@@ -98,8 +125,8 @@ import com.github.kr328.clash.ui.profile.FilesViewModel
 import com.github.kr328.clash.ui.profile.NewProfileViewModel
 import com.github.kr328.clash.ui.profile.PropertiesViewModel
 import com.github.kr328.clash.ui.profile.ProvidersViewModel
+import com.github.kr328.clash.ui.profile.parseProfileImportLink
 import com.github.kr328.clash.ui.settings.AccessControlViewModel
-import com.github.kr328.clash.ui.settings.BackgroundCropViewModel
 import com.github.kr328.clash.ui.settings.BackgroundSettingsViewModel
 import com.github.kr328.clash.ui.settings.MetaFeatureSettingsViewModel
 import com.github.kr328.clash.ui.settings.OverrideSettingsViewModel
@@ -108,8 +135,6 @@ import io.github.g00fy2.quickie.ScanQRCode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
-
-private const val KEY_CROP_APPLIED = "crop_applied"
 
 /**
  * 全应用单 Activity 类型安全导航图（承载 17 个 [AppRoute] / 全部 20 个界面）：
@@ -148,20 +173,28 @@ fun ClashNavHost(
         }
     }
 
+    // 使用柔和的减速曲线与 380ms 时长，避免页面切换和返回时出现闪入闪出的突兀感
+    val pageTransitionEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+    val pageSlideDurationMs = 380
+
     NavHost(
         navController = navController,
         startDestination = startDestination,
         enterTransition = {
-            fadeIn(tween(210)) + slideInHorizontally(tween(240)) { it / 8 }
+            fadeIn(tween(durationMillis = 300, easing = pageTransitionEasing)) +
+                slideInHorizontally(tween(durationMillis = pageSlideDurationMs, easing = pageTransitionEasing)) { it / 3 }
         },
         exitTransition = {
-            fadeOut(tween(160))
+            fadeOut(tween(durationMillis = 280, easing = pageTransitionEasing)) +
+                slideOutHorizontally(tween(durationMillis = pageSlideDurationMs, easing = pageTransitionEasing)) { -it / 10 }
         },
         popEnterTransition = {
-            fadeIn(tween(200))
+            fadeIn(tween(durationMillis = 320, easing = pageTransitionEasing)) +
+                slideInHorizontally(tween(durationMillis = pageSlideDurationMs, easing = pageTransitionEasing)) { -it / 10 }
         },
         popExitTransition = {
-            fadeOut(tween(170)) + slideOutHorizontally(tween(220)) { it / 8 }
+            fadeOut(tween(durationMillis = 300, delayMillis = 40, easing = pageTransitionEasing)) +
+                slideOutHorizontally(tween(durationMillis = pageSlideDurationMs, easing = pageTransitionEasing)) { it / 3 }
         },
         modifier = modifier.fillMaxSize(),
     ) {
@@ -244,8 +277,9 @@ fun ClashNavHost(
                 vm.onHostStopped()
             }
 
-            // 非首页页签时启用系统预见式返回，跟手缩放平移并回到首页；回到首页后自动交还系统返回桌面动画
-            PredictiveBackHandler(enabled = vm.mainState.currentTab != MainTab.Home) { progressFlow ->
+            // 非首页页签时启用系统预见式返回，跟手缩放平移并回到首页；有模态弹窗打开时交由弹窗层处理返回键，避免底层误触发动画
+            val hasActiveModal = LocalLiquidModalHostState.current.currentModal != null
+            PredictiveBackHandler(enabled = vm.mainState.currentTab != MainTab.Home && !hasActiveModal) { progressFlow ->
                 try {
                     progressFlow.collect { backEvent ->
                         vm.updateTabPredictiveBack(
@@ -282,6 +316,8 @@ fun ClashNavHost(
                     },
                     onSelectProxyLine = vm::onProxySelectLine,
                     onSelectProxySort = vm::onProxySelectSort,
+                    onToggleHideTimeoutNodes = vm::onProxyToggleHideTimeoutNodes,
+                    onOpenProfiles = { vm.selectTab(MainTab.Profiles, smoothScroll = true) },
                 )
             }
 
@@ -299,7 +335,9 @@ fun ClashNavHost(
                             showToast = ::enqueueToast,
                         )
                     },
-                    onUpdateProfile = vm::onProfileUpdate,
+                    onUpdateProfile = { item ->
+                        vm.onProfileUpdate(item, ::enqueueToast)
+                    },
                     onEditProfile = { item ->
                         navController.navigate(AppRoute.Properties(item.uuid.toString()))
                     },
@@ -315,7 +353,9 @@ fun ClashNavHost(
                     onShareQrCode = { item ->
                         vm.onProfileShareQrCode(item, activity, ::enqueueToast)
                     },
-                    onDeleteProfile = vm::onProfileDelete,
+                    onDeleteProfile = { item ->
+                        vm.onProfileDelete(item, activity, ::enqueueToast)
+                    },
                 )
             }
 
@@ -331,6 +371,7 @@ fun ClashNavHost(
                     ProfilesScreen(
                         state = vm.profilesState,
                         actions = profilesActions,
+                        updatingProfileUuids = vm.mainState.updatingProfileUuids,
                     )
                 },
                 settingsTab = {
@@ -338,8 +379,6 @@ fun ClashNavHost(
                         state = vm.settingsState,
                         onRequest = { request ->
                             when (request) {
-                                SettingsRequest.StartBackground ->
-                                    navController.navigate(AppRoute.BackgroundSettings)
                                 SettingsRequest.StartApp ->
                                     navController.navigate(AppRoute.AppSettings)
                                 SettingsRequest.StartNetwork ->
@@ -369,8 +408,14 @@ fun ClashNavHost(
                                 launchVpnPrepare = ::launchVpnPrepare,
                                 showToast = ::enqueueToast,
                             )
-                        MainHomeRequest.OpenProxy ->
-                            vm.selectTab(MainTab.Proxy, smoothScroll = true)
+                        MainHomeRequest.OpenProxy -> {
+                            val groupName = vm.mainState.nodeSummary.groupName
+                            if (!groupName.isNullOrBlank()) {
+                                vm.navigateToProxyGroup(groupName)
+                            } else {
+                                vm.selectTab(MainTab.Proxy, smoothScroll = true)
+                            }
+                        }
                         MainHomeRequest.OpenProfiles ->
                             vm.selectTab(MainTab.Profiles, smoothScroll = true)
                         MainHomeRequest.OpenSettings ->
@@ -394,20 +439,32 @@ fun ClashNavHost(
                 },
                 onTabSelect = { tab -> vm.selectTab(tab, smoothScroll = true) },
                 onTabReselect = vm::onTabReselected,
+                trafficFlow = vm.trafficFlow,
+                predictiveBackController = vm.predictiveBackController,
             )
         }
 
-        // ==================== 2. NewProfile（新建配置 + Quickie QR 扫码 + 外部提供方） ====================
+        // ==================== 2. NewProfile（新建配置 + Quickie QR 扫码 + 剪贴板快速导入 + 外部提供方） ====================
         composable<AppRoute.NewProfile> { backStackEntry ->
             val vm: NewProfileViewModel = viewModel(backStackEntry)
+            // 记录最近一次扫码拉起时间，防止快速连点重复触发相机页
+            var lastQrLaunchAtMs by remember { mutableStateOf(0L) }
 
             val scanLauncher = rememberLauncherForActivityResult(ScanQRCode()) { result ->
                 when (result) {
                     is QRResult.QRSuccess -> {
-                        val url = result.content.rawValue
+                        val raw = result.content.rawValue
                             ?: result.content.rawBytes?.let { String(it) }.orEmpty()
-                        vm.createQrProfile(url) { uuid ->
-                            navController.navigate(AppRoute.Properties(uuid.toString(), fromCreate = true))
+                        val parsed = parseProfileImportLink(raw)
+                        if (parsed == null) {
+                            enqueueToast(
+                                activity.getString(DesignR.string.invalid_url),
+                                ToastDuration.Long,
+                            )
+                        } else {
+                            vm.createQrProfile(parsed.url, parsed.name) { uuid ->
+                                navController.navigate(AppRoute.Properties(uuid.toString(), fromCreate = true))
+                            }
                         }
                     }
                     QRResult.QRUserCanceled -> Unit
@@ -450,7 +507,13 @@ fun ClashNavHost(
                         is ProfileProvider.Url -> vm.createBuiltInProfile(Profile.Type.Url) { uuid ->
                             navController.navigate(AppRoute.Properties(uuid.toString(), fromCreate = true))
                         }
-                        is ProfileProvider.QR -> scanLauncher.launch(null)
+                        is ProfileProvider.QR -> {
+                            val now = SystemClock.elapsedRealtime()
+                            if (now - lastQrLaunchAtMs >= 800L) {
+                                lastQrLaunchAtMs = now
+                                scanLauncher.launch(null)
+                            }
+                        }
                         is ProfileProvider.External -> {
                             runCatching { externalProviderLauncher.launch(provider.intent) }
                                 .onFailure { toastHostState.showExceptionToast(activity, scope, it) }
@@ -460,6 +523,23 @@ fun ClashNavHost(
                 onExternalLongClick = { provider ->
                     vm.buildExternalAppDetailIntent(provider)?.let { detailIntent ->
                         runCatching { activity.startActivity(detailIntent) }
+                    }
+                },
+                onImportFromClipboardClick = {
+                    val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    val clipText = runCatching {
+                        clipboard?.primaryClip?.getItemAt(0)?.coerceToText(activity)?.toString()
+                    }.getOrNull().orEmpty()
+                    val parsed = parseProfileImportLink(clipText)
+                    if (parsed == null) {
+                        enqueueToast(
+                            activity.getString(DesignR.string.clipboard_no_valid_subscription_url),
+                            ToastDuration.Long,
+                        )
+                    } else {
+                        vm.createQrProfile(parsed.url, parsed.name) { uuid ->
+                            navController.navigate(AppRoute.Properties(uuid.toString(), fromCreate = true))
+                        }
                     }
                 },
             )
@@ -492,7 +572,9 @@ fun ClashNavHost(
                 }
             }
 
-            BackHandler(enabled = vm.processing || vm.hasUnsavedChanges) {
+            // 有模态弹窗（例如提交进度框、未保存退出确认框）打开时让弹窗层优先接管返回键
+            val hasActiveModal = LocalLiquidModalHostState.current.currentModal != null
+            BackHandler(enabled = (vm.processing || vm.hasUnsavedChanges) && !hasActiveModal) {
                 requestExit()
             }
 
@@ -528,9 +610,11 @@ fun ClashNavHost(
                 onBrowseFilesClick = {
                     val uuid = vm.profileUuid ?: return@PropertiesScreen
                     if (!vm.processing) {
+                        vm.markFilesVisited()
                         navController.navigate(AppRoute.Files(uuid.toString()))
                     }
                 },
+                fromCreate = vm.fromCreate,
             )
         }
 
@@ -564,9 +648,13 @@ fun ClashNavHost(
                 val target = pendingImportTarget
                 pendingImportTarget = null
                 if (uri != null) {
-                    vm.importFile(activity, target, uri) { err ->
-                        toastHostState.showExceptionToast(activity, scope, err)
-                    }
+                    vm.importFile(
+                        activityContext = activity,
+                        targetFile = target,
+                        uri = uri,
+                        onSuccess = { msg -> enqueueToast(msg, ToastDuration.Short) },
+                        onError = { err -> toastHostState.showExceptionToast(activity, scope, err) },
+                    )
                 }
             }
 
@@ -577,9 +665,12 @@ fun ClashNavHost(
                 val target = pendingExportTarget
                 pendingExportTarget = null
                 if (uri != null && target != null) {
-                    vm.exportFile(target, uri) { err ->
-                        toastHostState.showExceptionToast(activity, scope, err)
-                    }
+                    vm.exportFile(
+                        file = target,
+                        uri = uri,
+                        onSuccess = { msg -> enqueueToast(msg, ToastDuration.Short) },
+                        onError = { err -> toastHostState.showExceptionToast(activity, scope, err) },
+                    )
                 }
             }
 
@@ -588,7 +679,9 @@ fun ClashNavHost(
             var predictiveFromLeft by remember { mutableStateOf(true) }
             val maxShiftPx = with(LocalDensity.current) { 18.dp.toPx() }
 
-            PredictiveBackHandler(enabled = !vm.currentInBaseDir) { progressFlow ->
+            // 有模态弹窗（例如文件操作菜单、删除确认框）打开时交由弹窗层处理返回键，避免底层子目录触发预见式返回动画
+            val hasActiveModal = LocalLiquidModalHostState.current.currentModal != null
+            PredictiveBackHandler(enabled = !vm.currentInBaseDir && !hasActiveModal) { progressFlow ->
                 try {
                     progressFlow.collect { backEvent ->
                         predictiveFromLeft = backEvent.swipeEdge == BackEventCompat.EDGE_LEFT
@@ -633,15 +726,23 @@ fun ClashNavHost(
                     exportFileLauncher.launch(file.name)
                 },
                 onRenameFile = { file ->
-                    vm.renameFile(activity, file) { err ->
-                        toastHostState.showExceptionToast(activity, scope, err)
-                    }
+                    vm.renameFile(
+                        activityContext = activity,
+                        file = file,
+                        onSuccess = { msg -> enqueueToast(msg, ToastDuration.Short) },
+                        onError = { err -> toastHostState.showExceptionToast(activity, scope, err) },
+                    )
                 },
                 onDeleteFile = { file ->
-                    vm.deleteFile(file) { err ->
-                        toastHostState.showExceptionToast(activity, scope, err)
-                    }
+                    vm.deleteFile(
+                        activityContext = activity,
+                        file = file,
+                        onSuccess = { msg -> enqueueToast(msg, ToastDuration.Short) },
+                        onError = { err -> toastHostState.showExceptionToast(activity, scope, err) },
+                    )
                 },
+                breadcrumbs = vm.breadcrumbs,
+                onBreadcrumbClick = vm::navigateToBreadcrumb,
                 modifier = Modifier.graphicsLayer {
                     val p = predictiveProgress.value
                     if (p > 0.0001f) {
@@ -670,9 +771,12 @@ fun ClashNavHost(
                 currentTimeMs = vm.currentTimeMs,
                 onBackClick = { navigateUpOrFinish() },
                 onUpdateAllClick = {
-                    vm.updateAll { errorMsg ->
-                        toastHostState.showExceptionToast(activity, scope, errorMsg)
-                    }
+                    vm.updateAll(
+                        onSummary = { msg -> enqueueToast(msg, ToastDuration.Short) },
+                        onError = { errorMsg ->
+                            toastHostState.showExceptionToast(activity, scope, errorMsg)
+                        },
+                    )
                 },
                 onUpdateItemClick = { index ->
                     vm.updateItem(index) { errorMsg ->
@@ -685,7 +789,7 @@ fun ClashNavHost(
         // ==================== 6. AppSettings（应用设置） ====================
         composable<AppRoute.AppSettings> {
             val clashRunning by ClashRuntimeBus.clashRunning.collectAsStateWithLifecycle()
-            val currentBackground = LocalAppBackground.current
+            val glassTier = LocalGlassRenderTier.current
             val srvStore = remember(activity) { ServiceStore(activity) }
             val behavior = remember(activity) {
                 object : Behavior {
@@ -741,7 +845,10 @@ fun ClashNavHost(
             LaunchedEffect(clashRunning) {
                 controller.updateClashRunning(clashRunning)
             }
-            LaunchedEffect(currentBackground) {
+            LaunchedEffect(glassTier) {
+                controller.refreshBackgroundSummary()
+            }
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
                 controller.refreshBackgroundSummary()
             }
 
@@ -773,23 +880,6 @@ fun ClashNavHost(
                 controller.updateClashRunning(clashRunning)
             }
 
-            // 运行态下展示常驻不可修改提示，离开网络设置页或停止服务时立即精准撤销，避免残留到主壳
-            DisposableEffect(clashRunning) {
-                val toastId = if (clashRunning) {
-                    toastHostState.enqueue(
-                        message = activity.getString(DesignR.string.options_unavailable),
-                        duration = ToastDuration.Indefinite,
-                    )
-                } else {
-                    null
-                }
-                onDispose {
-                    if (toastId != null) {
-                        toastHostState.dismiss(toastId)
-                    }
-                }
-            }
-
             NetworkSettingsScreen(
                 screenState = controller.state,
                 onBackClick = { navigateUpOrFinish() },
@@ -815,8 +905,16 @@ fun ClashNavHost(
                 onFilterSystemAppsChange = vm::setFilterSystemApps,
                 onSortChange = vm::setSortMode,
                 onReverseChange = vm::setReverseOrder,
-                onImportClipboard = vm::importClipboard,
-                onExportClipboard = vm::exportClipboard,
+                onImportClipboard = {
+                    vm.importClipboard { message ->
+                        enqueueToast(message, ToastDuration.Long)
+                    }
+                },
+                onExportClipboard = {
+                    vm.exportClipboard { message ->
+                        enqueueToast(message, ToastDuration.Short)
+                    }
+                },
             )
         }
 
@@ -830,6 +928,7 @@ fun ClashNavHost(
                         scope = scope,
                         context = activity,
                         configuration = configuration,
+                        onConfigChanged = vm::notifyConfigChanged,
                     )
                 }
                 OverrideSettingsScreen(
@@ -840,6 +939,14 @@ fun ClashNavHost(
                             navigateUpOrFinish()
                         }
                     },
+                )
+            } else {
+                SettingsLoadingOrErrorScreen(
+                    title = stringResource(DesignR.string.override),
+                    isLoading = vm.isLoading,
+                    errorMessage = vm.loadError,
+                    onBackClick = { navigateUpOrFinish() },
+                    onRetryClick = vm::reload,
                 )
             }
         }
@@ -854,7 +961,8 @@ fun ClashNavHost(
             ) { uri: Uri? ->
                 val importType = pendingGeoType
                 pendingGeoType = null
-                if (importType != null) {
+                // 用户直接返回取消文件选择器时 uri 为 null，不再误报“导入失败”
+                if (uri != null && importType != null) {
                     vm.importGeoFile(activity, uri, importType) { message ->
                         enqueueToast(message, ToastDuration.Long)
                     }
@@ -875,6 +983,7 @@ fun ClashNavHost(
                         onCopiedToast = {
                             enqueueToast(activity.getString(DesignR.string.copied), ToastDuration.Short)
                         },
+                        onConfigChanged = vm::notifyConfigChanged,
                     )
                 }
 
@@ -887,88 +996,25 @@ fun ClashNavHost(
                         }
                     },
                 )
+            } else {
+                SettingsLoadingOrErrorScreen(
+                    title = stringResource(DesignR.string.meta_features),
+                    isLoading = vm.isLoading,
+                    errorMessage = vm.loadError,
+                    onBackClick = { navigateUpOrFinish() },
+                    onRetryClick = vm::reload,
+                )
             }
         }
 
-        // ==================== 11. BackgroundSettings（背景设置 + 莫奈强调色 + 玻璃档位） ====================
+        // ==================== 11. BackgroundSettings（外观与液态玻璃渲染档位） ====================
         composable<AppRoute.BackgroundSettings> { backStackEntry ->
             val vm: BackgroundSettingsViewModel = viewModel(backStackEntry)
-            val cropApplied by backStackEntry.savedStateHandle
-                .getStateFlow(KEY_CROP_APPLIED, false)
-                .collectAsStateWithLifecycle()
-
-            LaunchedEffect(cropApplied) {
-                if (cropApplied) {
-                    backStackEntry.savedStateHandle[KEY_CROP_APPLIED] = false
-                    vm.refreshState()
-                    enqueueToast(
-                        activity.getString(DesignR.string.background_applied),
-                        ToastDuration.Short,
-                    )
-                }
-            }
-
-            val currentBg = LocalAppBackground.current
-            val currentBgVersion = LocalBackgroundVersion.current
-            LaunchedEffect(currentBg, currentBgVersion) {
-                vm.refreshState()
-            }
-
-            val pickPhotoLauncher = rememberLauncherForActivityResult(
-                ActivityResultContracts.PickVisualMedia()
-            ) { uri: Uri? ->
-                if (uri != null) {
-                    navController.navigate(AppRoute.BackgroundCrop(uri.toString()))
-                }
-            }
 
             BackgroundSettingsScreen(
                 state = vm.uiState,
                 onBackClick = { navigateUpOrFinish() },
-                onSelectPreset = vm::selectPreset,
-                onPickCustomImage = {
-                    pickPhotoLauncher.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                    )
-                },
                 onSelectGlassTier = vm::selectGlassTier,
-            )
-        }
-
-        // ==================== 12. BackgroundCrop（全屏深色画布拖动缩放裁剪） ====================
-        composable<AppRoute.BackgroundCrop> { backStackEntry ->
-            val vm: BackgroundCropViewModel = viewModel(backStackEntry)
-
-            LaunchedEffect(vm.loadFailed) {
-                if (vm.loadFailed) {
-                    enqueueToast(
-                        activity.getString(DesignR.string.background_image_load_failed),
-                        ToastDuration.Long,
-                    )
-                    navigateUpOrFinish()
-                }
-            }
-
-            BackgroundCropScreen(
-                cropState = vm.cropState,
-                saving = vm.saving,
-                onCancel = { navigateUpOrFinish() },
-                onConfirm = {
-                    vm.saveCroppedResult(
-                        onSaved = {
-                            navController.previousBackStackEntry
-                                ?.savedStateHandle
-                                ?.set(KEY_CROP_APPLIED, true)
-                            navigateUpOrFinish()
-                        },
-                        onError = {
-                            enqueueToast(
-                                activity.getString(DesignR.string.background_image_save_failed),
-                                ToastDuration.Long,
-                            )
-                        },
-                    )
-                },
             )
         }
 
@@ -995,6 +1041,7 @@ fun ClashNavHost(
                 onOpenFile = { file ->
                     navController.navigate(AppRoute.Logcat(fileName = file.fileName))
                 },
+                fileSizes = vm.logFileSizes,
             )
         }
 
@@ -1052,7 +1099,7 @@ fun ClashNavHost(
                     }
                 },
                 onDeleteClick = {
-                    vm.deleteLocalFile {
+                    vm.deleteLocalFile(activity) {
                         navigateUpOrFinish()
                     }
                 },
@@ -1063,6 +1110,14 @@ fun ClashNavHost(
                     vm.copyMessage(msg)
                     enqueueToast(activity.getString(DesignR.string.copied), ToastDuration.Short)
                 },
+                totalEntryCount = vm.totalEntryCount,
+                isPaused = vm.isPaused,
+                searchQuery = vm.searchQuery,
+                selectedLevels = vm.selectedLevels,
+                onTogglePause = vm::togglePause,
+                onSearchQueryChange = vm::updateSearchQuery,
+                onToggleLevelFilter = vm::toggleLevelFilter,
+                onClearFilters = vm::clearFilters,
             )
         }
 
@@ -1089,12 +1144,15 @@ fun ClashNavHost(
 
             AppCrashedScreen(
                 logs = vm.logs,
+                isLoading = vm.isLoading,
                 onBackClick = { navigateUpOrFinish() },
                 onCopyLogs = {
                     if (vm.copyLogs()) {
                         enqueueToast(activity.getString(DesignR.string.copied), ToastDuration.Short)
                     }
                 },
+                onShareLogs = { vm.shareLogs(activity) },
+                onRestartApp = { vm.restartApp(activity) },
             )
         }
 
@@ -1114,5 +1172,78 @@ fun ClashNavHost(
                 onBackClick = { navigateUpOrFinish() },
             )
         }
+    }
+}
+
+/**
+ * 覆写设置 / Meta 特性等需要异步从服务拉取配置的二级页过渡壳层：
+ * 始终保留带返回按钮的 [LiquidTopBar]，加载中展示进度卡，失败时展示原因与重试按钮，彻底消除白屏。
+ */
+@Composable
+private fun SettingsLoadingOrErrorScreen(
+    title: String,
+    isLoading: Boolean,
+    errorMessage: String?,
+    onBackClick: () -> Unit,
+    onRetryClick: () -> Unit,
+) {
+    val colors = ClashLiquidTheme.colors
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .padding(horizontal = 24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            LiquidGlassCard(
+                shape = ContinuousRoundedCornerShape(22.dp),
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
+            ) {
+                if (isLoading || errorMessage.isNullOrBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            color = colors.primary,
+                            strokeWidth = 2.4.dp,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = stringResource(DesignR.string.loading),
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                } else {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = stringResource(DesignR.string.load_failed_message, errorMessage),
+                            color = colors.textPrimary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        LiquidCapsuleButton(
+                            text = stringResource(DesignR.string.retry),
+                            onClick = onRetryClick,
+                            emphasized = true,
+                        )
+                    }
+                }
+            }
+        }
+
+        LiquidTopBar(
+            title = title,
+            onBackClick = onBackClick,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+        )
     }
 }

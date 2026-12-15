@@ -7,7 +7,6 @@ import com.github.kr328.clash.common.store.Store
 import com.github.kr328.clash.common.store.asStoreProvider
 import com.github.kr328.clash.core.model.ProxySort
 import com.github.kr328.clash.design.compose.glass.GlassRenderTier
-import com.github.kr328.clash.design.model.AppBackground
 import com.github.kr328.clash.design.model.AppInfoSort
 import com.github.kr328.clash.design.model.DarkMode
 
@@ -96,19 +95,6 @@ class UiStore(context: Context) {
     var ignoredUpdateVersionCode: Int by store.int(
         key = "ignored_update_version_code",
         defaultValue = 0,
-    )
-
-    // 全局背景类型（默认 / 相册图片）
-    var appBackground: AppBackground by store.enum(
-        key = "app_background",
-        defaultValue = AppBackground.Default,
-        values = AppBackground.values(),
-    )
-
-    // 自定义相册背景图版本号，每次重新选图或裁剪后递增，用于驱动全局缓存刷新
-    var appBackgroundVersion: Long by store.long(
-        key = "app_background_version",
-        defaultValue = 0L,
     )
 
     // 液态玻璃渲染档位（自动 / 完整折射 / 轻量透明 / 关闭）

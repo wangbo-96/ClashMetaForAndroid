@@ -3,7 +3,9 @@ package com.github.kr328.clash.design.compose.glass
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Outline
@@ -61,6 +63,22 @@ class ContinuousRoundedCornerShape(
         val tr = if (layoutDirection == LayoutDirection.Ltr) topEnd else topStart
         val br = if (layoutDirection == LayoutDirection.Ltr) bottomEnd else bottomStart
         val bl = if (layoutDirection == LayoutDirection.Ltr) bottomStart else bottomEnd
+
+        // 正圆与全胶囊（四角半径均不小于最短边的一半）不存在 G2 贝塞尔过渡段，
+        // 直接返回 Outline.Rounded 走硬件圆角与原生裁剪快路径，避免泛型 Path 额外光栅化开销。
+        val halfMin = min(size.width, size.height) * 0.5f
+        if (tl >= halfMin - 0.01f &&
+            tr >= halfMin - 0.01f &&
+            br >= halfMin - 0.01f &&
+            bl >= halfMin - 0.01f
+        ) {
+            return Outline.Rounded(
+                RoundRect(
+                    rect = size.toRect(),
+                    cornerRadius = CornerRadius(halfMin, halfMin),
+                )
+            )
+        }
 
         val path = Path()
         buildIosContinuousRoundedRectPath(
@@ -413,4 +431,17 @@ fun buildIosContinuousRoundedRectPath(
     }
 
     outPath.close()
+}
+
+/**
+ * 将 Compose [Outline] 写入 [outPath]（默认新建），供玻璃引擎与各卡片/控件复用，消除重复转换逻辑。
+ */
+internal fun Outline.toClipPath(outPath: Path = Path()): Path {
+    outPath.reset()
+    when (this) {
+        is Outline.Rectangle -> outPath.addRect(rect)
+        is Outline.Rounded -> outPath.addRoundRect(roundRect)
+        is Outline.Generic -> outPath.addPath(path)
+    }
+    return outPath
 }

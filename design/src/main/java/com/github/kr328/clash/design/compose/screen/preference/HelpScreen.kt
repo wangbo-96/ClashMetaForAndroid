@@ -24,15 +24,7 @@ fun buildHelpPreferenceState(
 
         category(R.string.document)
 
-        clickable(
-            title = R.string.clash_wiki,
-            summary = R.string.clash_wiki_url,
-        ) {
-            clicked {
-                openLink(Uri.parse(context.getString(R.string.clash_wiki_url)))
-            }
-        }
-
+        // 移除已失效的旧版 Dreamacro/clash/wiki 入口，统一指向 ClashMeta/mihomo 官方文档站点
         clickable(
             title = R.string.clash_meta_wiki,
             summary = R.string.clash_meta_wiki_url,
@@ -77,7 +69,7 @@ fun HelpScreen(
         title = stringResource(R.string.help),
         state = screenState,
         onBackClick = onBackClick,
-        useLightweightCards = true,
+        useLightweightCards = false,
         modifier = modifier,
     )
 }

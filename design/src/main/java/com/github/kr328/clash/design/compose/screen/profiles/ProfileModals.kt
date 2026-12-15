@@ -1,5 +1,7 @@
 package com.github.kr328.clash.design.compose.screen.profiles
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
@@ -20,15 +22,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,19 +39,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -63,18 +59,19 @@ import com.github.kr328.clash.design.compose.components.LiquidBadgeTone
 import com.github.kr328.clash.design.compose.components.LiquidCapsuleButton
 import com.github.kr328.clash.design.compose.components.LiquidIconBadge
 import com.github.kr328.clash.design.compose.components.LiquidModalHostState
+import com.github.kr328.clash.design.compose.components.LocalLiquidToastHostState
 import com.github.kr328.clash.design.compose.glass.GlassRenderTier
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
 import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
+import com.github.kr328.clash.service.model.Profile
 import com.kyant.backdrop.Backdrop
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.WriterException
 import com.google.zxing.qrcode.QRCodeWriter
-import kotlin.math.min
 
 private val ActionRowShape = ContinuousRoundedCornerShape(14.dp)
 private val QrModalShape = ContinuousRoundedCornerShape(28.dp)
@@ -82,7 +79,7 @@ private val QrCardShape = ContinuousRoundedCornerShape(16.dp)
 
 /**
  * 通过全局树内 [LiquidModalHostState] 弹出配置项操作底部抽屉（Layer 3，实时折射页面 Backdrop）：
- * 完整保留 Update / Edit / Duplicate / Share QR Code / Delete 五项可见性判定与红色危险删除徽章。
+ * 支持更新、编辑、复制配置、复制订阅链接（URL/外部配置）、二维码分享与红色危险删除操作。
  */
 internal fun showProfileActionSheet(
     modalHostState: LiquidModalHostState,
@@ -111,8 +108,12 @@ private fun ProfileActionSheetBody(
     onDismiss: () -> Unit,
 ) {
     val colors = ClashLiquidTheme.colors
+    val context = LocalContext.current
+    val toastHostState = LocalLiquidToastHostState.current
     val isNight = LocalIsNight.current
     val glassTier = LocalGlassRenderTier.current
+    val canCopySubscriptionUrl = (profile.type == Profile.Type.Url || profile.type == Profile.Type.External) &&
+        profile.source.isNotBlank()
 
     val dividerColor = when {
         glassTier == GlassRenderTier.Off -> colors.cardBorder
@@ -179,6 +180,31 @@ private fun ProfileActionSheetBody(
             )
         }
 
+        if (canCopySubscriptionUrl) {
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = dividerColor,
+                modifier = Modifier.padding(start = 52.dp, end = 4.dp),
+            )
+            ProfileActionRow(
+                iconVector = Icons.Rounded.Link,
+                label = stringResource(R.string.copy_subscription_url),
+                danger = false,
+                dangerColor = dangerColor,
+                onClick = {
+                    onDismiss()
+                    val copied = runCatching {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        clipboard?.setPrimaryClip(ClipData.newPlainText(profile.name, profile.source))
+                        clipboard != null
+                    }.getOrDefault(false)
+                    if (copied) {
+                        toastHostState.enqueue(context.getString(R.string.profile_url_copied))
+                    }
+                },
+            )
+        }
+
         if (profile.canShareQrCode) {
             HorizontalDivider(
                 thickness = 1.dp,
@@ -218,7 +244,8 @@ private fun ProfileActionSheetBody(
 
 @Composable
 private fun ProfileActionRow(
-    iconRes: Int,
+    iconRes: Int? = null,
+    iconVector: ImageVector? = null,
     label: String,
     danger: Boolean,
     dangerColor: Color,
@@ -255,18 +282,23 @@ private fun ProfileActionRow(
             .padding(horizontal = 6.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (danger) {
-            DangerSquircleBadge(
-                iconRes = iconRes,
-                dangerColor = dangerColor,
+        val badgeTone = if (danger) LiquidBadgeTone.Danger else LiquidBadgeTone.Primary
+        if (iconVector != null) {
+            LiquidIconBadge(
+                icon = iconVector,
+                contentDescription = null,
+                size = 34.dp,
+                glyphScale = 0.53f,
+                tone = badgeTone,
+                shape = LiquidBadgeShape.Squircle,
             )
-        } else {
+        } else if (iconRes != null) {
             LiquidIconBadge(
                 painter = painterResource(iconRes),
                 contentDescription = null,
                 size = 34.dp,
                 glyphScale = 0.53f,
-                tone = LiquidBadgeTone.Primary,
+                tone = badgeTone,
                 shape = LiquidBadgeShape.Squircle,
             )
         }
@@ -281,115 +313,6 @@ private fun ProfileActionRow(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-/**
- * 删除危险操作专用 34dp 红调液态玻璃 Squircle 徽章（1:1 复刻原 `DangerSquircleBadgeDrawable`）。
- */
-@Composable
-private fun DangerSquircleBadge(
-    iconRes: Int,
-    dangerColor: Color,
-) {
-    val isNight = LocalIsNight.current
-
-    Box(
-        modifier = Modifier
-            .size(34.dp)
-            .drawWithCache {
-                val w = size.width.coerceAtLeast(1f)
-                val h = size.height.coerceAtLeast(1f)
-                val minSide = min(w, h)
-                val rimWidthPx = 1.05.dp.toPx()
-                val halfRim = rimWidthPx * 0.5f
-                val corner = minSide * 0.285f
-
-                val badgePath = Path().also {
-                    buildProfileSquirclePath(it, 0f, 0f, w, h, corner)
-                }
-                val rimPath = Path().also {
-                    buildProfileSquirclePath(
-                        it,
-                        halfRim,
-                        halfRim,
-                        w - halfRim,
-                        h - halfRim,
-                        (corner - halfRim).coerceAtLeast(2f),
-                    )
-                }
-
-                val bodyBrush = if (isNight) {
-                    val base = Color(0xFF22181A)
-                    Brush.verticalGradient(
-                        0f to lerp(base, dangerColor, 0.34f).copy(alpha = 204f / 255f),
-                        0.52f to lerp(base, dangerColor, 0.22f).copy(alpha = 178f / 255f),
-                        1f to lerp(base, dangerColor, 0.28f).copy(alpha = 196f / 255f),
-                    )
-                } else {
-                    Brush.verticalGradient(
-                        0f to lerp(Color.White, dangerColor, 0.14f).copy(alpha = 232f / 255f),
-                        0.52f to lerp(Color.White, dangerColor, 0.21f).copy(alpha = 214f / 255f),
-                        1f to lerp(Color.White, dangerColor, 0.17f).copy(alpha = 226f / 255f),
-                    )
-                }
-
-                val domeInsetX = minSide * 0.08f
-                val domeTop = 0.8.dp.toPx()
-                val domeBottom = h * 0.48f
-                val domeBrush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = (if (isNight) 42f else 128f) / 255f),
-                        Color.Transparent,
-                    ),
-                    startY = domeTop,
-                    endY = domeBottom.coerceAtLeast(domeTop + 1f),
-                )
-
-                val rimBrush = Brush.linearGradient(
-                    0f to if (isNight) {
-                        lerp(dangerColor, Color.White, 0.55f).copy(alpha = 152f / 255f)
-                    } else {
-                        Color.White.copy(alpha = 242f / 255f)
-                    },
-                    0.5f to dangerColor.copy(alpha = (if (isNight) 72f else 66f) / 255f),
-                    1f to if (isNight) {
-                        lerp(dangerColor, Color.White, 0.35f).copy(alpha = 112f / 255f)
-                    } else {
-                        lerp(dangerColor, Color.White, 0.72f).copy(alpha = 196f / 255f)
-                    },
-                    start = Offset.Zero,
-                    end = Offset(w, h),
-                )
-
-                onDrawBehind {
-                    clipPath(badgePath) {
-                        drawPath(path = badgePath, brush = bodyBrush)
-                        val domeH = (domeBottom - domeTop).coerceAtLeast(1f)
-                        if (w > domeInsetX * 2f) {
-                            drawRoundRect(
-                                brush = domeBrush,
-                                topLeft = Offset(domeInsetX, domeTop),
-                                size = Size(w - domeInsetX * 2f, domeH),
-                                cornerRadius = CornerRadius(domeH * 0.6f, domeH * 0.6f),
-                            )
-                        }
-                    }
-                    drawPath(
-                        path = rimPath,
-                        brush = rimBrush,
-                        style = Stroke(width = rimWidthPx),
-                    )
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = dangerColor,
-            modifier = Modifier.size(18.dp),
         )
     }
 }
@@ -434,11 +357,14 @@ fun ProfileQrCodeModalContent(
     onClose: () -> Unit,
 ) {
     val colors = ClashLiquidTheme.colors
+    val configuration = LocalConfiguration.current
+    // 按屏幕高度动态限制二维码最大尺寸，并配合中间区域滚动，防止横屏或小屏裁切底部关闭按钮
+    val maxQrSize = (configuration.screenHeightDp.dp * 0.48f).coerceIn(140.dp, 260.dp)
 
     Column(
         modifier = Modifier
-            .padding(horizontal = 24.dp)
-            .widthIn(min = 280.dp, max = 380.dp)
+            .padding(horizontal = 24.dp, vertical = 16.dp)
+            .widthIn(min = 260.dp, max = 380.dp)
             .fillMaxWidth()
             .clashLiquidGlass(
                 shape = QrModalShape,
@@ -471,25 +397,32 @@ fun ProfileQrCodeModalContent(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // 始终保留高对比纯白圆角静默区，确保暗黑模式下扫码识别率 100%
         Box(
             modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .sizeIn(maxWidth = 260.dp, maxHeight = 260.dp)
                 .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(QrCardShape)
-                .background(Color.White)
-                .padding(10.dp),
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
             contentAlignment = Alignment.Center,
         ) {
-            Image(
-                bitmap = qrBitmap,
-                contentDescription = stringResource(R.string.share_qr_code),
-                contentScale = ContentScale.Fit,
-                filterQuality = FilterQuality.None,
-                modifier = Modifier.fillMaxSize(),
-            )
+            // 始终保留高对比纯白圆角静默区，确保暗黑模式下扫码识别率 100%
+            Box(
+                modifier = Modifier
+                    .sizeIn(maxWidth = maxQrSize, maxHeight = maxQrSize)
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .clip(QrCardShape)
+                    .background(Color.White)
+                    .padding(10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    bitmap = qrBitmap,
+                    contentDescription = stringResource(R.string.share_qr_code),
+                    contentScale = ContentScale.Fit,
+                    filterQuality = FilterQuality.None,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(18.dp))

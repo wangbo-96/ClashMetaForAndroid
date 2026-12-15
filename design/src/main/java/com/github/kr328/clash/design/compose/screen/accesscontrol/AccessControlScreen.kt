@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -21,14 +22,17 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -37,6 +41,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -49,17 +54,12 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,10 +74,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -90,38 +92,67 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
+import com.github.kr328.clash.common.compat.foreground
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.compose.components.LightweightGlassCard
 import com.github.kr328.clash.design.compose.components.LiquidBadgeShape
 import com.github.kr328.clash.design.compose.components.LiquidBadgeTone
+import com.github.kr328.clash.design.compose.components.LiquidGlassCard
+import com.github.kr328.clash.design.compose.components.LiquidGlassCheckbox
+import com.github.kr328.clash.design.compose.components.LiquidGlassDivider
+import com.github.kr328.clash.design.compose.components.LiquidGlassProgressBar
+import com.github.kr328.clash.design.compose.components.LiquidGlassRadioIndicator
 import com.github.kr328.clash.design.compose.components.LiquidIconBadge
 import com.github.kr328.clash.design.compose.components.LiquidIconButton
 import com.github.kr328.clash.design.compose.components.LiquidTopBar
 import com.github.kr328.clash.design.compose.components.LocalLiquidModalHostState
 import com.github.kr328.clash.design.compose.components.SquircleShape
+import com.github.kr328.clash.design.compose.components.liquidPressHighlight
+import com.github.kr328.clash.design.compose.glass.GlassRenderTier
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
-import com.github.kr328.clash.design.model.AppInfo
+import com.github.kr328.clash.design.compose.theme.LocalContentBackdrop
+import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
+import com.github.kr328.clash.design.compose.theme.LocalWallBackdrop
 import com.github.kr328.clash.design.model.AppInfoSort
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
+ * 访问控制应用列表使用的轻量级元数据模型（与 `Drawable` 图标解耦）：
+ * 排序、过滤、搜索均在内存中瞬时完成，不再反复扫描 PackageManager 或批量解码数百个图标；
+ * 图标由可见列表项按需在 `Dispatchers.IO` 懒加载并写入 LRU 缓存。
+ */
+@Immutable
+data class AccessControlAppItem(
+    val packageName: String,
+    val label: String,
+    val installTime: Long,
+    val updateDate: Long,
+    val isSystemApp: Boolean,
+)
+
+/**
  * 120Hz 应用图标内存缓存（默认 120 条目）：
- * 在 `Dispatchers.Default` 异步解码并缓存限定尺寸的 [ImageBitmap]，避免滚动期间在主线程光栅化 `Drawable`。
+ * 在 `Dispatchers.IO` 按需拉取并光栅化限定尺寸的 [ImageBitmap]，避免全量预加载与主线程解码卡顿。
  */
 private class AppIconBitmapCache(maxEntries: Int = 120) {
     private val cache = LruCache<String, ImageBitmap>(maxEntries)
 
-    fun get(packageName: String): ImageBitmap? = cache.get(packageName)
+    fun get(cacheKey: String): ImageBitmap? = cache.get(cacheKey)
 
-    fun put(packageName: String, bitmap: ImageBitmap) {
-        cache.put(packageName, bitmap)
+    fun put(cacheKey: String, bitmap: ImageBitmap) {
+        cache.put(cacheKey, bitmap)
     }
 }
+
+private val AccessControlMaxContentWidth = 680.dp
 
 @Immutable
 private sealed interface AppIconState {
@@ -139,7 +170,7 @@ private sealed interface AppIconState {
  */
 @Composable
 fun AccessControlScreen(
-    apps: List<AppInfo>,
+    apps: List<AccessControlAppItem>,
     selectedPackages: Set<String>,
     isLoading: Boolean,
     filterSystemAppsChecked: Boolean,
@@ -157,14 +188,13 @@ fun AccessControlScreen(
     onExportClipboard: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ClashLiquidTheme.colors
     val modalHostState = LocalLiquidModalHostState.current
     val iconCache = remember { AppIconBitmapCache(maxEntries = 120) }
     val mainListState = rememberLazyListState()
 
     var searchActive by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var filteredApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
+    var filteredApps by remember { mutableStateOf<List<AccessControlAppItem>>(emptyList()) }
     var searchPending by remember { mutableStateOf(false) }
 
     val filterState = rememberUpdatedState(filterSystemAppsChecked)
@@ -172,11 +202,23 @@ fun AccessControlScreen(
     val reverseState = rememberUpdatedState(reverse)
 
     val layoutDirection = LocalLayoutDirection.current
-    val safePadding = WindowInsets.safeDrawing.asPaddingValues()
+    // 根部仅读取 systemBars + displayCutout（不含 ime），键盘避让下沉到列表容器的 imePadding()，避免键盘动画每帧重组整页
+    val rootSafeInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    val safePadding = rootSafeInsets.asPaddingValues()
     val topBarClearance = safePadding.calculateTopPadding() + 74.dp
     val bottomClearance = safePadding.calculateBottomPadding() + 24.dp
     val startInset = safePadding.calculateStartPadding(layoutDirection)
     val endInset = safePadding.calculateEndPadding(layoutDirection)
+
+    // 采集应用列表与搜索结果滚动层，供常规顶栏与搜索顶栏实时折射下方内容
+    val usesRealtimeBackdrop = LocalGlassRenderTier.current.usesRealtimeBackdrop
+    val wallBackdrop = LocalWallBackdrop.current
+    val localScrollBackdrop = if (usesRealtimeBackdrop) rememberLayerBackdrop() else null
+    val topBarBackdrop: Backdrop = if (localScrollBackdrop != null) {
+        rememberCombinedBackdrop(wallBackdrop, localScrollBackdrop)
+    } else {
+        wallBackdrop
+    }
 
     BackHandler(enabled = searchActive) {
         searchActive = false
@@ -227,15 +269,12 @@ fun AccessControlScreen(
                     onSelectInvert()
                 },
                 onFilterSystemAppsChange = { checked ->
-                    dismiss()
                     onFilterSystemAppsChange(checked)
                 },
                 onSortChange = { selectedSort ->
-                    dismiss()
                     onSortChange(selectedSort)
                 },
                 onReverseChange = { reversed ->
-                    dismiss()
                     onReverseChange(reversed)
                 },
                 onImportClipboard = {
@@ -251,94 +290,116 @@ fun AccessControlScreen(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        if (searchActive) {
-            SearchResultsContent(
-                query = searchQuery,
-                pending = searchPending,
-                filteredApps = filteredApps,
-                selectedPackages = selectedPackages,
-                iconCache = iconCache,
-                contentPadding = PaddingValues(
-                    start = startInset + 16.dp,
-                    end = endInset + 16.dp,
-                    top = topBarClearance + 8.dp,
-                    bottom = bottomClearance,
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (localScrollBackdrop != null) {
+                        Modifier.layerBackdrop(localScrollBackdrop)
+                    } else {
+                        Modifier
+                    }
                 ),
-                onTogglePackage = onTogglePackage,
-            )
-        } else {
-            MainAppListContent(
-                apps = apps,
-                selectedPackages = selectedPackages,
-                isLoading = isLoading,
-                listState = mainListState,
-                iconCache = iconCache,
-                contentPadding = PaddingValues(
-                    start = startInset + 16.dp,
-                    end = endInset + 16.dp,
-                    top = topBarClearance + 8.dp,
-                    bottom = bottomClearance,
-                ),
-                onTogglePackage = onTogglePackage,
-            )
+        ) {
+            if (searchActive) {
+                SearchResultsContent(
+                    query = searchQuery,
+                    pending = searchPending,
+                    filteredApps = filteredApps,
+                    selectedPackages = selectedPackages,
+                    iconCache = iconCache,
+                    contentPadding = PaddingValues(
+                        start = startInset + 16.dp,
+                        end = endInset + 16.dp,
+                        top = topBarClearance + 8.dp,
+                        bottom = bottomClearance,
+                    ),
+                    onTogglePackage = onTogglePackage,
+                )
+            } else {
+                MainAppListContent(
+                    apps = apps,
+                    selectedPackages = selectedPackages,
+                    isLoading = isLoading,
+                    listState = mainListState,
+                    iconCache = iconCache,
+                    contentPadding = PaddingValues(
+                        start = startInset + 16.dp,
+                        end = endInset + 16.dp,
+                        top = topBarClearance + 8.dp,
+                        bottom = bottomClearance,
+                    ),
+                    onTogglePackage = onTogglePackage,
+                )
+            }
         }
 
         if (isLoading && apps.isNotEmpty() && !searchActive) {
-            LinearProgressIndicator(
-                color = colors.primary,
-                trackColor = colors.surfaceVariant.copy(alpha = 0.45f),
+            LiquidGlassProgressBar(
+                progress = null,
+                height = 4.dp,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = topBarClearance)
-                    .padding(horizontal = 32.dp)
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .clip(ContinuousRoundedCornerShape(50)),
+                    .padding(horizontal = 32.dp),
             )
         }
 
-        if (searchActive) {
-            SearchLiquidTopBar(
-                query = searchQuery,
-                onQueryChange = { searchQuery = it },
-                onCloseClick = {
-                    searchActive = false
-                    searchQuery = ""
-                },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
-            )
-        } else {
-            val subtitle = if (!isLoading && apps.isNotEmpty()) {
-                "${selectedPackages.size} / ${apps.size}"
+        CompositionLocalProvider(LocalContentBackdrop provides topBarBackdrop) {
+            if (searchActive) {
+                SearchLiquidTopBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    onCloseClick = {
+                        searchActive = false
+                        searchQuery = ""
+                    },
+                    backdrop = topBarBackdrop,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .windowInsetsPadding(rootSafeInsets.only(WindowInsetsSides.Horizontal)),
+                )
             } else {
-                null
+                val visibleSelectedCount = remember(apps, selectedPackages) {
+                    apps.count { it.packageName in selectedPackages }
+                }
+                val hiddenSelectedCount = (selectedPackages.size - visibleSelectedCount).coerceAtLeast(0)
+                // 分子严格对应当前可见列表内的已选数量，存在被过滤隐藏的已选项时用 (+N) 额外注明，避免出现 45 / 32
+                val subtitle = if (!isLoading && apps.isNotEmpty()) {
+                    if (hiddenSelectedCount > 0) {
+                        "$visibleSelectedCount / ${apps.size} (+$hiddenSelectedCount)"
+                    } else {
+                        "$visibleSelectedCount / ${apps.size}"
+                    }
+                } else {
+                    null
+                }
+                LiquidTopBar(
+                    title = stringResource(R.string.access_control_packages),
+                    subtitle = subtitle,
+                    onBackClick = onBackClick,
+                    actions = {
+                        LiquidIconButton(
+                            icon = Icons.Rounded.Search,
+                            contentDescription = stringResource(R.string.search),
+                            onClick = { searchActive = true },
+                            size = 40.dp,
+                            useGlassBackground = false,
+                        )
+                        LiquidIconButton(
+                            icon = Icons.Rounded.MoreVert,
+                            contentDescription = stringResource(R.string.more),
+                            onClick = { openMenuModal() },
+                            size = 40.dp,
+                            useGlassBackground = false,
+                        )
+                    },
+                    backdrop = topBarBackdrop,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .windowInsetsPadding(rootSafeInsets.only(WindowInsetsSides.Horizontal)),
+                )
             }
-            LiquidTopBar(
-                title = stringResource(R.string.access_control_packages),
-                subtitle = subtitle,
-                onBackClick = onBackClick,
-                actions = {
-                    LiquidIconButton(
-                        icon = Icons.Rounded.Search,
-                        contentDescription = stringResource(R.string.search),
-                        onClick = { searchActive = true },
-                        size = 40.dp,
-                        useGlassBackground = false,
-                    )
-                    LiquidIconButton(
-                        icon = Icons.Rounded.MoreVert,
-                        contentDescription = stringResource(R.string.more),
-                        onClick = { openMenuModal() },
-                        size = 40.dp,
-                        useGlassBackground = false,
-                    )
-                },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
-            )
         }
     }
 }
@@ -348,6 +409,7 @@ private fun SearchLiquidTopBar(
     query: String,
     onQueryChange: (String) -> Unit,
     onCloseClick: () -> Unit,
+    backdrop: Backdrop = LocalContentBackdrop.current,
     modifier: Modifier = Modifier,
 ) {
     val colors = ClashLiquidTheme.colors
@@ -414,13 +476,14 @@ private fun SearchLiquidTopBar(
             }
         },
         wrapTitleInCapsule = true,
+        backdrop = backdrop,
         modifier = modifier,
     )
 }
 
 @Composable
 private fun MainAppListContent(
-    apps: List<AppInfo>,
+    apps: List<AccessControlAppItem>,
     selectedPackages: Set<String>,
     isLoading: Boolean,
     listState: LazyListState,
@@ -435,10 +498,11 @@ private fun MainAppListContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .imePadding()
                     .padding(contentPadding),
                 contentAlignment = Alignment.Center,
             ) {
-                LightweightGlassCard(
+                LiquidGlassCard(
                     shape = ContinuousRoundedCornerShape(20.dp),
                     contentPadding = PaddingValues(horizontal = 22.dp, vertical = 14.dp),
                 ) {
@@ -463,15 +527,16 @@ private fun MainAppListContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .imePadding()
                     .padding(contentPadding),
                 contentAlignment = Alignment.Center,
             ) {
-                LightweightGlassCard(
+                LiquidGlassCard(
                     shape = ContinuousRoundedCornerShape(18.dp),
                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
                 ) {
                     Text(
-                        text = stringResource(R.string.empty),
+                        text = stringResource(R.string.empty_list),
                         color = colors.textSecondary,
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -482,8 +547,11 @@ private fun MainAppListContent(
         else -> {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding(),
                 contentPadding = contentPadding,
+                horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(
@@ -496,6 +564,9 @@ private fun MainAppListContent(
                         isSelected = isSelected,
                         iconCache = iconCache,
                         onToggle = { onTogglePackage(app.packageName) },
+                        modifier = Modifier
+                            .widthIn(max = AccessControlMaxContentWidth)
+                            .fillMaxWidth(),
                     )
                 }
             }
@@ -507,7 +578,7 @@ private fun MainAppListContent(
 private fun SearchResultsContent(
     query: String,
     pending: Boolean,
-    filteredApps: List<AppInfo>,
+    filteredApps: List<AccessControlAppItem>,
     selectedPackages: Set<String>,
     iconCache: AppIconBitmapCache,
     contentPadding: PaddingValues,
@@ -520,10 +591,11 @@ private fun SearchResultsContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .imePadding()
                     .padding(contentPadding),
                 contentAlignment = Alignment.Center,
             ) {
-                LightweightGlassCard(
+                LiquidGlassCard(
                     shape = ContinuousRoundedCornerShape(20.dp),
                     contentPadding = PaddingValues(horizontal = 22.dp, vertical = 14.dp),
                 ) {
@@ -549,14 +621,21 @@ private fun SearchResultsContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .imePadding()
                     .padding(contentPadding),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator(
-                    color = colors.primary,
-                    strokeWidth = 2.4.dp,
-                    modifier = Modifier.size(26.dp),
-                )
+                // 搜索防抖等待时使用完整折射玻璃卡承托进度指示器，避免裸露在壁纸上
+                LiquidGlassCard(
+                    shape = ContinuousRoundedCornerShape(20.dp),
+                    contentPadding = PaddingValues(18.dp),
+                ) {
+                    CircularProgressIndicator(
+                        color = colors.primary,
+                        strokeWidth = 2.4.dp,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
             }
         }
 
@@ -564,15 +643,16 @@ private fun SearchResultsContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .imePadding()
                     .padding(contentPadding),
                 contentAlignment = Alignment.Center,
             ) {
-                LightweightGlassCard(
+                LiquidGlassCard(
                     shape = ContinuousRoundedCornerShape(18.dp),
                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
                 ) {
                     Text(
-                        text = stringResource(R.string.empty),
+                        text = stringResource(R.string.search_no_results),
                         color = colors.textSecondary,
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -582,8 +662,11 @@ private fun SearchResultsContent(
 
         else -> {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding(),
                 contentPadding = contentPadding,
+                horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(
@@ -596,6 +679,9 @@ private fun SearchResultsContent(
                         isSelected = isSelected,
                         iconCache = iconCache,
                         onToggle = { onTogglePackage(app.packageName) },
+                        modifier = Modifier
+                            .widthIn(max = AccessControlMaxContentWidth)
+                            .fillMaxWidth(),
                     )
                 }
             }
@@ -605,34 +691,44 @@ private fun SearchResultsContent(
 
 @Composable
 private fun AppRowCard(
-    app: AppInfo,
+    app: AccessControlAppItem,
     isSelected: Boolean,
     iconCache: AppIconBitmapCache,
     onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = ClashLiquidTheme.colors
+    val cardShape = ContinuousRoundedCornerShape(18.dp)
+    val interactionSource = remember { MutableInteractionSource() }
 
     LightweightGlassCard(
-        shape = ContinuousRoundedCornerShape(18.dp),
+        shape = cardShape,
         selected = isSelected,
         contentPadding = PaddingValues(0.dp),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 66.dp)
-                .focusable()
+                .clip(cardShape)
+                .liquidPressHighlight(
+                    interactionSource = interactionSource,
+                    shape = cardShape,
+                )
+                .focusable(interactionSource = interactionSource)
                 .toggleable(
                     value = isSelected,
+                    interactionSource = interactionSource,
+                    indication = null,
                     role = Role.Checkbox,
                     onValueChange = { onToggle() },
                 )
-                .padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                .padding(start = 14.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CachedAppIcon(
-                app = app,
+                packageName = app.packageName,
                 iconCache = iconCache,
             )
 
@@ -666,16 +762,11 @@ private fun AppRowCard(
                 )
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
-            Checkbox(
+            LiquidGlassCheckbox(
                 checked = isSelected,
                 onCheckedChange = null,
-                colors = CheckboxDefaults.colors(
-                    checkedColor = colors.primary,
-                    checkmarkColor = colors.onPrimary,
-                    uncheckedColor = colors.textSecondary.copy(alpha = 0.7f),
-                ),
             )
         }
     }
@@ -683,16 +774,17 @@ private fun AppRowCard(
 
 @Composable
 private fun CachedAppIcon(
-    app: AppInfo,
+    packageName: String,
     iconCache: AppIconBitmapCache,
 ) {
     val colors = ClashLiquidTheme.colors
+    val appContext = LocalContext.current.applicationContext
     val density = LocalDensity.current
     val iconSizePx = remember(density) {
         with(density) { 42.dp.roundToPx().coerceIn(48, 192) }
     }
-    val cacheKey = remember(app.packageName, iconSizePx) {
-        "${app.packageName}@$iconSizePx"
+    val cacheKey = remember(packageName, iconSizePx) {
+        "$packageName@$iconSizePx"
     }
     val cachedBitmap = remember(cacheKey, iconCache) {
         iconCache.get(cacheKey)
@@ -706,7 +798,6 @@ private fun CachedAppIcon(
     val decodeState by produceState(
         initialValue = initialState,
         key1 = cacheKey,
-        key2 = app.icon,
     ) {
         val hit = iconCache.get(cacheKey)
         if (hit != null) {
@@ -714,9 +805,11 @@ private fun CachedAppIcon(
             return@produceState
         }
         value = AppIconState.Loading
-        val decoded = withContext(Dispatchers.Default) {
+        // 仅在列表项进入可视区时于 IO 线程按需读取并光栅化应用图标，避免全量预加载数百个 Drawable
+        val decoded = withContext(Dispatchers.IO) {
             iconCache.get(cacheKey) ?: runCatching {
-                val safeDrawable = app.icon.constantState?.newDrawable()?.mutate() ?: app.icon
+                val drawable = appContext.packageManager.getApplicationIcon(packageName).foreground()
+                val safeDrawable = drawable.constantState?.newDrawable()?.mutate() ?: drawable
                 safeDrawable
                     .toBitmap(width = iconSizePx, height = iconSizePx, config = Bitmap.Config.ARGB_8888)
                     .asImageBitmap()
@@ -744,11 +837,32 @@ private fun CachedAppIcon(
         }
 
         AppIconState.Loading -> {
+            val palette = ClashLiquidTheme.palette
+            val glassEnabled = ClashLiquidTheme.glassTier != GlassRenderTier.Off
+            val placeholderShape = SquircleShape()
+            val borderBrush = remember(glassEnabled, palette, colors.cardBorder) {
+                if (glassEnabled) {
+                    Brush.linearGradient(
+                        colors = listOf(palette.rimTop, palette.rimMid, palette.rimBottom),
+                    )
+                } else {
+                    Brush.linearGradient(
+                        colors = listOf(colors.cardBorder, colors.cardBorder),
+                    )
+                }
+            }
             Box(
                 modifier = Modifier
                     .size(42.dp)
-                    .clip(SquircleShape())
-                    .background(colors.surfaceVariant.copy(alpha = 0.65f)),
+                    .clip(placeholderShape)
+                    .background(
+                        if (glassEnabled) palette.fillTop else colors.surfaceVariant.copy(alpha = 0.65f)
+                    )
+                    .border(
+                        width = 0.6.dp,
+                        brush = borderBrush,
+                        shape = placeholderShape,
+                    ),
             )
         }
 
@@ -779,8 +893,6 @@ private fun AccessControlMenuSurface(
     onImportClipboard: () -> Unit,
     onExportClipboard: () -> Unit,
 ) {
-    val colors = ClashLiquidTheme.colors
-
     Column(
         modifier = Modifier
             .padding(horizontal = 24.dp, vertical = 24.dp)
@@ -816,10 +928,10 @@ private fun AccessControlMenuSurface(
 
         MenuSectionDivider()
 
-        // 过滤（保留反向布尔语义：勾选即隐藏系统应用）
+        // 过滤：勾选表示隐藏系统应用，文案直接表达正向操作语义避免误解
         MenuSectionTitle(labelRes = R.string.filter)
         MenuCheckboxRow(
-            labelRes = R.string.system_apps,
+            labelRes = R.string.hide_system_apps,
             checked = filterSystemAppsChecked,
             onToggle = { onFilterSystemAppsChange(!filterSystemAppsChecked) },
         )
@@ -848,10 +960,9 @@ private fun AccessControlMenuSurface(
             selected = sort == AppInfoSort.UpdateTime,
             onClick = { onSortChange(AppInfoSort.UpdateTime) },
         )
-        HorizontalDivider(
-            thickness = 0.75.dp,
-            color = colors.cardBorder.copy(alpha = 0.35f),
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+        LiquidGlassDivider(
+            horizontalPadding = 20.dp,
+            modifier = Modifier.padding(vertical = 4.dp),
         )
         MenuCheckboxRow(
             labelRes = R.string.reverse,
@@ -876,11 +987,9 @@ private fun AccessControlMenuSurface(
 
 @Composable
 private fun MenuSectionDivider() {
-    val colors = ClashLiquidTheme.colors
-    HorizontalDivider(
-        thickness = 0.75.dp,
-        color = colors.cardBorder.copy(alpha = 0.5f),
-        modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+    LiquidGlassDivider(
+        horizontalPadding = 18.dp,
+        modifier = Modifier.padding(vertical = 6.dp),
     )
 }
 
@@ -905,13 +1014,27 @@ private fun MenuActionRow(
     onClick: () -> Unit,
 ) {
     val colors = ClashLiquidTheme.colors
+    val rowShape = ContinuousRoundedCornerShape(14.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 8.dp)
             .defaultMinSize(minHeight = 46.dp)
-            .focusable()
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .clip(rowShape)
+            .liquidPressHighlight(
+                interactionSource = interactionSource,
+                shape = rowShape,
+            )
+            .focusable(interactionSource = interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -931,17 +1054,28 @@ private fun MenuCheckboxRow(
     onToggle: () -> Unit,
 ) {
     val colors = ClashLiquidTheme.colors
+    val rowShape = ContinuousRoundedCornerShape(14.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 8.dp)
             .defaultMinSize(minHeight = 46.dp)
-            .focusable()
+            .clip(rowShape)
+            .liquidPressHighlight(
+                interactionSource = interactionSource,
+                shape = rowShape,
+            )
+            .focusable(interactionSource = interactionSource)
             .toggleable(
                 value = checked,
+                interactionSource = interactionSource,
+                indication = null,
                 role = Role.Checkbox,
                 onValueChange = { onToggle() },
             )
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -974,13 +1108,28 @@ private fun MenuRadioRow(
     onClick: () -> Unit,
 ) {
     val colors = ClashLiquidTheme.colors
+    val rowShape = ContinuousRoundedCornerShape(14.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 8.dp)
             .defaultMinSize(minHeight = 46.dp)
-            .focusable()
-            .clickable(role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 6.dp),
+            .clip(rowShape)
+            .liquidPressHighlight(
+                interactionSource = interactionSource,
+                shape = rowShape,
+            )
+            .focusable(interactionSource = interactionSource)
+            .selectable(
+                selected = selected,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.RadioButton,
+                onClick = onClick,
+            )
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -995,13 +1144,6 @@ private fun MenuRadioRow(
             modifier = Modifier.weight(1f),
         )
         Spacer(modifier = Modifier.width(12.dp))
-        RadioButton(
-            selected = selected,
-            onClick = null,
-            colors = RadioButtonDefaults.colors(
-                selectedColor = colors.primary,
-                unselectedColor = colors.textSecondary.copy(alpha = 0.65f),
-            ),
-        )
+        LiquidGlassRadioIndicator(selected = selected)
     }
 }

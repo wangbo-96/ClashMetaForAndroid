@@ -9,34 +9,30 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.database.Cursor
-import android.graphics.Bitmap
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.getSystemService
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import androidx.navigation.toRoute
 import com.github.kr328.clash.common.Global
+import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.model.ConfigurationOverride
 import com.github.kr328.clash.design.R as DesignR
 import com.github.kr328.clash.design.compose.dialog.showLiquidAlertDialog
+import com.github.kr328.clash.design.compose.dialog.withLiquidProgressDialog
 import com.github.kr328.clash.design.compose.glass.GlassRenderTier
+import com.github.kr328.clash.design.compose.screen.accesscontrol.AccessControlAppItem
 import com.github.kr328.clash.design.compose.screen.background.BackgroundSettingsUiState
-import com.github.kr328.clash.design.compose.screen.background.ImageCropState
 import com.github.kr328.clash.design.compose.screen.preference.MetaFeatureGeoImportType
 import com.github.kr328.clash.design.compose.screen.preference.requestResetOverrideConfirm
-import com.github.kr328.clash.design.model.AppBackground
-import com.github.kr328.clash.design.model.AppInfo
 import com.github.kr328.clash.design.model.AppInfoSort
 import com.github.kr328.clash.design.store.UiStore
 import com.github.kr328.clash.design.util.AppBackgroundManager
-import com.github.kr328.clash.design.util.toAppInfo
-import com.github.kr328.clash.navigation.AppRoute
 import com.github.kr328.clash.remote.Remote
 import com.github.kr328.clash.service.store.ServiceStore
 import com.github.kr328.clash.util.clashDir
@@ -45,45 +41,138 @@ import com.github.kr328.clash.util.stopClashService
 import com.github.kr328.clash.util.withClash
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 
 // ==================== OverrideSettings ====================
 
 class OverrideSettingsViewModel(application: Application) : AndroidViewModel(application) {
+    private val appContext: Application = application
+
     var configuration by mutableStateOf<ConfigurationOverride?>(null)
         private set
 
-    private var resetRequested: Boolean = false
+    var isLoading by mutableStateOf(true)
+        private set
+
+    var loadError by mutableStateOf<String?>(null)
+        private set
+
+    private val persistMutex = Mutex()
+    private var pendingSaveJob: Job? = null
+    private val changeVersion = AtomicLong(0L)
+    private val persistedVersion = AtomicLong(0L)
+    @Volatile
+    private var resetCommitted: Boolean = false
 
     init {
+        reload()
+    }
+
+    fun reload() {
         viewModelScope.launch {
-            configuration = withClash { queryOverride(Clash.OverrideSlot.Persist) }
+            isLoading = true
+            loadError = null
+            try {
+                configuration = withClash { queryOverride(Clash.OverrideSlot.Persist) }
+                changeVersion.set(0L)
+                persistedVersion.set(0L)
+                resetCommitted = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Load override configuration failed", e)
+                loadError = e.message ?: appContext.getString(DesignR.string.error)
+            } finally {
+                isLoading = false
+            }
+        }
+    }
+
+    /**
+     * 任一覆写字段变更后触发 400ms 防抖落盘，并通过互斥锁与重置操作严格串行，防止退出或杀进程丢失修改。
+     */
+    fun notifyConfigChanged() {
+        if (resetCommitted) return
+        changeVersion.incrementAndGet()
+        viewModelScope.launch {
+            if (resetCommitted) return@launch
+            pendingSaveJob?.cancel()
+            pendingSaveJob = viewModelScope.launch {
+                delay(400L)
+                persistLatestIfNeeded()
+            }
+        }
+    }
+
+    private suspend fun persistLatestIfNeeded() {
+        persistMutex.withLock {
+            if (resetCommitted) return
+            val config = configuration ?: return
+            val targetVersion = changeVersion.get()
+            if (targetVersion <= persistedVersion.get()) return
+            try {
+                withClash { patchOverride(Clash.OverrideSlot.Persist, config) }
+                persistedVersion.set(targetVersion)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Persist override configuration failed", e)
+            }
         }
     }
 
     fun requestReset(activityContext: Context, onConfirmed: () -> Unit) {
         viewModelScope.launch {
-            if (activityContext.requestResetOverrideConfirm()) {
-                resetRequested = true
+            if (!activityContext.requestResetOverrideConfirm()) return@launch
+            resetCommitted = true
+            pendingSaveJob?.cancel()
+            pendingSaveJob = null
+            try {
+                // 等待可能正在执行中的保存 IPC 结束，再执行清空覆写，杜绝保存与重置竞态
+                persistMutex.withLock {
+                    withClash {
+                        clearOverride(Clash.OverrideSlot.Persist)
+                    }
+                }
                 onConfirmed()
+            } catch (e: CancellationException) {
+                resetCommitted = false
+                throw e
+            } catch (e: Exception) {
+                resetCommitted = false
+                Log.w("Clear override configuration failed", e)
             }
         }
     }
 
     override fun onCleared() {
+        pendingSaveJob?.cancel()
+        pendingSaveJob = null
         val config = configuration
-        val reset = resetRequested
-        if (config != null) {
+        val targetVersion = changeVersion.get()
+        if (!resetCommitted && config != null && targetVersion > persistedVersion.get()) {
             Global.launch {
-                withClash {
-                    if (reset) {
-                        clearOverride(Clash.OverrideSlot.Persist)
-                    } else {
-                        patchOverride(Clash.OverrideSlot.Persist, config)
+                persistMutex.withLock {
+                    if (!resetCommitted && targetVersion > persistedVersion.get()) {
+                        runCatching {
+                            withClash {
+                                patchOverride(Clash.OverrideSlot.Persist, config)
+                            }
+                            persistedVersion.set(targetVersion)
+                        }.onFailure { e ->
+                            Log.w("Flush override configuration on cleared failed", e)
+                        }
                     }
                 }
             }
@@ -101,19 +190,98 @@ class MetaFeatureSettingsViewModel(application: Application) : AndroidViewModel(
     var configuration by mutableStateOf<ConfigurationOverride?>(null)
         private set
 
-    private var resetRequested: Boolean = false
+    var isLoading by mutableStateOf(true)
+        private set
+
+    var loadError by mutableStateOf<String?>(null)
+        private set
+
+    var isImportingGeoFile by mutableStateOf(false)
+        private set
+
+    private val persistMutex = Mutex()
+    private var pendingSaveJob: Job? = null
+    private val changeVersion = AtomicLong(0L)
+    private val persistedVersion = AtomicLong(0L)
+    @Volatile
+    private var resetCommitted: Boolean = false
 
     init {
+        reload()
+    }
+
+    fun reload() {
         viewModelScope.launch {
-            configuration = withClash { queryOverride(Clash.OverrideSlot.Persist) }
+            isLoading = true
+            loadError = null
+            try {
+                configuration = withClash { queryOverride(Clash.OverrideSlot.Persist) }
+                changeVersion.set(0L)
+                persistedVersion.set(0L)
+                resetCommitted = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Load meta feature configuration failed", e)
+                loadError = e.message ?: appContext.getString(DesignR.string.error)
+            } finally {
+                isLoading = false
+            }
+        }
+    }
+
+    /**
+     * 任一 Meta 特性字段变更后触发 400ms 防抖落盘，并与重置操作通过互斥锁串行。
+     */
+    fun notifyConfigChanged() {
+        if (resetCommitted) return
+        changeVersion.incrementAndGet()
+        viewModelScope.launch {
+            if (resetCommitted) return@launch
+            pendingSaveJob?.cancel()
+            pendingSaveJob = viewModelScope.launch {
+                delay(400L)
+                persistLatestIfNeeded()
+            }
+        }
+    }
+
+    private suspend fun persistLatestIfNeeded() {
+        persistMutex.withLock {
+            if (resetCommitted) return
+            val config = configuration ?: return
+            val targetVersion = changeVersion.get()
+            if (targetVersion <= persistedVersion.get()) return
+            try {
+                withClash { patchOverride(Clash.OverrideSlot.Persist, config) }
+                persistedVersion.set(targetVersion)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Persist meta feature configuration failed", e)
+            }
         }
     }
 
     fun requestReset(activityContext: Context, onConfirmed: () -> Unit) {
         viewModelScope.launch {
-            if (activityContext.requestResetOverrideConfirm()) {
-                resetRequested = true
+            if (!activityContext.requestResetOverrideConfirm()) return@launch
+            resetCommitted = true
+            pendingSaveJob?.cancel()
+            pendingSaveJob = null
+            try {
+                persistMutex.withLock {
+                    withClash {
+                        clearOverride(Clash.OverrideSlot.Persist)
+                    }
+                }
                 onConfirmed()
+            } catch (e: CancellationException) {
+                resetCommitted = false
+                throw e
+            } catch (e: Exception) {
+                resetCommitted = false
+                Log.w("Clear meta feature configuration failed", e)
             }
         }
     }
@@ -124,62 +292,158 @@ class MetaFeatureSettingsViewModel(application: Application) : AndroidViewModel(
         importType: MetaFeatureGeoImportType,
         onShowToast: (String) -> Unit,
     ) {
-        viewModelScope.launch {
-            val cursor: Cursor? = uri?.let {
-                appContext.contentResolver.query(it, null, null, null, null, null)
-            }
-            cursor?.use {
-                if (it.moveToFirst()) {
-                    val columnIndex = it.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    val displayName = if (columnIndex != -1) it.getString(columnIndex) else ""
-                    val ext = "." + displayName.substringAfterLast(".")
+        // 用户从文件选择器按返回取消时 uri 为空，直接静默返回不再误报“导入失败”
+        if (uri == null || isImportingGeoFile) return
 
-                    if (!validDatabaseExtensions.contains(ext)) {
-                        activityContext.showLiquidAlertDialog(
-                            title = activityContext.getString(DesignR.string.geofile_unknown_db_format),
-                            message = activityContext.getString(
-                                DesignR.string.geofile_unknown_db_format_message,
-                                validDatabaseExtensions.joinToString("/"),
-                            ),
-                            positiveText = activityContext.getString(DesignR.string.ok),
-                        )
-                        return@launch
-                    }
+        var importJob: Job? = null
+        importJob = viewModelScope.launch {
+            isImportingGeoFile = true
+            var tempFile: File? = null
+            try {
+                val (displayName, totalBytes) = withContext(Dispatchers.IO) {
+                    val cursor: Cursor? = appContext.contentResolver.query(uri, null, null, null, null, null)
+                    cursor?.use {
+                        if (it.moveToFirst()) {
+                            val nameIdx = it.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            val sizeIdx = it.getColumnIndex(OpenableColumns.SIZE)
+                            val name = if (nameIdx != -1) it.getString(nameIdx).orEmpty() else ""
+                            val size = if (sizeIdx != -1 && !it.isNull(sizeIdx)) it.getLong(sizeIdx) else -1L
+                            name to size
+                        } else {
+                            "" to -1L
+                        }
+                    } ?: ("" to -1L)
+                }
 
-                    val outputFileName = when (importType) {
-                        MetaFeatureGeoImportType.GeoIp -> "geoip$ext"
-                        MetaFeatureGeoImportType.GeoSite -> "geosite$ext"
-                        MetaFeatureGeoImportType.Country -> "country$ext"
-                        MetaFeatureGeoImportType.ASN -> "ASN$ext"
+                if (displayName.isBlank()) {
+                    onShowToast(appContext.getString(DesignR.string.geofile_import_failed))
+                    return@launch
+                }
+
+                val ext = if (displayName.contains('.')) {
+                    "." + displayName.substringAfterLast(".").lowercase(Locale.ROOT)
+                } else {
+                    ""
+                }
+
+                if (!validDatabaseExtensions.contains(ext)) {
+                    activityContext.showLiquidAlertDialog(
+                        title = activityContext.getString(DesignR.string.geofile_unknown_db_format),
+                        message = activityContext.getString(
+                            DesignR.string.geofile_unknown_db_format_message,
+                            validDatabaseExtensions.joinToString("/"),
+                        ),
+                        positiveText = activityContext.getString(DesignR.string.ok),
+                    )
+                    return@launch
+                }
+
+                val outputFileName = when (importType) {
+                    MetaFeatureGeoImportType.GeoIp -> "geoip$ext"
+                    MetaFeatureGeoImportType.GeoSite -> "geosite$ext"
+                    MetaFeatureGeoImportType.Country -> "country$ext"
+                    MetaFeatureGeoImportType.ASN -> "ASN$ext"
+                }
+
+                // 大文件导入全程展示可取消的液态进度弹窗，先写入临时文件再原子替换，避免中断损坏原有数据库
+                activityContext.withLiquidProgressDialog(
+                    title = activityContext.getString(DesignR.string.geox_importing_title),
+                    cancelText = activityContext.getString(DesignR.string.cancel),
+                    onCancel = { importJob?.cancel() },
+                ) {
+                    configure {
+                        isIndeterminate = totalBytes <= 0L
+                        max = 1000
+                        progress = 0
+                        text = displayName
                     }
 
                     withContext(Dispatchers.IO) {
-                        val outputFile = File(appContext.clashDir, outputFileName)
-                        appContext.contentResolver.openInputStream(uri).use { ins ->
-                            FileOutputStream(outputFile).use { outs ->
-                                ins?.copyTo(outs)
+                        val targetDir = appContext.clashDir
+                        targetDir.mkdirs()
+                        val outputFile = File(targetDir, outputFileName)
+                        val stagingFile = File(targetDir, "$outputFileName.tmp")
+                        tempFile = stagingFile
+
+                        val input = appContext.contentResolver.openInputStream(uri)
+                            ?: throw IllegalStateException("Unable to open geo database stream")
+
+                        val buffer = ByteArray(16 * 1024)
+                        var copiedBytes = 0L
+                        var lastUiUpdateMs = 0L
+
+                        input.use { ins ->
+                            FileOutputStream(stagingFile).use { outs ->
+                                while (true) {
+                                    currentCoroutineContext().ensureActive()
+                                    val read = ins.read(buffer)
+                                    if (read < 0) break
+                                    if (read == 0) continue
+                                    outs.write(buffer, 0, read)
+                                    copiedBytes += read
+
+                                    if (totalBytes > 0L) {
+                                        val now = SystemClock.elapsedRealtime()
+                                        if (now - lastUiUpdateMs >= 80L || copiedBytes >= totalBytes) {
+                                            lastUiUpdateMs = now
+                                            val scaledProgress = ((copiedBytes * 1000L) / totalBytes)
+                                                .toInt()
+                                                .coerceIn(0, 1000)
+                                            configure {
+                                                isIndeterminate = false
+                                                max = 1000
+                                                progress = scaledProgress
+                                                text = displayName
+                                            }
+                                        }
+                                    }
+                                }
+                                outs.fd.sync()
                             }
                         }
-                    }
 
-                    onShowToast(appContext.getString(DesignR.string.geofile_imported, displayName))
-                    return@launch
+                        if (outputFile.exists() && !outputFile.delete()) {
+                            Log.w("Delete previous geo file failed before replace: ${outputFile.name}")
+                        }
+                        if (!stagingFile.renameTo(outputFile)) {
+                            stagingFile.copyTo(outputFile, overwrite = true)
+                            stagingFile.delete()
+                        }
+                        tempFile = null
+                    }
                 }
+
+                onShowToast(appContext.getString(DesignR.string.geofile_imported, displayName))
+            } catch (e: CancellationException) {
+                tempFile?.delete()
+                throw e
+            } catch (e: Exception) {
+                tempFile?.delete()
+                Log.w("Import geo file failed: $importType", e)
+                onShowToast(appContext.getString(DesignR.string.geofile_import_failed))
+            } finally {
+                isImportingGeoFile = false
             }
-            onShowToast(appContext.getString(DesignR.string.geofile_import_failed))
         }
     }
 
     override fun onCleared() {
+        pendingSaveJob?.cancel()
+        pendingSaveJob = null
         val config = configuration
-        val reset = resetRequested
-        if (config != null) {
+        val targetVersion = changeVersion.get()
+        if (!resetCommitted && config != null && targetVersion > persistedVersion.get()) {
             Global.launch {
-                withClash {
-                    if (reset) {
-                        clearOverride(Clash.OverrideSlot.Persist)
-                    } else {
-                        patchOverride(Clash.OverrideSlot.Persist, config)
+                persistMutex.withLock {
+                    if (!resetCommitted && targetVersion > persistedVersion.get()) {
+                        runCatching {
+                            withClash {
+                                patchOverride(Clash.OverrideSlot.Persist, config)
+                            }
+                            persistedVersion.set(targetVersion)
+                        }.onFailure { e ->
+                            Log.w("Flush meta feature configuration on cleared failed", e)
+                        }
                     }
                 }
             }
@@ -196,9 +460,17 @@ class AccessControlViewModel(application: Application) : AndroidViewModel(applic
     private val serviceStore = ServiceStore(application)
 
     private var initialLoaded = false
+    private var initialPersistedPackages: Set<String> = emptySet()
     private val selectedMutable = LinkedHashSet<String>()
 
-    var apps by mutableStateOf<List<AppInfo>>(emptyList())
+    // 首次扫描后缓存在内存中的全量轻量元数据（不含图标），切换过滤/排序时直接内存重排
+    private var allCachedApps: List<AccessControlAppItem> = emptyList()
+    private var sortJob: Job? = null
+
+    private val persistMutex = Mutex()
+    private var persistJob: Job? = null
+
+    var apps by mutableStateOf<List<AccessControlAppItem>>(emptyList())
         private set
 
     var selectedPackages by mutableStateOf<Set<String>>(emptySet())
@@ -208,7 +480,7 @@ class AccessControlViewModel(application: Application) : AndroidViewModel(applic
         private set
 
     /**
-     * 完整保留原 `AccessControlMenu` 的反向语义：`filterSystemAppsChecked == !uiStore.accessControlSystemApp`。
+     * 完整保留原 `AccessControlMenu` 的反向存储语义：`filterSystemAppsChecked == !uiStore.accessControlSystemApp`。
      */
     var filterSystemAppsChecked by mutableStateOf(!uiStore.accessControlSystemApp)
         private set
@@ -221,14 +493,34 @@ class AccessControlViewModel(application: Application) : AndroidViewModel(applic
 
     init {
         viewModelScope.launch {
-            val saved = withContext(Dispatchers.IO) {
-                serviceStore.accessControlPackages
+            isLoading = true
+            try {
+                val saved = withContext(Dispatchers.IO) {
+                    serviceStore.accessControlPackages
+                }
+                val savedSnapshot = saved.toSet()
+                initialPersistedPackages = savedSnapshot
+                selectedMutable.clear()
+                selectedMutable.addAll(savedSnapshot)
+                selectedPackages = savedSnapshot
+                initialLoaded = true
+
+                // 仅在初始化时扫描一次 PackageManager 轻量元数据，不加载任何 Drawable 图标
+                allCachedApps = scanInstalledAppsMetadata()
+                apps = filterAndSortApps(
+                    source = allCachedApps,
+                    selected = savedSnapshot,
+                    hideSystemApps = filterSystemAppsChecked,
+                    currentSort = sort,
+                    isReverse = reverse,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Load access control apps failed", e)
+            } finally {
+                isLoading = false
             }
-            selectedMutable.clear()
-            selectedMutable.addAll(saved)
-            selectedPackages = selectedMutable.toSet()
-            initialLoaded = true
-            reloadAppsInternal()
         }
     }
 
@@ -237,88 +529,150 @@ class AccessControlViewModel(application: Application) : AndroidViewModel(applic
             selectedMutable.remove(packageName)
         }
         selectedPackages = selectedMutable.toSet()
+        schedulePersistSelection()
     }
 
     fun selectAll() {
+        val visibleApps = apps
         viewModelScope.launch {
-            val all = withContext(Dispatchers.Default) {
-                apps.map(AppInfo::packageName)
+            val allVisible = withContext(Dispatchers.Default) {
+                visibleApps.map(AccessControlAppItem::packageName)
             }
-            selectedMutable.clear()
-            selectedMutable.addAll(all)
+            // 仅操作当前可见列表，避免开启“隐藏系统应用”时意外抹掉已勾选的系统应用
+            selectedMutable.addAll(allVisible)
             selectedPackages = selectedMutable.toSet()
+            schedulePersistSelection()
         }
     }
 
     fun selectNone() {
-        selectedMutable.clear()
-        selectedPackages = emptySet()
+        val visiblePackages = apps.mapTo(HashSet()) { it.packageName }
+        selectedMutable.removeAll(visiblePackages)
+        selectedPackages = selectedMutable.toSet()
+        schedulePersistSelection()
     }
 
     fun selectInvert() {
+        val visibleApps = apps
+        val selectedSnapshot = selectedMutable.toSet()
         viewModelScope.launch {
-            val inverted = withContext(Dispatchers.Default) {
-                apps.map(AppInfo::packageName).toSet() - selectedMutable
+            val (toAdd, toRemove) = withContext(Dispatchers.Default) {
+                val visiblePackages = visibleApps.mapTo(HashSet()) { it.packageName }
+                val add = visiblePackages - selectedSnapshot
+                val remove = visiblePackages.intersect(selectedSnapshot)
+                add to remove
             }
-            selectedMutable.clear()
-            selectedMutable.addAll(inverted)
+            selectedMutable.removeAll(toRemove)
+            selectedMutable.addAll(toAdd)
             selectedPackages = selectedMutable.toSet()
+            schedulePersistSelection()
         }
     }
 
     fun setFilterSystemApps(hideSystemApps: Boolean) {
         uiStore.accessControlSystemApp = !hideSystemApps
         filterSystemAppsChecked = hideSystemApps
-        viewModelScope.launch { reloadAppsInternal() }
+        applyFilterAndSortInMemory()
     }
 
     fun setSortMode(nextSort: AppInfoSort) {
         uiStore.accessControlSort = nextSort
         sort = nextSort
-        viewModelScope.launch { reloadAppsInternal() }
+        applyFilterAndSortInMemory()
     }
 
     fun setReverseOrder(nextReverse: Boolean) {
         uiStore.accessControlReverse = nextReverse
         reverse = nextReverse
-        viewModelScope.launch { reloadAppsInternal() }
+        applyFilterAndSortInMemory()
     }
 
-    fun importClipboard() {
+    fun importClipboard(onMessage: (String) -> Unit) {
         val clipboard = appContext.getSystemService<ClipboardManager>()
         val data = clipboard?.primaryClip
-        if (data != null && data.itemCount > 0) {
-            val text = data.getItemAt(0).text ?: return
-            val packages = text.split("\n").toSet()
-            val matched = apps.map(AppInfo::packageName).intersect(packages)
-            selectedMutable.clear()
-            selectedMutable.addAll(matched)
-            selectedPackages = selectedMutable.toSet()
+        val text = if (data != null && data.itemCount > 0) {
+            data.getItemAt(0).text?.toString()
+        } else {
+            null
         }
+        val candidatePackages = text
+            ?.lineSequence()
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.toSet()
+            .orEmpty()
+        val visiblePackages = apps.mapTo(HashSet()) { it.packageName }
+        val matched = visiblePackages.intersect(candidatePackages)
+
+        // 剪贴板为空或无匹配包名时保留现有勾选，绝不静默清空用户已选列表
+        if (matched.isEmpty()) {
+            onMessage(appContext.getString(DesignR.string.access_control_import_empty))
+            return
+        }
+
+        selectedMutable.removeAll(visiblePackages)
+        selectedMutable.addAll(matched)
+        selectedPackages = selectedMutable.toSet()
+        schedulePersistSelection()
+        onMessage(appContext.getString(DesignR.string.access_control_import_success, matched.size))
     }
 
-    fun exportClipboard() {
+    fun exportClipboard(onMessage: (String) -> Unit) {
+        if (selectedMutable.isEmpty()) {
+            onMessage(appContext.getString(DesignR.string.access_control_export_empty))
+            return
+        }
         val clipboard = appContext.getSystemService<ClipboardManager>()
         val clip = ClipData.newPlainText("packages", selectedMutable.joinToString("\n"))
         clipboard?.setPrimaryClip(clip)
+        onMessage(appContext.getString(DesignR.string.access_control_export_success, selectedMutable.size))
     }
 
-    private suspend fun reloadAppsInternal() {
-        isLoading = true
-        val snapshotSelected = selectedMutable.toSet()
-        apps = loadApps(snapshotSelected)
-        isLoading = false
+    /**
+     * 勾选变更后 400ms 防抖落盘，防止进程异常回收时丢失修改；
+     * VPN 服务重启仍延迟到退出页面时统一执行一次，避免每次勾选都断网重连。
+     */
+    private fun schedulePersistSelection() {
+        if (!initialLoaded) return
+        val snapshot = selectedMutable.toSet()
+        persistJob?.cancel()
+        persistJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(400L)
+            persistMutex.withLock {
+                if (serviceStore.accessControlPackages != snapshot) {
+                    serviceStore.accessControlPackages = snapshot
+                }
+            }
+        }
     }
 
-    private suspend fun loadApps(selected: Set<String>): List<AppInfo> =
+    /**
+     * 基于内存元数据缓存即时过滤与排序，不再重新扫描 PackageManager 或解码图标。
+     */
+    private fun applyFilterAndSortInMemory() {
+        if (!initialLoaded) return
+        val source = allCachedApps
+        val selectedSnapshot = selectedMutable.toSet()
+        val hideSystemApps = filterSystemAppsChecked
+        val currentSort = sort
+        val isReverse = reverse
+
+        sortJob?.cancel()
+        sortJob = viewModelScope.launch {
+            apps = withContext(Dispatchers.Default) {
+                filterAndSortApps(
+                    source = source,
+                    selected = selectedSnapshot,
+                    hideSystemApps = hideSystemApps,
+                    currentSort = currentSort,
+                    isReverse = isReverse,
+                )
+            }
+        }
+    }
+
+    private suspend fun scanInstalledAppsMetadata(): List<AccessControlAppItem> =
         withContext(Dispatchers.IO) {
-            val isReverse = uiStore.accessControlReverse
-            val currentSort = uiStore.accessControlSort
-            val includeSystemApps = uiStore.accessControlSystemApp
-
-            val base = compareByDescending<AppInfo> { it.packageName in selected }
-            val comparator = if (isReverse) base.thenDescending(currentSort) else base.then(currentSort)
-
             val pm = appContext.packageManager
             val packages = pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
 
@@ -329,21 +683,59 @@ class AccessControlViewModel(application: Application) : AndroidViewModel(applic
                     it.requestedPermissions?.contains(INTERNET) == true ||
                         it.applicationInfo!!.uid < android.os.Process.FIRST_APPLICATION_UID
                 }
-                .filter { includeSystemApps || !it.isSystemApp }
-                .map { it.toAppInfo(pm) }
-                .sortedWith(comparator)
+                .map { pkg ->
+                    val appInfo = pkg.applicationInfo!!
+                    AccessControlAppItem(
+                        packageName = pkg.packageName,
+                        label = appInfo.loadLabel(pm).toString(),
+                        installTime = pkg.firstInstallTime,
+                        updateDate = pkg.lastUpdateTime,
+                        isSystemApp = pkg.isSystemApp,
+                    )
+                }
                 .toList()
         }
+
+    private fun filterAndSortApps(
+        source: List<AccessControlAppItem>,
+        selected: Set<String>,
+        hideSystemApps: Boolean,
+        currentSort: AppInfoSort,
+        isReverse: Boolean,
+    ): List<AccessControlAppItem> {
+        val base = compareByDescending<AccessControlAppItem> { it.packageName in selected }
+        val secondary: Comparator<AccessControlAppItem> = when (currentSort) {
+            AppInfoSort.Label -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.label }
+            AppInfoSort.PackageName -> compareBy { it.packageName }
+            AppInfoSort.InstallTime -> compareBy { it.installTime }
+            AppInfoSort.UpdateTime -> compareBy { it.updateDate }
+        }
+        val comparator = if (isReverse) base.thenDescending(secondary) else base.then(secondary)
+
+        return source.asSequence()
+            .filter { !hideSystemApps || !it.isSystemApp }
+            .sortedWith(comparator)
+            .toList()
+    }
 
     private val PackageInfo.isSystemApp: Boolean
         get() = applicationInfo?.flags?.and(ApplicationInfo.FLAG_SYSTEM) != 0
 
     override fun onCleared() {
+        sortJob?.cancel()
+        sortJob = null
+        persistJob?.cancel()
+        persistJob = null
         if (initialLoaded) {
             val finalSelected = selectedMutable.toSet()
+            val initialSnapshot = initialPersistedPackages
             Global.launch(Dispatchers.IO) {
-                val changed = finalSelected != serviceStore.accessControlPackages
-                serviceStore.accessControlPackages = finalSelected
+                val changed = finalSelected != initialSnapshot
+                persistMutex.withLock {
+                    if (serviceStore.accessControlPackages != finalSelected) {
+                        serviceStore.accessControlPackages = finalSelected
+                    }
+                }
                 if (Remote.broadcasts.clashRunning && changed) {
                     appContext.stopClashService()
                     while (Remote.broadcasts.clashRunning) {
@@ -360,122 +752,20 @@ class AccessControlViewModel(application: Application) : AndroidViewModel(applic
 // ==================== BackgroundSettings ====================
 
 class BackgroundSettingsViewModel(application: Application) : AndroidViewModel(application) {
-    private val appContext: Application = application
     private val uiStore = UiStore(application)
 
     var uiState by mutableStateOf(captureState())
         private set
 
-    fun refreshState() {
-        uiState = captureState()
-    }
-
-    fun selectPreset(background: AppBackground) {
-        AppBackgroundManager.selectBackground(appContext, background)
-        refreshState()
-    }
-
     fun selectGlassTier(tier: GlassRenderTier) {
         uiStore.liquidGlassTier = tier
         AppBackgroundManager.notifyAppearanceChanged()
-        refreshState()
+        uiState = captureState()
     }
 
     private fun captureState(): BackgroundSettingsUiState {
         return BackgroundSettingsUiState(
-            activeBackground = AppBackgroundManager.getEffectiveBackground(appContext, uiStore),
-            hasCustomImage = AppBackgroundManager.hasCustomImage(appContext),
-            backgroundVersion = uiStore.appBackgroundVersion,
             selectedGlassTier = uiStore.liquidGlassTier,
         )
-    }
-}
-
-// ==================== BackgroundCrop ====================
-
-class BackgroundCropViewModel(
-    application: Application,
-    savedStateHandle: SavedStateHandle,
-) : AndroidViewModel(application) {
-    private val appContext: Application = application
-    private val imageUriString: String = savedStateHandle.toRoute<AppRoute.BackgroundCrop>().imageUri
-
-    val cropState = ImageCropState()
-
-    var saving by mutableStateOf(false)
-        private set
-
-    var loadFailed by mutableStateOf(false)
-        private set
-
-    private var loadedSourceBitmap: Bitmap? = null
-
-    init {
-        viewModelScope.launch {
-            val uri = runCatching { Uri.parse(imageUriString) }.getOrNull()
-            if (uri == null) {
-                loadFailed = true
-                return@launch
-            }
-            val decoded = withContext(Dispatchers.IO) {
-                AppBackgroundManager.decodeSourceImageForCrop(appContext, uri)
-            }
-            if (decoded == null) {
-                loadFailed = true
-                return@launch
-            }
-            loadedSourceBitmap = decoded
-            val metrics = appContext.resources.displayMetrics
-            val aspectRatio = metrics.widthPixels.toFloat() / metrics.heightPixels.coerceAtLeast(1).toFloat()
-            cropState.setSourceBitmap(decoded, aspectRatio)
-        }
-    }
-
-    fun saveCroppedResult(
-        onSaved: () -> Unit,
-        onError: () -> Unit,
-    ) {
-        if (saving) return
-        viewModelScope.launch {
-            saving = true
-            val cropped = withContext(Dispatchers.Default) {
-                cropState.renderCroppedBitmap(maxEdge = 1440)
-            }
-            if (cropped == null) {
-                saving = false
-                onError()
-                return@launch
-            }
-
-            val saved = try {
-                withContext(Dispatchers.IO) {
-                    AppBackgroundManager.saveCustomBackground(appContext, cropped)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                false
-            } finally {
-                cropped.recycle()
-            }
-
-            if (saved) {
-                onSaved()
-            } else {
-                saving = false
-                onError()
-            }
-        }
-    }
-
-    override fun onCleared() {
-        cropState.setSourceBitmap(null, 0f)
-        loadedSourceBitmap?.let { bitmap ->
-            if (!bitmap.isRecycled) {
-                bitmap.recycle()
-            }
-        }
-        loadedSourceBitmap = null
-        super.onCleared()
     }
 }

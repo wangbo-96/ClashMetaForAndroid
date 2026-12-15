@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Liquid Glass レンダリング段階（ゼロブラー） -->
+    <string name="liquid_glass_tier_section_title">Liquid Glass レンダリング</string>
+    <string name="liquid_glass_capability_api33">デバイス性能：API 33+ AGSL 高透過リアルタイム屈折に対応</string>
+    <string name="liquid_glass_capability_api24">デバイス性能：API 24–32 軽量クリアガラスモード</string>
+    <string name="liquid_glass_tier_auto">自動</string>
+    <string name="liquid_glass_tier_auto_desc">現在の Android バージョンに合わせて最適なゼロブラー描画を自動選択します</string>
+    <string name="liquid_glass_tier_full">フル屈折</string>
+    <string name="liquid_glass_tier_full_desc">高透過 AGSL レンズ屈折・微色収差・鏡面ハイライトを有効化（Android 13+）</string>
+    <string name="liquid_glass_tier_lightweight">軽量クリア</string>
+    <string name="liquid_glass_tier_lightweight_desc">オフスクリーン負荷ゼロの軽量クリアガラスで省電力と 120Hz の滑らかさを両立</string>
+    <string name="liquid_glass_tier_off">オフ</string>
+    <string name="liquid_glass_tier_off_desc">透明屈折をオフにし、高コントラストの不透明カードと明確な枠線を使用</string>
+    <string name="liquid_glass_tier_fallback_note">API %2$d では自動的に「%1$s」へフォールバックされます</string>
+
+    <!-- ログ・クラッシュ画面の補助文言 -->
+    <string name="logs_history_empty">保存されたログファイルはありません</string>
+    <string name="logcat_streaming_subtitle">リアルタイム記録中 · 項目を長押しでコピー</string>
+    <string name="logcat_viewer_subtitle">項目を長押しするとコピーできます</string>
+    <string name="logcat_empty_streaming">ログ出力を待機しています…</string>
+    <string name="logcat_empty_file">このログファイルは空です</string>
+    <string name="crash_copy_logs">クラッシュログをコピー</string>
+    <string name="crash_loading_logs">クラッシュログを収集中…</string>
+    <string name="crash_no_logs">利用可能なクラッシュログは見つかりませんでした</string>
+
+    <!-- アクセシビリティ・空状態・削除確認 -->
+    <string name="navigate_up">戻る</string>
+    <string name="retry">再試行</string>
+    <string name="empty_list">項目がありません</string>
+    <string name="no_profiles_yet">プロファイルがまだありません</string>
+    <string name="search_no_results">一致するアプリが見つかりません</string>
+    <string name="never_updated">未更新</string>
+    <string name="vpn_permission_denied">VPN 権限がキャンセルされたため起動できませんでした</string>
+    <string name="delete_profile_title">プロファイルを削除</string>
+    <string name="delete_profile_message">プロファイル「%1$s」を完全に削除しますか？この操作は取り消せません。</string>
+    <string name="delete_active_profile_message">プロファイル「%1$s」は現在使用中です。完全に削除しますか？この操作は取り消せません。</string>
+    <string name="delete_file_title">ファイルを削除</string>
+    <string name="delete_file_message">ファイル「%1$s」を完全に削除しますか？</string>
+    <string name="delete_directory_message">フォルダ「%1$s」と中のすべてのファイルを完全に削除しますか？この操作は取り消せません。</string>
+    <string name="delete_log_title">ログを削除</string>
+    <string name="delete_log_message">この履歴ログファイルを完全に削除しますか？</string>
+    <string name="access_control_import_empty">クリップボードに一致するパッケージ名がないため現在の選択を保持しました</string>
+    <string name="access_control_import_success">クリップボードから %1$d 件のアプリを読み込みました</string>
+    <string name="access_control_export_empty">コピーできる選択済みアプリがありません</string>
+    <string name="access_control_export_success">%1$d 件のパッケージ名をクリップボードにコピーしました</string>
+    <string name="load_failed_message">読み込みに失敗しました：%1$s</string>
+    <string name="modal_dialog_pane">ダイアログ</string>
+    <string name="modal_sheet_pane">ボトムシート</string>
+
+    <!-- Liquid Glass プレビューと実効段階 -->
+    <string name="liquid_glass_auto_resolved_note">この端末で現在有効：%1$s</string>
+    <string name="liquid_glass_preview_title">リアルタイム質感プレビュー</string>
+    <string name="liquid_glass_preview_subtitle">透過感・エッジ屈折・文字の視認性を比較</string>
+
+    <!-- ホーム起動遷移と空状態ガイド -->
+    <string name="clash_starting">起動中…</string>
+    <string name="clash_stopping">停止中…</string>
+    <string name="clash_starting_hint">プロキシサービスを起動しています…</string>
+    <string name="clash_stopping_hint">プロキシサービスを停止しています…</string>
+    <string name="tap_to_select_profile">プロファイルを選択またはインポート</string>
+
+    <!-- プロキシ検索・フィルター・遅延テスト・ノード詳細 -->
+    <string name="proxy_search_nodes_hint">ノード名やプロトコルを検索…</string>
+    <string name="proxy_locate_selected">選択中のノードへ移動</string>
+    <string name="proxy_selected_node_filtered_out">選択中のノードは現在のフィルターで非表示です</string>
+    <string name="proxy_delay_timeout">タイムアウト</string>
+    <string name="proxy_delay_untested">未測定</string>
+    <string name="proxy_cancel_delay_test">遅延テストをキャンセル</string>
+    <string name="proxy_delay_test_cancelled">遅延テストをキャンセルしました</string>
+    <string name="proxy_delay_test_summary">テスト完了：%1$d 利用可能 / %2$d タイムアウト</string>
+    <string name="proxy_group_not_selectable_tip">このグループは自動管理のため手動で選択できません</string>
+    <string name="proxy_hide_unselectable_groups">選択不可グループを非表示</string>
+    <string name="proxy_hide_timeout_nodes">タイムアウトしたノードを非表示</string>
+    <string name="proxy_all_groups">プロキシグループを選択</string>
+    <string name="proxy_groups_count">全 %1$d グループ</string>
+    <string name="proxy_node_detail_title">ノード詳細</string>
+    <string name="proxy_node_detail_message">名前：%1$s\n種類：%2$s\n遅延：%3$s</string>
+    <string name="proxy_copy_node_name">名前をコピー</string>
+    <string name="proxy_filter_empty">現在の条件に一致するノードがありません</string>
+    <string name="proxy_clear_filters">フィルターを解除</string>
+    <string name="proxy_go_to_profiles">プロファイル管理へ</string>
+    <string name="proxy_show_all_groups">すべてのグループを表示</string>
+
+    <!-- ログフィルターとクラッシュ操作 -->
+    <string name="logcat_back_to_latest">最新へ戻る</string>
+    <string name="logcat_clear_filters">クリア</string>
+    <string name="logcat_density_comfortable">標準</string>
+    <string name="logcat_density_compact">コンパクト</string>
+    <string name="logcat_empty_filtered">現在の条件に一致するログがありません</string>
+    <string name="logcat_pause">一時停止</string>
+    <string name="logcat_paused_subtitle">一時停止中 · 項目を長押しでコピー</string>
+    <string name="logcat_resume">再開</string>
+    <string name="logcat_search_hint">ログを検索…</string>
+    <string name="crash_restart_app">アプリを再起動</string>
+    <string name="crash_share_logs">クラッシュログを共有</string>
+
+    <!-- 共通入力・エディター -->
+    <string name="paste">貼り付け</string>
+    <string name="editor_duplicate_key_warning">このキーは既に存在します。保存すると既存の値を置き換えます</string>
+    <string name="editor_duplicate_key_title">キーが重複しています</string>
+    <string name="editor_duplicate_key_message">キー「%1$s」は既に存在します。既存の値を置き換えますか？</string>
+    <string name="editor_replace">置き換え</string>
+</resources>

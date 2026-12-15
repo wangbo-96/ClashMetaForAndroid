@@ -26,8 +26,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.github.kr328.clash.design.compose.glass.GlassRenderTier
 import com.github.kr328.clash.design.compose.glass.buildIosContinuousRoundedRectPath
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
+import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
 import kotlin.math.min
 
@@ -41,16 +43,18 @@ enum class LiquidBadgeShape {
 
 /**
  * 徽章视觉样式（忠实对应 `IosIconBadgeDrawable.Tone`）：
- * - [Primary]：各功能项统一莫奈主题色液态玻璃底座；
+ * - [Primary]：各功能项统一中性液态玻璃底座；
  * - [Neutral]：停止态中性石墨灰玻璃；
  * - [OnJewel]：运行态宝石大卡上的纯白通透玻璃；
- * - [BrandCrystal]：顶部品牌 Logo 专用水晶圆环底座。
+ * - [BrandCrystal]：顶部品牌 Logo 专用水晶圆环底座；
+ * - [Danger]：删除/危险操作专用红调液态玻璃底座。
  */
 enum class LiquidBadgeTone {
     Primary,
     Neutral,
     OnJewel,
     BrandCrystal,
+    Danger,
 }
 
 /**
@@ -91,6 +95,7 @@ fun resolveLiquidBadgeGlyphColor(tone: LiquidBadgeTone): Color {
         LiquidBadgeTone.Primary, LiquidBadgeTone.BrandCrystal -> colors.onPrimaryContainer
         LiquidBadgeTone.Neutral -> if (isNight) Color(0xFFE2E8F0) else Color(0xFF475569)
         LiquidBadgeTone.OnJewel -> if (isClearHighlight && !isNight) colors.textPrimary else colors.onHero
+        LiquidBadgeTone.Danger -> if (isNight) Color(0xFFF87171) else Color(0xFFDC2626)
     }
 }
 
@@ -165,6 +170,8 @@ fun LiquidIconBadge(
 ) {
     val colors = ClashLiquidTheme.colors
     val isNight = LocalIsNight.current
+    val glassTier = LocalGlassRenderTier.current
+    val isGlassOff = glassTier == GlassRenderTier.Off
     val isClearDefault = colors.isClearLiquidDefault
     val isClearHighlight = ClashLiquidTheme.isClearGlassHighlight
     val glyphColor = resolveLiquidBadgeGlyphColor(tone)
@@ -172,6 +179,7 @@ fun LiquidIconBadge(
         LiquidBadgeTone.Primary, LiquidBadgeTone.BrandCrystal -> colors.primary
         LiquidBadgeTone.Neutral -> if (isNight) Color(0xFF98A2B3) else Color(0xFF6B7280)
         LiquidBadgeTone.OnJewel -> Color.White
+        LiquidBadgeTone.Danger -> if (isNight) Color(0xFFF87171) else Color(0xFFDC2626)
     }
 
     Box(
@@ -181,7 +189,7 @@ fun LiquidIconBadge(
                 val w = this.size.width.coerceAtLeast(1f)
                 val h = this.size.height.coerceAtLeast(1f)
                 val minSide = min(w, h)
-                val rimWidthPx = 0.65.dp.toPx()
+                val rimWidthPx = if (isGlassOff) 1.dp.toPx() else 0.65.dp.toPx()
                 val halfRim = rimWidthPx * 0.5f
 
                 val badgePath = Path()
@@ -207,6 +215,29 @@ fun LiquidIconBadge(
                         h - halfRim,
                         (cornerRadius - halfRim).coerceAtLeast(2f),
                     )
+                }
+
+                // 关闭液态玻璃档位时，回落为扁平纯色染底 + 1dp 细描边，不绘制镜面高光与菲涅尔边
+                if (isGlassOff) {
+                    val solidFill = when (tone) {
+                        LiquidBadgeTone.Primary, LiquidBadgeTone.BrandCrystal -> colors.primaryContainer
+                        LiquidBadgeTone.Neutral -> colors.surfaceVariant
+                        LiquidBadgeTone.OnJewel -> lerp(colors.heroStart, Color.White, 0.18f)
+                        LiquidBadgeTone.Danger -> if (isNight) Color(0xFF331D22) else Color(0xFFFEE2E2)
+                    }
+                    val solidBorder = when (tone) {
+                        LiquidBadgeTone.OnJewel -> Color.White.copy(alpha = 0.28f)
+                        LiquidBadgeTone.Danger -> accent.copy(alpha = if (isNight) 0.36f else 0.28f)
+                        else -> colors.cardBorder
+                    }
+                    return@drawWithCache onDrawBehind {
+                        drawPath(path = badgePath, color = solidFill)
+                        drawPath(
+                            path = rimPath,
+                            color = solidBorder,
+                            style = Stroke(width = rimWidthPx),
+                        )
+                    }
                 }
 
                 val domeInsetX = minSide * 0.08f
@@ -415,6 +446,59 @@ fun LiquidIconBadge(
                             0f to rimTop,
                             0.5f to rimMid,
                             1f to rimBottom,
+                            start = Offset.Zero,
+                            end = Offset(w, h),
+                        )
+                    }
+
+                    LiquidBadgeTone.Danger -> {
+                        val darkDangerBase = Color(0xFF22181A)
+                        val topFill = if (isNight) {
+                            lerp(darkDangerBase, accent, 0.34f).copy(alpha = 204f / 255f)
+                        } else {
+                            lerp(Color.White, accent, 0.14f).copy(alpha = 232f / 255f)
+                        }
+                        val midFill = if (isNight) {
+                            lerp(darkDangerBase, accent, 0.22f).copy(alpha = 178f / 255f)
+                        } else {
+                            lerp(Color.White, accent, 0.21f).copy(alpha = 214f / 255f)
+                        }
+                        val bottomFill = if (isNight) {
+                            lerp(darkDangerBase, accent, 0.28f).copy(alpha = 196f / 255f)
+                        } else {
+                            lerp(Color.White, accent, 0.17f).copy(alpha = 226f / 255f)
+                        }
+
+                        bodyBrush = Brush.verticalGradient(
+                            0f to topFill,
+                            0.52f to midFill,
+                            1f to bottomFill,
+                        )
+                        spotBrush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = (if (isNight) 58f else 152f) / 255f),
+                                Color.Transparent,
+                            ),
+                            center = Offset(w * 0.26f, h * 0.18f),
+                            radius = minSide * 0.72f,
+                        )
+                        domeBrush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = (if (isNight) 48f else 136f) / 255f),
+                                Color.Transparent,
+                            ),
+                            startY = domeTop,
+                            endY = domeBottom,
+                        )
+                        rimBrush = Brush.linearGradient(
+                            0f to if (isNight) {
+                                lerp(accent, Color.White, 0.58f).copy(alpha = 112f / 255f)
+                            } else {
+                                Color.White.copy(alpha = 154f / 255f)
+                            },
+                            0.5f to accent.copy(alpha = (if (isNight) 64f else 60f) / 255f),
+                            1f to lerp(accent, Color.White, if (isNight) 0.42f else 0.70f)
+                                .copy(alpha = (if (isNight) 88f else 120f) / 255f),
                             start = Offset.Zero,
                             end = Offset(w, h),
                         )

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_active_badge">사용 중</string>
+    <string name="profile_type_url_subscription">URL 구독</string>
+    <string name="profile_type_local_file">로컬 파일</string>
+    <string name="profile_type_external">외부 프로필</string>
+    <string name="profile_format_updated_ago">%s 전 업데이트</string>
+    <string name="profile_updated_recently">방금 업데이트됨</string>
+    <string name="profile_traffic_used_of_total">사용량 %1$s / %2$s</string>
+    <string name="profile_traffic_used_only">사용량 %s</string>
+    <string name="profile_expire_date">만료 %s</string>
+    <string name="profile_updating">업데이트 중…</string>
+    <string name="profile_expired_on">만료됨 %s</string>
+    <string name="profile_expire_soon_days">%1$d일 후 만료</string>
+    <string name="profile_traffic_over_limit">한도 초과</string>
+    <string name="profile_update_failed_dialog_title">업데이트 실패: %1$s</string>
+    <string name="copy_subscription_url">구독 URL 복사</string>
+    <string name="profile_url_copied">구독 URL을 복사했습니다</string>
+    <string name="import_from_clipboard_summary">클립보드의 구독 URL 또는 clash:// 링크 가져오기</string>
+    <string name="clipboard_no_valid_subscription_url">클립보드에 유효한 구독 링크가 없습니다</string>
+    <string name="save_and_apply">저장 및 적용</string>
+    <string name="files_root_dir">루트</string>
+    <string name="files_import_new">파일 가져오기</string>
+    <string name="file_imported_toast">\"%1$s\" 파일을 가져왔습니다</string>
+    <string name="file_renamed_toast">\"%1$s\"(으)로 이름을 변경했습니다</string>
+    <string name="file_deleted_toast">\"%1$s\" 항목을 삭제했습니다</string>
+    <string name="providers_update_all_success">공급자 %1$d개를 모두 업데이트했습니다</string>
+    <string name="providers_update_all_summary">성공 %1$d / 실패 %2$d</string>
+    <string name="provider_update_failed_inline">업데이트 실패: %1$s</string>
+</resources>

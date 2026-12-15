@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Уровни рендеринга Liquid Glass (без размытия) -->
+    <string name="liquid_glass_tier_section_title">Рендеринг Liquid Glass</string>
+    <string name="liquid_glass_capability_api33">Возможности устройства: AGSL преломление в реальном времени (API 33+)</string>
+    <string name="liquid_glass_capability_api24">Возможности устройства: облегчённое прозрачное стекло (API 24–32)</string>
+    <string name="liquid_glass_tier_auto">Авто</string>
+    <string name="liquid_glass_tier_auto_desc">Автоматический выбор оптимального режима без размытия для вашей версии Android</string>
+    <string name="liquid_glass_tier_full">Полное преломление</string>
+    <string name="liquid_glass_tier_full_desc">Прозрачное преломление линзы AGSL, хроматические края и блики (Android 13+)</string>
+    <string name="liquid_glass_tier_lightweight">Облегчённое стекло</string>
+    <string name="liquid_glass_tier_lightweight_desc">Прозрачное стекло без закадрового рендеринга для экономии заряда и 120 Гц</string>
+    <string name="liquid_glass_tier_off">Выкл</string>
+    <string name="liquid_glass_tier_off_desc">Непрозрачные контрастные карточки с чёткими границами</string>
+    <string name="liquid_glass_tier_fallback_note">Автоматически снижено до «%1$s» на API %2$d</string>
+
+    <!-- Журналы и отчёты о сбоях -->
+    <string name="logs_history_empty">Сохранённых журналов пока нет</string>
+    <string name="logcat_streaming_subtitle">Запись в реальном времени · Удерживайте строку для копирования</string>
+    <string name="logcat_viewer_subtitle">Удерживайте любую строку для копирования</string>
+    <string name="logcat_empty_streaming">Ожидание записей журнала…</string>
+    <string name="logcat_empty_file">Этот файл журнала пуст</string>
+    <string name="crash_copy_logs">Копировать журнал сбоя</string>
+    <string name="crash_loading_logs">Сбор журналов сбоя…</string>
+    <string name="crash_no_logs">Журналы сбоя не найдены</string>
+
+    <!-- Доступность, пустые состояния и подтверждения удаления -->
+    <string name="navigate_up">Назад</string>
+    <string name="retry">Повторить</string>
+    <string name="empty_list">Здесь пока пусто</string>
+    <string name="no_profiles_yet">Профилей пока нет</string>
+    <string name="search_no_results">Подходящие приложения не найдены</string>
+    <string name="never_updated">Ещё не обновлялось</string>
+    <string name="vpn_permission_denied">Запрос VPN отклонён, запуск отменён</string>
+    <string name="delete_profile_title">Удалить профиль</string>
+    <string name="delete_profile_message">Удалить профиль «%1$s» навсегда? Это действие нельзя отменить.</string>
+    <string name="delete_active_profile_message">Профиль «%1$s» сейчас активен. Удалить его навсегда? Это действие нельзя отменить.</string>
+    <string name="delete_file_title">Удалить файл</string>
+    <string name="delete_file_message">Удалить файл «%1$s» навсегда?</string>
+    <string name="delete_directory_message">Удалить папку «%1$s» и все файлы внутри навсегда? Это действие нельзя отменить.</string>
+    <string name="delete_log_title">Удалить журнал</string>
+    <string name="delete_log_message">Удалить этот файл журнала навсегда?</string>
+    <string name="access_control_import_empty">В буфере обмена нет совпадающих пакетов; текущий выбор сохранён</string>
+    <string name="access_control_import_success">Импортировано приложений из буфера обмена: %1$d</string>
+    <string name="access_control_export_empty">Нет выбранных приложений для копирования</string>
+    <string name="access_control_export_success">Скопировано имён пакетов в буфер обмена: %1$d</string>
+    <string name="load_failed_message">Ошибка загрузки: %1$s</string>
+    <string name="modal_dialog_pane">Диалоговое окно</string>
+    <string name="modal_sheet_pane">Нижняя панель</string>
+
+    <!-- Предпросмотр Liquid Glass и активный уровень -->
+    <string name="liquid_glass_auto_resolved_note">Активно на этом устройстве: %1$s</string>
+    <string name="liquid_glass_preview_title">Предпросмотр материала</string>
+    <string name="liquid_glass_preview_subtitle">Оценка прозрачности, преломления краёв и контрастности текста</string>
+
+    <!-- Переходные состояния запуска и пустая главная -->
+    <string name="clash_starting">Запуск…</string>
+    <string name="clash_stopping">Остановка…</string>
+    <string name="clash_starting_hint">Запуск службы прокси…</string>
+    <string name="clash_stopping_hint">Остановка службы прокси…</string>
+    <string name="tap_to_select_profile">Выбрать или импортировать профиль</string>
+
+    <!-- Поиск, фильтры, тест задержки и детали прокси -->
+    <string name="proxy_search_nodes_hint">Поиск узлов или протоколов…</string>
+    <string name="proxy_locate_selected">Перейти к выбранному узлу</string>
+    <string name="proxy_selected_node_filtered_out">Выбранный узел скрыт текущим фильтром</string>
+    <string name="proxy_delay_timeout">Тайм-аут</string>
+    <string name="proxy_delay_untested">Не проверен</string>
+    <string name="proxy_cancel_delay_test">Отменить тест задержки</string>
+    <string name="proxy_delay_test_cancelled">Тест задержки отменён</string>
+    <string name="proxy_delay_test_summary">Тест завершён: %1$d доступно / %2$d тайм-аут</string>
+    <string name="proxy_group_not_selectable_tip">Эта группа управляется автоматически и не выбирается вручную</string>
+    <string name="proxy_hide_unselectable_groups">Скрыть невыбираемые группы</string>
+    <string name="proxy_hide_timeout_nodes">Скрыть узлы с тайм-аутом</string>
+    <string name="proxy_all_groups">Выбрать группу прокси</string>
+    <string name="proxy_groups_count">Групп: %1$d</string>
+    <string name="proxy_node_detail_title">Сведения об узле</string>
+    <string name="proxy_node_detail_message">Имя: %1$s\nТип: %2$s\nЗадержка: %3$s</string>
+    <string name="proxy_copy_node_name">Копировать имя</string>
+    <string name="proxy_filter_empty">Нет узлов, подходящих под фильтр</string>
+    <string name="proxy_clear_filters">Сбросить фильтры</string>
+    <string name="proxy_go_to_profiles">Управление профилями</string>
+    <string name="proxy_show_all_groups">Показать все группы</string>
+
+    <!-- Фильтры Logcat и действия при сбое -->
+    <string name="logcat_back_to_latest">К последним</string>
+    <string name="logcat_clear_filters">Сбросить</string>
+    <string name="logcat_density_comfortable">Обычный</string>
+    <string name="logcat_density_compact">Компактный</string>
+    <string name="logcat_empty_filtered">Нет записей журнала по текущему фильтру</string>
+    <string name="logcat_pause">Пауза</string>
+    <string name="logcat_paused_subtitle">Приостановлено · Удерживайте строку для копирования</string>
+    <string name="logcat_resume">Продолжить</string>
+    <string name="logcat_search_hint">Поиск по журналу…</string>
+    <string name="crash_restart_app">Перезапустить приложение</string>
+    <string name="crash_share_logs">Поделиться журналом сбоя</string>
+
+    <!-- Общие элементы ввода и редакторы -->
+    <string name="paste">Вставить</string>
+    <string name="editor_duplicate_key_warning">Ключ уже существует; при сохранении значение будет заменено</string>
+    <string name="editor_duplicate_key_title">Дублирующийся ключ</string>
+    <string name="editor_duplicate_key_message">Ключ «%1$s» уже существует. Заменить текущее значение?</string>
+    <string name="editor_replace">Заменить</string>
+</resources>

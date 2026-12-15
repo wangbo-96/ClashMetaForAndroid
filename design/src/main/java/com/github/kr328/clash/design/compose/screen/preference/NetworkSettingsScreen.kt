@@ -11,12 +11,15 @@ import com.github.kr328.clash.design.compose.preference.LiquidPreferenceScreen
 import com.github.kr328.clash.design.preference.OnChangedListener
 import com.github.kr328.clash.design.preference.Preference
 import com.github.kr328.clash.design.preference.SwitchPreference
+import com.github.kr328.clash.design.preference.TipsPreference
 import com.github.kr328.clash.design.preference.category
 import com.github.kr328.clash.design.preference.clickable
 import com.github.kr328.clash.design.preference.preferenceScreen
 import com.github.kr328.clash.design.preference.selectableList
 import com.github.kr328.clash.design.preference.switch
+import com.github.kr328.clash.design.preference.tips
 import com.github.kr328.clash.design.store.UiStore
+import com.github.kr328.clash.design.util.getHtml
 import com.github.kr328.clash.service.model.AccessControlMode
 import com.github.kr328.clash.service.store.ServiceStore
 import kotlinx.coroutines.CoroutineScope
@@ -27,10 +30,14 @@ import kotlinx.coroutines.CoroutineScope
 class NetworkSettingsPreferenceController(
     private val uiStore: UiStore,
     val state: ComposePreferenceScreenState,
+    private val runningTipsPreference: TipsPreference,
+    private val runningTipsText: CharSequence,
     private val vpnPreference: SwitchPreference,
     private val vpnDependencies: List<Preference>,
 ) {
     fun updateClashRunning(running: Boolean) {
+        // 运行态在列表顶部展示页内横幅提示，既不会遮挡底部的“访问控制应用包列表”，也不会被其他 Toast 顶掉
+        runningTipsPreference.text = if (running) runningTipsText else null
         if (running) {
             vpnPreference.enabled = false
             vpnDependencies.forEach { it.enabled = false }
@@ -51,9 +58,15 @@ fun buildNetworkSettingsPreferenceController(
     onStartAccessControlList: () -> Unit,
 ): NetworkSettingsPreferenceController {
     val vpnDependencies = mutableListOf<Preference>()
+    val runningTipsText = context.getHtml(R.string.options_unavailable)
+    lateinit var runningTipsPreference: TipsPreference
     lateinit var vpnPreference: SwitchPreference
 
     val screen = scope.preferenceScreen(context) {
+        runningTipsPreference = tips(R.string.options_unavailable) {
+            text = if (running) runningTipsText else null
+        }
+
         vpnPreference = switch(
             value = uiStore::enableVpn,
             icon = R.drawable.ic_baseline_vpn_lock,
@@ -150,6 +163,8 @@ fun buildNetworkSettingsPreferenceController(
     return NetworkSettingsPreferenceController(
         uiStore = uiStore,
         state = screen.state,
+        runningTipsPreference = runningTipsPreference,
+        runningTipsText = runningTipsText,
         vpnPreference = vpnPreference,
         vpnDependencies = vpnDependencies,
     ).apply {
@@ -170,7 +185,7 @@ fun NetworkSettingsScreen(
         title = stringResource(R.string.network),
         state = screenState,
         onBackClick = onBackClick,
-        useLightweightCards = true,
+        useLightweightCards = false,
         modifier = modifier,
     )
 }

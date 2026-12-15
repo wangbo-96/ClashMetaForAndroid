@@ -3,34 +3,45 @@ package com.github.kr328.clash.design.compose.screen.preference
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,13 +50,18 @@ import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.model.ConfigurationOverride
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.compose.components.LiquidCapsuleButton
+import com.github.kr328.clash.design.compose.components.LiquidGlassTextField
 import com.github.kr328.clash.design.compose.components.LiquidIconButton
+import com.github.kr328.clash.design.compose.components.liquidPressHighlight
 import com.github.kr328.clash.design.compose.dialog.showLiquidCustomModal
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.GlassRenderTier
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
 import com.github.kr328.clash.design.compose.preference.ComposePreferenceScreenState
 import com.github.kr328.clash.design.compose.preference.LiquidPreferenceScreen
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
+import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.preference.OnChangedListener
 import com.github.kr328.clash.design.preference.Preference
 import com.github.kr328.clash.design.preference.TextAdapter
@@ -57,7 +73,10 @@ import com.github.kr328.clash.design.preference.selectableList
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.reflect.KMutableProperty0
 
 /**
  * Meta 特性页 GeoX 数据库导入类型。
@@ -69,12 +88,39 @@ enum class MetaFeatureGeoImportType {
     ASN,
 }
 
+private fun <T> trackedMetaProperty(
+    property: KMutableProperty0<T>,
+    onChanged: () -> Unit,
+): KMutableProperty0<T> {
+    val holder = object {
+        var value: T
+            get() = property.get()
+            set(next) {
+                if (property.get() != next) {
+                    property.set(next)
+                    onChanged()
+                }
+            }
+    }
+    return holder::value
+}
+
+private fun maskAgeSecretKeySummary(secretKey: String): String {
+    val trimmed = secretKey.trim()
+    return if (trimmed.startsWith("AGE-SECRET-KEY-", ignoreCase = true)) {
+        "AGE-SECRET-KEY-••••••••••••"
+    } else {
+        "••••••••••••"
+    }
+}
+
 fun buildMetaFeatureSettingsPreferenceState(
     scope: CoroutineScope,
     context: Context,
     configuration: ConfigurationOverride,
     onImportGeoFile: (MetaFeatureGeoImportType) -> Unit,
     onCopiedToast: () -> Unit,
+    onConfigChanged: () -> Unit = {},
 ): ComposePreferenceScreenState {
     fun openAgeKeyHelper(hybrid: Boolean) {
         scope.launch(Dispatchers.Main) {
@@ -129,28 +175,28 @@ fun buildMetaFeatureSettingsPreferenceState(
         category(R.string.settings)
 
         selectableList(
-            value = configuration::unifiedDelay,
+            value = trackedMetaProperty(configuration::unifiedDelay, onConfigChanged),
             values = booleanValues,
             valuesText = booleanValuesText,
             title = R.string.unified_delay,
         )
 
         selectableList(
-            value = configuration::geodataMode,
+            value = trackedMetaProperty(configuration::geodataMode, onConfigChanged),
             values = booleanValues,
             valuesText = booleanValuesText,
             title = R.string.geodata_mode,
         )
 
         selectableList(
-            value = configuration::tcpConcurrent,
+            value = trackedMetaProperty(configuration::tcpConcurrent, onConfigChanged),
             values = booleanValues,
             valuesText = booleanValuesText,
             title = R.string.tcp_concurrent,
         )
 
         selectableList(
-            value = configuration::findProcessMode,
+            value = trackedMetaProperty(configuration::findProcessMode, onConfigChanged),
             values = arrayOf(
                 null,
                 ConfigurationOverride.FindProcessMode.Off,
@@ -171,7 +217,7 @@ fun buildMetaFeatureSettingsPreferenceState(
         val snifferDependencies: MutableList<Preference> = mutableListOf()
 
         val sniffer = selectableList(
-            value = configuration.sniffer::enable,
+            value = trackedMetaProperty(configuration.sniffer::enable, onConfigChanged),
             values = arrayOf(
                 null,
                 true,
@@ -193,7 +239,7 @@ fun buildMetaFeatureSettingsPreferenceState(
         }
 
         editableTextList(
-            value = configuration.sniffer.sniff.http::ports,
+            value = trackedMetaProperty(configuration.sniffer.sniff.http::ports, onConfigChanged),
             adapter = TextAdapter.String,
             title = R.string.sniff_http_ports,
             placeholder = R.string.dont_modify,
@@ -201,7 +247,7 @@ fun buildMetaFeatureSettingsPreferenceState(
         )
 
         selectableList(
-            value = configuration.sniffer.sniff.http::overrideDestination,
+            value = trackedMetaProperty(configuration.sniffer.sniff.http::overrideDestination, onConfigChanged),
             values = booleanValues,
             valuesText = booleanValuesText,
             title = R.string.sniff_http_override_destination,
@@ -209,7 +255,7 @@ fun buildMetaFeatureSettingsPreferenceState(
         )
 
         editableTextList(
-            value = configuration.sniffer.sniff.tls::ports,
+            value = trackedMetaProperty(configuration.sniffer.sniff.tls::ports, onConfigChanged),
             adapter = TextAdapter.String,
             title = R.string.sniff_tls_ports,
             placeholder = R.string.dont_modify,
@@ -217,7 +263,7 @@ fun buildMetaFeatureSettingsPreferenceState(
         )
 
         selectableList(
-            value = configuration.sniffer.sniff.tls::overrideDestination,
+            value = trackedMetaProperty(configuration.sniffer.sniff.tls::overrideDestination, onConfigChanged),
             values = booleanValues,
             valuesText = booleanValuesText,
             title = R.string.sniff_tls_override_destination,
@@ -225,7 +271,7 @@ fun buildMetaFeatureSettingsPreferenceState(
         )
 
         editableTextList(
-            value = configuration.sniffer.sniff.quic::ports,
+            value = trackedMetaProperty(configuration.sniffer.sniff.quic::ports, onConfigChanged),
             adapter = TextAdapter.String,
             title = R.string.sniff_quic_ports,
             placeholder = R.string.dont_modify,
@@ -233,7 +279,7 @@ fun buildMetaFeatureSettingsPreferenceState(
         )
 
         selectableList(
-            value = configuration.sniffer.sniff.quic::overrideDestination,
+            value = trackedMetaProperty(configuration.sniffer.sniff.quic::overrideDestination, onConfigChanged),
             values = booleanValues,
             valuesText = booleanValuesText,
             title = R.string.sniff_quic_override_destination,
@@ -241,7 +287,7 @@ fun buildMetaFeatureSettingsPreferenceState(
         )
 
         selectableList(
-            value = configuration.sniffer::forceDnsMapping,
+            value = trackedMetaProperty(configuration.sniffer::forceDnsMapping, onConfigChanged),
             values = booleanValues,
             valuesText = booleanValuesText,
             title = R.string.force_dns_mapping,
@@ -249,7 +295,7 @@ fun buildMetaFeatureSettingsPreferenceState(
         )
 
         selectableList(
-            value = configuration.sniffer::parsePureIp,
+            value = trackedMetaProperty(configuration.sniffer::parsePureIp, onConfigChanged),
             values = booleanValues,
             valuesText = booleanValuesText,
             title = R.string.parse_pure_ip,
@@ -257,7 +303,7 @@ fun buildMetaFeatureSettingsPreferenceState(
         )
 
         selectableList(
-            value = configuration.sniffer::overrideDestination,
+            value = trackedMetaProperty(configuration.sniffer::overrideDestination, onConfigChanged),
             values = booleanValues,
             valuesText = booleanValuesText,
             title = R.string.override_destination,
@@ -265,7 +311,7 @@ fun buildMetaFeatureSettingsPreferenceState(
         )
 
         editableTextList(
-            value = configuration.sniffer::forceDomain,
+            value = trackedMetaProperty(configuration.sniffer::forceDomain, onConfigChanged),
             adapter = TextAdapter.String,
             title = R.string.force_domain,
             placeholder = R.string.dont_modify,
@@ -273,7 +319,7 @@ fun buildMetaFeatureSettingsPreferenceState(
         )
 
         editableTextList(
-            value = configuration.sniffer::skipDomain,
+            value = trackedMetaProperty(configuration.sniffer::skipDomain, onConfigChanged),
             adapter = TextAdapter.String,
             title = R.string.skip_domain,
             placeholder = R.string.dont_modify,
@@ -281,7 +327,7 @@ fun buildMetaFeatureSettingsPreferenceState(
         )
 
         editableTextList(
-            value = configuration.sniffer::skipSrcAddress,
+            value = trackedMetaProperty(configuration.sniffer::skipSrcAddress, onConfigChanged),
             adapter = TextAdapter.String,
             title = R.string.skip_src_address,
             placeholder = R.string.dont_modify,
@@ -289,7 +335,7 @@ fun buildMetaFeatureSettingsPreferenceState(
         )
 
         editableTextList(
-            value = configuration.sniffer::skipDstAddress,
+            value = trackedMetaProperty(configuration.sniffer::skipDstAddress, onConfigChanged),
             adapter = TextAdapter.String,
             title = R.string.skip_dst_address,
             placeholder = R.string.dont_modify,
@@ -367,7 +413,9 @@ fun MetaFeatureSettingsScreen(
 }
 
 /**
- * 液态玻璃 Age 密钥助手弹窗内容（支持 X25519 与 MLKEM768-X25519 混合密钥生成、私钥转公钥、校验与一键复制）。
+ * 液态玻璃 Age 密钥助手弹窗内容：
+ * - 所有 Go JNI 密钥生成、私钥转公钥与格式校验均在 `Dispatchers.Default` 异步执行，不阻塞重组或主线程；
+ * - 生成或非空私钥默认以脱敏摘要展示，支持按需切换明文查看/编辑。
  */
 @Composable
 fun AgeKeyHelperDialogSurface(
@@ -378,14 +426,44 @@ fun AgeKeyHelperDialogSurface(
     modifier: Modifier = Modifier,
 ) {
     val colors = ClashLiquidTheme.colors
+    val coroutineScope = rememberCoroutineScope()
+    val modalButtonTier = if (LocalGlassRenderTier.current == GlassRenderTier.Off) {
+        GlassRenderTier.Off
+    } else {
+        GlassRenderTier.Lightweight
+    }
+
     var secretKey by remember { mutableStateOf("") }
     var publicKey by remember { mutableStateOf("") }
+    var showSecretKey by remember { mutableStateOf(false) }
+    var secretValid by remember { mutableStateOf(true) }
+    var publicValid by remember { mutableStateOf(true) }
+    var isWorking by remember { mutableStateOf(false) }
 
-    val secretValid = remember(secretKey) {
-        secretKey.isBlank() || Clash.veritySecretKeys(secretKey)
+    // 私钥 JNI 校验移出重组期，在后台线程带 120ms 轻防抖异步执行
+    LaunchedEffect(secretKey) {
+        val candidate = secretKey
+        if (candidate.isBlank()) {
+            secretValid = true
+            return@LaunchedEffect
+        }
+        delay(120L)
+        secretValid = withContext(Dispatchers.Default) {
+            runCatching { Clash.veritySecretKeys(candidate) }.getOrDefault(false)
+        }
     }
-    val publicValid = remember(publicKey) {
-        publicKey.isBlank() || Clash.verityPublicKeys(publicKey)
+
+    // 公钥 JNI 校验同样移至后台线程异步执行
+    LaunchedEffect(publicKey) {
+        val candidate = publicKey
+        if (candidate.isBlank()) {
+            publicValid = true
+            return@LaunchedEffect
+        }
+        delay(120L)
+        publicValid = withContext(Dispatchers.Default) {
+            runCatching { Clash.verityPublicKeys(candidate) }.getOrDefault(false)
+        }
     }
 
     Column(
@@ -406,37 +484,144 @@ fun AgeKeyHelperDialogSurface(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp, vertical = 20.dp),
     ) {
-        Text(
-            text = stringResource(if (hybrid) R.string.age_key_type_hybrid else R.string.age_key_type_x25519),
-            color = colors.textPrimary,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 18.sp,
-            ),
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(if (hybrid) R.string.age_key_type_hybrid else R.string.age_key_type_x25519),
+                color = colors.textPrimary,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 18.sp,
+                ),
+                modifier = Modifier.weight(1f),
+            )
+            if (isWorking) {
+                CircularProgressIndicator(
+                    color = colors.primary,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        OutlinedTextField(
-            value = secretKey,
-            onValueChange = { secretKey = it },
-            label = { Text(text = stringResource(R.string.age_secret_key)) },
-            isError = !secretValid,
-            supportingText = if (!secretValid) {
-                { Text(text = stringResource(R.string.age_secret_key_error), color = colors.error) }
-            } else {
-                null
-            },
-            shape = ContinuousRoundedCornerShape(16.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = colors.primary,
-                unfocusedBorderColor = colors.cardBorder,
-                focusedTextColor = colors.textPrimary,
-                unfocusedTextColor = colors.textPrimary,
-                cursorColor = colors.primary,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
+        // 私钥默认脱敏保护：非空且未显式展开时展示脱敏摘要，点击卡片或眼睛按钮即可切换明文编辑
+        if (secretKey.isNotBlank() && !showSecretKey) {
+            val maskedShape = ContinuousRoundedCornerShape(16.dp)
+            val revealInteraction = remember { MutableInteractionSource() }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 56.dp)
+                        .clip(maskedShape)
+                        .background(colors.surfaceVariant.copy(alpha = 0.55f))
+                        .border(
+                            width = 1.dp,
+                            color = if (secretValid) colors.cardBorder else colors.error,
+                            shape = maskedShape,
+                        )
+                        .liquidPressHighlight(revealInteraction, maskedShape)
+                        .focusable(interactionSource = revealInteraction)
+                        .clickable(
+                            role = Role.Button,
+                            interactionSource = revealInteraction,
+                            indication = null,
+                            onClickLabel = stringResource(R.string.age_secret_key_reveal),
+                        ) {
+                            showSecretKey = true
+                        }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.age_secret_key),
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = maskAgeSecretKeySummary(secretKey),
+                            color = colors.textPrimary,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 13.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                            ),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.Visibility,
+                        contentDescription = stringResource(R.string.age_secret_key_reveal),
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                if (!secretValid) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.age_secret_key_error),
+                        color = colors.error,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                    )
+                }
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (secretKey.isNotBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 4.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val hideInteraction = remember { MutableInteractionSource() }
+                        val hideShape = ContinuousRoundedCornerShape(10.dp)
+                        Row(
+                            modifier = Modifier
+                                .clip(hideShape)
+                                .clickable(
+                                    role = Role.Button,
+                                    interactionSource = hideInteraction,
+                                    indication = null,
+                                ) {
+                                    showSecretKey = false
+                                }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.VisibilityOff,
+                                contentDescription = stringResource(R.string.age_secret_key_hide),
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.age_secret_key_hide),
+                                color = colors.textSecondary,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                            )
+                        }
+                    }
+                }
+                LiquidGlassTextField(
+                    value = secretKey,
+                    onValueChange = { secretKey = it },
+                    label = stringResource(R.string.age_secret_key),
+                    isError = !secretValid,
+                    supportingText = if (!secretValid) stringResource(R.string.age_secret_key_error) else null,
+                    singleLine = false,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -446,17 +631,34 @@ fun AgeKeyHelperDialogSurface(
         ) {
             LiquidCapsuleButton(
                 text = stringResource(R.string.age_key_generate),
+                enabled = !isWorking,
                 onClick = {
-                    val keyPair = if (hybrid) {
-                        Clash.genHybridKeyPair()
-                    } else {
-                        Clash.genX25519KeyPair()
+                    if (isWorking) return@LiquidCapsuleButton
+                    isWorking = true
+                    coroutineScope.launch {
+                        try {
+                            val keyPair = withContext(Dispatchers.Default) {
+                                runCatching {
+                                    if (hybrid) {
+                                        Clash.genHybridKeyPair()
+                                    } else {
+                                        Clash.genX25519KeyPair()
+                                    }
+                                }.getOrNull()
+                            }
+                            if (keyPair != null) {
+                                secretKey = keyPair.secretKey
+                                publicKey = keyPair.publicKey
+                                showSecretKey = false
+                            }
+                        } finally {
+                            isWorking = false
+                        }
                     }
-                    secretKey = keyPair.secretKey
-                    publicKey = keyPair.publicKey
                 },
                 emphasized = true,
                 backdrop = backdrop,
+                tier = modalButtonTier,
                 modifier = Modifier.weight(1f),
             )
             LiquidCapsuleButton(
@@ -464,30 +666,20 @@ fun AgeKeyHelperDialogSurface(
                 onClick = { onCopy("age_secret_key", secretKey) },
                 enabled = secretKey.isNotBlank(),
                 backdrop = backdrop,
+                tier = modalButtonTier,
                 modifier = Modifier.weight(1f),
             )
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        OutlinedTextField(
+        LiquidGlassTextField(
             value = publicKey,
             onValueChange = { publicKey = it },
-            label = { Text(text = stringResource(R.string.age_public_key)) },
+            label = stringResource(R.string.age_public_key),
             isError = !publicValid,
-            supportingText = if (!publicValid) {
-                { Text(text = stringResource(R.string.age_public_key_error), color = colors.error) }
-            } else {
-                null
-            },
-            shape = ContinuousRoundedCornerShape(16.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = colors.primary,
-                unfocusedBorderColor = colors.cardBorder,
-                focusedTextColor = colors.textPrimary,
-                unfocusedTextColor = colors.textPrimary,
-                cursorColor = colors.primary,
-            ),
+            supportingText = if (!publicValid) stringResource(R.string.age_public_key_error) else null,
+            singleLine = false,
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -499,10 +691,25 @@ fun AgeKeyHelperDialogSurface(
         ) {
             LiquidCapsuleButton(
                 text = stringResource(R.string.age_key_to_public),
+                enabled = !isWorking && secretKey.isNotBlank(),
                 onClick = {
-                    publicKey = Clash.toPublicKeys(secretKey).firstOrNull() ?: ""
+                    if (isWorking || secretKey.isBlank()) return@LiquidCapsuleButton
+                    val currentSecret = secretKey
+                    isWorking = true
+                    coroutineScope.launch {
+                        try {
+                            publicKey = withContext(Dispatchers.Default) {
+                                runCatching {
+                                    Clash.toPublicKeys(currentSecret).firstOrNull().orEmpty()
+                                }.getOrDefault("")
+                            }
+                        } finally {
+                            isWorking = false
+                        }
+                    }
                 },
                 backdrop = backdrop,
+                tier = modalButtonTier,
                 modifier = Modifier.weight(1f),
             )
             LiquidCapsuleButton(
@@ -510,6 +717,7 @@ fun AgeKeyHelperDialogSurface(
                 onClick = { onCopy("age_public_key", publicKey) },
                 enabled = publicKey.isNotBlank(),
                 backdrop = backdrop,
+                tier = modalButtonTier,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -521,9 +729,13 @@ fun AgeKeyHelperDialogSurface(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = onClose) {
-                Text(text = stringResource(R.string.close), color = colors.textSecondary)
-            }
+            LiquidCapsuleButton(
+                text = stringResource(R.string.close),
+                onClick = onClose,
+                emphasized = false,
+                backdrop = backdrop,
+                tier = modalButtonTier,
+            )
         }
     }
 }

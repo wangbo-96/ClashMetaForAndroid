@@ -2,9 +2,10 @@ package com.github.kr328.clash.design.compose.screen.files
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,19 +26,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +53,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,15 +61,38 @@ import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.compose.components.LightweightGlassCard
 import com.github.kr328.clash.design.compose.components.LiquidBadgeShape
 import com.github.kr328.clash.design.compose.components.LiquidBadgeTone
+import com.github.kr328.clash.design.compose.components.LiquidCapsuleButton
+import com.github.kr328.clash.design.compose.components.LiquidGlassCard
+import com.github.kr328.clash.design.compose.components.LiquidGlassCircleActionButton
+import com.github.kr328.clash.design.compose.components.LiquidGlassDivider
+import com.github.kr328.clash.design.compose.components.LiquidGlassVerticalDivider
 import com.github.kr328.clash.design.compose.components.LiquidIconBadge
 import com.github.kr328.clash.design.compose.components.LiquidIconButton
 import com.github.kr328.clash.design.compose.components.LiquidTopBar
 import com.github.kr328.clash.design.compose.components.LocalLiquidModalHostState
-import com.github.kr328.clash.design.compose.components.SquircleShape
+import com.github.kr328.clash.design.compose.components.liquidPressHighlight
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
+import com.github.kr328.clash.design.compose.theme.LocalContentBackdrop
+import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
+import com.github.kr328.clash.design.compose.theme.LocalWallBackdrop
 import com.github.kr328.clash.design.model.File
 import com.github.kr328.clash.design.util.elapsedIntervalString
 import com.github.kr328.clash.design.util.toBytesString
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+
+private val FilesContentMaxWidth = 680.dp
+
+/**
+ * 文件管理顶部可点击路径面包屑的单级目录快照。
+ */
+@Immutable
+data class FileBreadcrumbSegment(
+    val id: String,
+    val name: String,
+)
 
 private data class FileSheetAction(
     @DrawableRes val iconRes: Int,
@@ -75,8 +104,9 @@ private data class FileSheetAction(
 /**
  * 可复用的 Compose “配置文件浏览” 页面入口（供 [com.github.kr328.clash.design.FilesDesign] 桥接与 Phase 6 `NavHost` 直接调用）。
  *
- * - 顶栏 `+` 按钮仅在子目录（`!currentInBaseDir`）时显示；
- * - 列表项严格采用 [LightweightGlassCard] 与稳定 `key = { it.id }` 保护 120Hz 滚动性能；
+ * - 顶栏下方展示可横向滚动与一键多级跳转的路径面包屑，让用户始终明确当前所在目录层级；
+ * - 顶栏 `+` 按钮与空目录直达导入按钮仅在子目录（`!currentInBaseDir`）时显示；
+ * - 列表项严格采用 [LightweightGlassCard]、680dp 宽屏最大阅读宽度与稳定 `key = { it.id }` 保护 120Hz 滚动性能；
  * - 右侧 `⋯` 按钮通过树内 [LocalLiquidModalHostState] 弹出液态玻璃底部操作抽屉，完整保留
  *   `Import` / `Export` / `Rename` / `Delete` 的原始可见性谓词。
  */
@@ -95,15 +125,28 @@ fun FilesScreen(
     onRenameFile: (File) -> Unit,
     onDeleteFile: (File) -> Unit,
     modifier: Modifier = Modifier,
+    breadcrumbs: List<FileBreadcrumbSegment> = emptyList(),
+    onBreadcrumbClick: (Int) -> Unit = {},
 ) {
     val colors = ClashLiquidTheme.colors
     val modalHostState = LocalLiquidModalHostState.current
     val layoutDirection = LocalLayoutDirection.current
     val safePadding = WindowInsets.safeDrawing.asPaddingValues()
-    val topBarClearance = safePadding.calculateTopPadding() + 74.dp
+    val hasBreadcrumbs = breadcrumbs.isNotEmpty()
+    val topBarClearance = safePadding.calculateTopPadding() + if (hasBreadcrumbs) 118.dp else 74.dp
     val bottomClearance = safePadding.calculateBottomPadding() + 24.dp
     val startInset = safePadding.calculateStartPadding(layoutDirection)
     val endInset = safePadding.calculateEndPadding(layoutDirection)
+
+    // 采集文件列表滚动层，供顶部悬浮液态栏实时折射下方内容
+    val usesRealtimeBackdrop = LocalGlassRenderTier.current.usesRealtimeBackdrop
+    val wallBackdrop = LocalWallBackdrop.current
+    val localScrollBackdrop = if (usesRealtimeBackdrop) rememberLayerBackdrop() else null
+    val topBarBackdrop: Backdrop = if (localScrollBackdrop != null) {
+        rememberCombinedBackdrop(wallBackdrop, localScrollBackdrop)
+    } else {
+        wallBackdrop
+    }
 
     fun openFileActionsSheet(file: File) {
         val actions = buildList {
@@ -162,9 +205,8 @@ fun FilesScreen(
                         },
                     )
                     if (index < actions.lastIndex) {
-                        HorizontalDivider(
-                            thickness = 0.75.dp,
-                            color = ClashLiquidTheme.colors.cardBorder.copy(alpha = 0.45f),
+                        LiquidGlassDivider(
+                            horizontalPadding = 0.dp,
                             modifier = Modifier.padding(start = 52.dp, end = 6.dp),
                         )
                     }
@@ -175,83 +217,235 @@ fun FilesScreen(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        if (files.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(
-                        start = startInset + 24.dp,
-                        end = endInset + 24.dp,
-                        top = topBarClearance,
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (localScrollBackdrop != null) {
+                        Modifier.layerBackdrop(localScrollBackdrop)
+                    } else {
+                        Modifier
+                    }
+                ),
+        ) {
+            if (files.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            start = startInset + 24.dp,
+                            end = endInset + 24.dp,
+                            top = topBarClearance,
+                            bottom = bottomClearance,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LiquidGlassCard(
+                        shape = ContinuousRoundedCornerShape(22.dp),
+                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 22.dp),
+                        modifier = Modifier.widthIn(max = 460.dp),
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            LiquidIconBadge(
+                                painter = painterResource(R.drawable.ic_outline_folder),
+                                contentDescription = null,
+                                size = 44.dp,
+                                glyphScale = 0.52f,
+                                tone = LiquidBadgeTone.Neutral,
+                                shape = LiquidBadgeShape.Squircle,
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = stringResource(R.string.empty_list),
+                                color = colors.textPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                            )
+                            if (!currentInBaseDir) {
+                                Spacer(modifier = Modifier.height(14.dp))
+                                LiquidCapsuleButton(
+                                    text = stringResource(R.string.files_import_new),
+                                    icon = Icons.Rounded.Add,
+                                    onClick = onNewFileClick,
+                                    emphasized = false,
+                                    backdrop = wallBackdrop,
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = startInset + 16.dp,
+                        end = endInset + 16.dp,
+                        top = topBarClearance + 8.dp,
                         bottom = bottomClearance,
                     ),
-                contentAlignment = Alignment.Center,
-            ) {
-                LightweightGlassCard(
-                    shape = ContinuousRoundedCornerShape(18.dp),
-                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(
-                        text = stringResource(R.string.empty),
-                        color = colors.textSecondary,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = startInset + 16.dp,
-                    end = endInset + 16.dp,
-                    top = topBarClearance + 8.dp,
-                    bottom = bottomClearance,
-                ),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(
-                    items = files,
-                    key = { it.id },
-                ) { file ->
-                    val hasMenuActions = (!file.isDirectory && (!currentInBaseDir || configurationEditable)) ||
-                        (!file.isDirectory && file.size > 0L) ||
-                        !currentInBaseDir
+                    items(
+                        items = files,
+                        key = { it.id },
+                    ) { file ->
+                        val hasMenuActions = (!file.isDirectory && (!currentInBaseDir || configurationEditable)) ||
+                            (!file.isDirectory && file.size > 0L) ||
+                            !currentInBaseDir
 
-                    FileRowCard(
-                        file = file,
-                        currentTimeMs = currentTimeMs,
-                        showMenuButton = hasMenuActions,
-                        onOpenClick = {
-                            if (file.isDirectory) {
-                                onOpenDirectory(file)
-                            } else {
-                                onOpenFile(file)
-                            }
-                        },
-                        onMoreClick = { openFileActionsSheet(file) },
-                    )
+                        FileRowCard(
+                            file = file,
+                            currentTimeMs = currentTimeMs,
+                            showMenuButton = hasMenuActions,
+                            onOpenClick = {
+                                if (file.isDirectory) {
+                                    onOpenDirectory(file)
+                                } else {
+                                    onOpenFile(file)
+                                }
+                            },
+                            onMoreClick = { openFileActionsSheet(file) },
+                            modifier = Modifier
+                                .widthIn(max = FilesContentMaxWidth)
+                                .fillMaxWidth(),
+                        )
+                    }
                 }
             }
         }
 
-        LiquidTopBar(
-            title = stringResource(R.string.files),
-            onBackClick = onBackClick,
-            actions = {
-                if (!currentInBaseDir) {
-                    LiquidIconButton(
-                        icon = Icons.Rounded.Add,
-                        contentDescription = stringResource(R.string._new),
-                        onClick = onNewFileClick,
-                        size = 40.dp,
-                        useGlassBackground = false,
-                    )
-                }
-            },
+        Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
-        )
+                .fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            CompositionLocalProvider(LocalContentBackdrop provides topBarBackdrop) {
+                LiquidTopBar(
+                    title = stringResource(R.string.files),
+                    onBackClick = onBackClick,
+                    actions = {
+                        if (!currentInBaseDir) {
+                            LiquidIconButton(
+                                icon = Icons.Rounded.Add,
+                                contentDescription = stringResource(R.string._new),
+                                onClick = onNewFileClick,
+                                size = 40.dp,
+                                useGlassBackground = false,
+                            )
+                        }
+                    },
+                    backdrop = topBarBackdrop,
+                    modifier = Modifier
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                )
+            }
+
+            if (hasBreadcrumbs) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    FileBreadcrumbBar(
+                        breadcrumbs = breadcrumbs,
+                        onBreadcrumbClick = onBreadcrumbClick,
+                        modifier = Modifier
+                            .widthIn(max = FilesContentMaxWidth)
+                            .fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 水平可滚动目录面包屑栏：展示从根目录到当前子目录的完整层级，支持单击任意上级目录直接返回。
+ */
+@Composable
+private fun FileBreadcrumbBar(
+    breadcrumbs: List<FileBreadcrumbSegment>,
+    onBreadcrumbClick: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ClashLiquidTheme.colors
+    val scrollState = rememberScrollState()
+
+    // 进入更深子目录时自动滚到最右侧，确保当前目录始终可见
+    LaunchedEffect(breadcrumbs.size) {
+        scrollState.animateScrollTo(scrollState.maxValue)
+    }
+
+    LightweightGlassCard(
+        shape = ContinuousRoundedCornerShape(14.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(scrollState),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            breadcrumbs.forEachIndexed { index, segment ->
+                val isCurrent = index == breadcrumbs.lastIndex
+                val chipShape = ContinuousRoundedCornerShape(10.dp)
+                val interactionSource = remember { MutableInteractionSource() }
+
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 34.dp)
+                        .clip(chipShape)
+                        .then(
+                            if (!isCurrent) {
+                                Modifier
+                                    .liquidPressHighlight(
+                                        interactionSource = interactionSource,
+                                        shape = chipShape,
+                                    )
+                                    .focusable(interactionSource = interactionSource)
+                                    .clickable(
+                                        interactionSource = interactionSource,
+                                        indication = null,
+                                        role = Role.Button,
+                                        onClick = { onBreadcrumbClick(index) },
+                                    )
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = segment.name,
+                        color = if (isCurrent) colors.textPrimary else colors.textSecondary,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 13.sp,
+                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                if (!isCurrent) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = colors.textSecondary.copy(alpha = 0.5f),
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -262,6 +456,7 @@ private fun FileRowCard(
     showMenuButton: Boolean,
     onOpenClick: () -> Unit,
     onMoreClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = ClashLiquidTheme.colors
     val context = LocalContext.current
@@ -276,10 +471,12 @@ private fun FileRowCard(
         }
     }
 
+    val interactionSource = remember { MutableInteractionSource() }
+
     LightweightGlassCard(
         shape = ContinuousRoundedCornerShape(18.dp),
         contentPadding = PaddingValues(0.dp),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier,
     ) {
         Row(
             modifier = Modifier
@@ -291,8 +488,14 @@ private fun FileRowCard(
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 66.dp)
-                    .focusable()
-                    .clickable(role = Role.Button, onClick = onOpenClick)
+                    .liquidPressHighlight(interactionSource = interactionSource)
+                    .focusable(interactionSource = interactionSource)
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onOpenClick,
+                    )
                     .padding(
                         start = 14.dp,
                         end = if (showMenuButton) 10.dp else 16.dp,
@@ -355,27 +558,18 @@ private fun FileRowCard(
             }
 
             if (showMenuButton) {
-                Box(
-                    modifier = Modifier
-                        .width(0.75.dp)
-                        .height(26.dp)
-                        .background(colors.cardBorder.copy(alpha = 0.65f)),
-                )
+                LiquidGlassVerticalDivider()
 
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 6.dp)
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .focusable()
-                        .clickable(role = Role.Button, onClick = onMoreClick),
-                    contentAlignment = Alignment.Center,
+                LiquidGlassCircleActionButton(
+                    onClick = onMoreClick,
+                    size = 38.dp,
+                    modifier = Modifier.padding(horizontal = 8.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.MoreVert,
                         contentDescription = stringResource(R.string.more),
                         tint = colors.textSecondary,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(19.dp),
                     )
                 }
             }
@@ -389,41 +583,35 @@ private fun FileActionSheetRow(
     onClick: () -> Unit,
 ) {
     val colors = ClashLiquidTheme.colors
+    val rowShape = ContinuousRoundedCornerShape(14.dp)
+    val interactionSource = remember { MutableInteractionSource() }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 54.dp)
-            .clip(ContinuousRoundedCornerShape(14.dp))
-            .focusable()
-            .clickable(role = Role.Button, onClick = onClick)
+            .clip(rowShape)
+            .liquidPressHighlight(
+                interactionSource = interactionSource,
+                shape = rowShape,
+            )
+            .focusable(interactionSource = interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
             .padding(horizontal = 6.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (action.danger) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(SquircleShape())
-                    .background(colors.error.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(action.iconRes),
-                    contentDescription = null,
-                    tint = colors.error,
-                    modifier = Modifier.size(19.dp),
-                )
-            }
-        } else {
-            LiquidIconBadge(
-                painter = painterResource(action.iconRes),
-                size = 34.dp,
-                glyphScale = 0.54f,
-                tone = LiquidBadgeTone.Primary,
-                shape = LiquidBadgeShape.Squircle,
-            )
-        }
+        LiquidIconBadge(
+            painter = painterResource(action.iconRes),
+            size = 34.dp,
+            glyphScale = 0.54f,
+            tone = if (action.danger) LiquidBadgeTone.Danger else LiquidBadgeTone.Primary,
+            shape = LiquidBadgeShape.Squircle,
+        )
 
         Spacer(modifier = Modifier.width(14.dp))
 

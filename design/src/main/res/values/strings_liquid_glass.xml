@@ -22,4 +22,83 @@
     <string name="logcat_empty_file">This log file is empty</string>
     <string name="crash_copy_logs">Copy Crash Log</string>
     <string name="crash_loading_logs">Collecting crash logs…</string>
+    <string name="crash_no_logs">No crash logs captured</string>
+
+    <!-- Accessibility, Empty States & Safety Confirmations -->
+    <string name="navigate_up">Navigate up</string>
+    <string name="retry">Retry</string>
+    <string name="empty_list">Nothing here yet</string>
+    <string name="no_profiles_yet">No profiles yet</string>
+    <string name="search_no_results">No matching apps found</string>
+    <string name="never_updated">Not updated yet</string>
+    <string name="vpn_permission_denied">VPN permission denied</string>
+    <string name="delete_profile_title">Delete Profile</string>
+    <string name="delete_profile_message">Permanently delete profile \"%1$s\"? This action cannot be undone.</string>
+    <string name="delete_active_profile_message">Profile \"%1$s\" is currently active. Permanently delete it? This action cannot be undone.</string>
+    <string name="delete_file_title">Delete File</string>
+    <string name="delete_file_message">Permanently delete file \"%1$s\"?</string>
+    <string name="delete_directory_message">Permanently delete folder \"%1$s\" and all files inside? This action cannot be undone.</string>
+    <string name="delete_log_title">Delete Log</string>
+    <string name="delete_log_message">Permanently delete this log file?</string>
+    <string name="access_control_import_empty">No matching package names found in clipboard; current selection kept</string>
+    <string name="access_control_import_success">Imported %1$d apps from clipboard</string>
+    <string name="access_control_export_empty">No selected apps to copy</string>
+    <string name="access_control_export_success">Copied %1$d package names to clipboard</string>
+    <string name="load_failed_message">Failed to load: %1$s</string>
+    <string name="modal_dialog_pane">Dialog</string>
+    <string name="modal_sheet_pane">Bottom sheet</string>
+
+    <!-- Liquid Glass Preview &amp; Resolved Tier -->
+    <string name="liquid_glass_auto_resolved_note">Active on this device: %1$s</string>
+    <string name="liquid_glass_preview_title">Live Material Preview</string>
+    <string name="liquid_glass_preview_subtitle">Preview transparency, edge refraction &amp; text contrast</string>
+
+    <!-- Home Transition States &amp; Empty CTA -->
+    <string name="clash_starting">Starting…</string>
+    <string name="clash_stopping">Stopping…</string>
+    <string name="clash_starting_hint">Starting proxy service…</string>
+    <string name="clash_stopping_hint">Stopping proxy service…</string>
+    <string name="tap_to_select_profile">Select or import profile</string>
+
+    <!-- Proxy Search, Filtering, Delay Test &amp; Details -->
+    <string name="proxy_search_nodes_hint">Search nodes or protocols…</string>
+    <string name="proxy_locate_selected">Jump to selected node</string>
+    <string name="proxy_selected_node_filtered_out">Selected node is hidden by current filter</string>
+    <string name="proxy_delay_timeout">Timeout</string>
+    <string name="proxy_delay_untested">Untested</string>
+    <string name="proxy_cancel_delay_test">Cancel delay test</string>
+    <string name="proxy_delay_test_cancelled">Delay test cancelled</string>
+    <string name="proxy_delay_test_summary">Test finished: %1$d available / %2$d timed out</string>
+    <string name="proxy_group_not_selectable_tip">This group is auto-managed and cannot be selected manually</string>
+    <string name="proxy_hide_unselectable_groups">Hide unselectable groups</string>
+    <string name="proxy_hide_timeout_nodes">Hide timed-out nodes</string>
+    <string name="proxy_all_groups">Select proxy group</string>
+    <string name="proxy_groups_count">%1$d groups</string>
+    <string name="proxy_node_detail_title">Node Details</string>
+    <string name="proxy_node_detail_message">Name: %1$s\nType: %2$s\nDelay: %3$s</string>
+    <string name="proxy_copy_node_name">Copy Name</string>
+    <string name="proxy_filter_empty">No nodes match the current filter</string>
+    <string name="proxy_clear_filters">Clear Filters</string>
+    <string name="proxy_go_to_profiles">Manage Profiles</string>
+    <string name="proxy_show_all_groups">Show All Groups</string>
+
+    <!-- Logcat Filters &amp; Crash Actions -->
+    <string name="logcat_back_to_latest">Back to latest</string>
+    <string name="logcat_clear_filters">Clear</string>
+    <string name="logcat_density_comfortable">Comfortable</string>
+    <string name="logcat_density_compact">Compact</string>
+    <string name="logcat_empty_filtered">No log entries match the current filter</string>
+    <string name="logcat_pause">Pause</string>
+    <string name="logcat_paused_subtitle">Paused · Long-press any entry to copy</string>
+    <string name="logcat_resume">Resume</string>
+    <string name="logcat_search_hint">Search logs…</string>
+    <string name="crash_restart_app">Restart App</string>
+    <string name="crash_share_logs">Share Crash Log</string>
+
+    <!-- Shared Controls &amp; Preference Editors -->
+    <string name="paste">Paste</string>
+    <string name="editor_duplicate_key_warning">Key already exists; saving will replace its value</string>
+    <string name="editor_duplicate_key_title">Duplicate Key</string>
+    <string name="editor_duplicate_key_message">Key \"%1$s\" already exists. Replace its existing value?</string>
+    <string name="editor_replace">Replace</string>
 </resources>

@@ -186,7 +186,6 @@
     <string name="profile_process_status">Trạng thái xử lý cấu hình</string>
     <string name="profile_service_status">Trạng thái dịch vụ cấu hình</string>
     <string name="profile_updater">Trình cập nhật cấu hình</string>
-    <string name="profile_updating">Cập nhật cấu hình</string>
     <string name="profile_url">Liên kết URL cấu hình</string>
     <string name="profiles">Cấu hình</string>
     <string name="properties">Thuộc tính</string>

@@ -1,10 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_liquid_appearance_title">外观与背景</string>
+    <string name="settings_liquid_appearance_title">外观与显示</string>
     <string name="settings_liquid_appearance_subtitle_format">%1$s · %2$s</string>
     <string name="settings_liquid_mode_light">浅色模式</string>
     <string name="settings_liquid_mode_dark">暗黑模式</string>
     <string name="settings_liquid_dark_mode_auto">跟随系统</string>
     <string name="settings_liquid_network_vpn">VPN 模式</string>
     <string name="settings_liquid_network_proxy">代理模式</string>
+    <string name="about_copy_version">复制版本信息</string>
+    <string name="about_copy_version_hint">点击复制版本信息</string>
+    <string name="age_secret_key_hide">隐藏</string>
+    <string name="age_secret_key_reveal">显示并编辑</string>
+    <string name="geox_importing_title">正在导入 Geo 数据库</string>
+    <string name="hide_app_icon_confirm_title">确认隐藏应用图标？</string>
+    <string name="hide_app_icon_confirm_message">隐藏桌面图标后，可在系统拨号盘输入 *#*#252746382#*#* 重新打开应用。请牢记此拨号代码后再继续。</string>
+    <string name="hide_app_icon_confirm_action">确认隐藏</string>
+    <string name="hide_system_apps">隐藏系统应用</string>
+    <string name="invalid_port_range">端口号必须在 0 到 65535 之间</string>
+    <string name="override_section_ports">代理端口</string>
+    <string name="override_section_network">网络与运行</string>
+    <string name="override_section_external_controller">外部控制</string>
+    <string name="override_section_dns_basic">DNS 基础设置</string>
+    <string name="override_section_dns_servers">DNS 服务器</string>
+    <string name="override_section_dns_filter">Fake-IP 与回退过滤</string>
 </resources>

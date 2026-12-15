@@ -6,18 +6,25 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +50,11 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -51,11 +63,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.compose.dialog.showLiquidAlertDialog
+import com.github.kr328.clash.design.compose.glass.ContinuousCapsuleShape
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
 import com.github.kr328.clash.design.compose.glass.evaluateCubicBezierY
+import com.github.kr328.clash.design.compose.glass.readAnimatorDurationScale
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
 import com.github.kr328.clash.design.compose.theme.LocalContentBackdrop
+import com.github.kr328.clash.design.compose.theme.LocalIsNight
 import com.github.kr328.clash.design.compose.theme.LocalLiquidPalette
 import com.github.kr328.clash.design.ui.ToastDuration
 import com.kyant.backdrop.Backdrop
@@ -173,8 +188,10 @@ class LiquidToastHostState {
                 actionLabel = actionLabel,
                 onAction = onAction,
             )
+            var capturedContinuation: CancellableContinuation<Unit>? = null
             try {
                 suspendCancellableCoroutine<Unit> { continuation ->
+                    capturedContinuation = continuation
                     activeContinuation = continuation
                     currentToast = toast
                     continuation.invokeOnCancellation {
@@ -190,7 +207,9 @@ class LiquidToastHostState {
                 if (currentToast?.id == toast.id) {
                     currentToast = null
                 }
-                activeContinuation = null
+                if (activeContinuation === capturedContinuation) {
+                    activeContinuation = null
+                }
             }
         }
     }
@@ -272,18 +291,32 @@ fun LiquidToastHost(
     backdrop: Backdrop = LocalContentBackdrop.current,
 ) {
     val toast = hostState.currentToast ?: return
+    val context = LocalContext.current
     val colors = ClashLiquidTheme.colors
+    val isNight = LocalIsNight.current
     // 直接复用当前背景主题对应的液态玻璃色板（默认主题自动为无色透明液态玻璃）
     val toastPalette = LocalLiquidPalette.current
+    // 强化零模糊场景下悬浮 Toast 的可读性底衬，防止叠在密集列表文字上方时出现“字叠字”
+    val toastSpec = remember(isNight) {
+        LiquidGlassSpecs.Toast.copy(
+            surfaceAlphaScale = if (isNight) 0.62f else 0.58f,
+            backingAlpha = if (isNight) 0.80f else 0.76f,
+        )
+    }
 
     val morphProgress = remember(toast.id) { Animatable(0f) }
     val exitAlpha = remember(toast.id) { Animatable(1f) }
 
     LaunchedEffect(toast.id) {
-        morphProgress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 480, easing = LinearEasing),
-        )
+        val animScale = readAnimatorDurationScale(context)
+        if (animScale <= 0f) {
+            morphProgress.snapTo(1f)
+        } else {
+            morphProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 480, easing = LinearEasing),
+            )
+        }
 
         val holdMs = when (toast.duration) {
             ToastDuration.Short -> 2200L
@@ -292,10 +325,12 @@ fun LiquidToastHost(
         }
         if (holdMs != Long.MAX_VALUE) {
             delay(holdMs)
-            exitAlpha.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = 180),
-            )
+            if (animScale > 0f) {
+                exitAlpha.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 180),
+                )
+            }
             hostState.dismiss(toast.id)
         }
     }
@@ -310,7 +345,9 @@ fun LiquidToastHost(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
             .navigationBarsPadding()
+            .imePadding()
             .padding(horizontal = 20.dp)
             .padding(bottom = bottomOffset),
         contentAlignment = Alignment.BottomCenter,
@@ -330,6 +367,8 @@ fun LiquidToastHost(
                 // Child 0: 实际内容层（在绘制阶段精确裁切到当前展开的 curW x curH 胶囊内，零文字溢出）
                 Row(
                     modifier = Modifier
+                        // 为 TalkBack 声明礼貌实时区域，确保提示与报错消息能被读屏用户及时听见
+                        .semantics { liveRegion = LiveRegionMode.Polite }
                         .drawWithContent {
                             val fullW = size.width.coerceAtLeast(1f)
                             val fullH = size.height.coerceAtLeast(1f)
@@ -384,35 +423,44 @@ fun LiquidToastHost(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (!toast.actionLabel.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = toast.actionLabel,
-                            color = colors.toastAction,
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                            ),
+                        Spacer(modifier = Modifier.width(8.dp))
+                        // 动作按钮扩充触控区高度与宽度，避免单手点击“详情/编辑”时偏出胶囊
+                        val actionInteraction = remember(toast.id) { MutableInteractionSource() }
+                        Box(
                             modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
+                                .focusable(interactionSource = actionInteraction)
                                 .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
+                                    role = Role.Button,
+                                    interactionSource = actionInteraction,
                                     indication = null,
                                 ) {
                                     val action = toast.onAction
                                     hostState.dismiss(toast.id)
                                     action?.invoke()
                                 }
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                        )
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = toast.actionLabel,
+                                color = colors.toastAction,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                            )
+                        }
                     }
                 }
 
                 // Child 1: 液态玻璃折射底板（严格按 curW x curH 测量，不裁切外阴影）
                 Box(
                     modifier = Modifier.clashLiquidGlass(
-                        shape = ContinuousRoundedCornerShape(50),
+                        shape = ContinuousCapsuleShape,
                         backdrop = backdrop,
                         palette = toastPalette,
-                        spec = LiquidGlassSpecs.Toast,
+                        spec = toastSpec,
                     )
                 )
             },

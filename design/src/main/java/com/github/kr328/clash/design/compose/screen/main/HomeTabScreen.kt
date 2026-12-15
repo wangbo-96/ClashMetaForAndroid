@@ -1,14 +1,15 @@
 package com.github.kr328.clash.design.compose.screen.main
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,25 +28,33 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,8 +65,12 @@ import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.compose.components.LiquidBadgeShape
 import com.github.kr328.clash.design.compose.components.LiquidBadgeTone
 import com.github.kr328.clash.design.compose.components.LiquidGlassCard
+import com.github.kr328.clash.design.compose.components.LiquidGlassPillBadge
+import com.github.kr328.clash.design.compose.components.LiquidGlassProgressBar
 import com.github.kr328.clash.design.compose.components.LiquidIconBadge
 import com.github.kr328.clash.design.compose.components.LiquidJewelCard
+import com.github.kr328.clash.design.compose.glass.ContinuousCapsuleShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import com.github.kr328.clash.design.compose.glass.LiquidDropletTrack
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.glass.rememberLiquidDropletState
@@ -68,20 +80,25 @@ import com.github.kr328.clash.design.util.elapsedIntervalString
 import com.github.kr328.clash.design.util.format
 import com.github.kr328.clash.design.util.toBytesString
 import com.github.kr328.clash.design.util.toString as profileTypeToString
+import kotlinx.coroutines.flow.StateFlow
 import java.util.Date
+import java.util.concurrent.TimeUnit
 
 /**
  * 首页签（Tab 0）全量 Jetpack Compose + iOS 26 液态玻璃实现：
- * 包含品牌头栏、宝石/液态核心开关大卡、3 段液态水滴模式切换胶囊、当前节点摘要卡、
- * 配置订阅流量进度卡、条件展示的外部资源卡与日志状态卡。
+ * 包含品牌头栏、宝石/液态核心开关大卡（含启停过渡态与 1Hz 独立流量订阅）、3 段液态水滴模式切换胶囊、
+ * 当前节点摘要卡、配置订阅流量进度卡（含超额与临期/过期警示）、条件展示的外部资源卡与日志状态卡。
  */
 @Composable
 fun HomeTabScreen(
     state: MainUiState,
     onRequest: (MainHomeRequest) -> Unit,
     modifier: Modifier = Modifier,
+    trafficFlow: StateFlow<HomeTrafficSnapshot>? = null,
 ) {
     val scrollState = rememberScrollState()
+    val bottomBarClearance = LocalMainBottomBarClearance.current
+    val hasAvailableProfile = state.activeProfile?.imported == true
 
     LaunchedEffect(state.scrollToTopToken) {
         if (state.scrollToTopToken > 0) {
@@ -89,7 +106,7 @@ fun HomeTabScreen(
         }
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
@@ -97,62 +114,73 @@ fun HomeTabScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 20.dp)
-            .padding(bottom = 96.dp),
+            .padding(bottom = bottomBarClearance),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        HomeBrandHeader()
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        HomeHeroStatusCard(
-            clashRunning = state.clashRunning,
-            forwardedText = state.forwardedText,
-            onClick = { onRequest(MainHomeRequest.ToggleStatus) },
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        HomeModeSwitcherCard(
-            mode = state.mode,
-            clashRunning = state.clashRunning,
-            onSelectMode = { request -> onRequest(request) },
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        HomeCurrentNodeCard(
-            summary = state.nodeSummary,
-            onClick = { onRequest(MainHomeRequest.OpenProxy) },
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        HomeActiveProfileCard(
-            state = state,
-            onClick = { onRequest(MainHomeRequest.OpenProfiles) },
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        AnimatedVisibility(
-            visible = state.clashRunning && state.providerCount > 0,
-            enter = fadeIn(tween(180)) + expandVertically(tween(220)),
-            exit = fadeOut(tween(150)) + shrinkVertically(tween(200)),
+        Column(
+            modifier = Modifier
+                .widthIn(max = 680.dp)
+                .fillMaxWidth(),
         ) {
-            Column {
-                HomeProvidersCard(
-                    providerCount = state.providerCount,
-                    onClick = { onRequest(MainHomeRequest.OpenProviders) },
-                )
-                Spacer(modifier = Modifier.height(10.dp))
+            HomeBrandHeader()
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            HomeHeroStatusCard(
+                clashRunning = state.clashRunning,
+                transitionState = state.transitionState,
+                hasAvailableProfile = hasAvailableProfile,
+                trafficFlow = trafficFlow,
+                fallbackForwardedText = state.forwardedText,
+                onToggleStatus = { onRequest(MainHomeRequest.ToggleStatus) },
+                onSelectProfile = { onRequest(MainHomeRequest.OpenProfiles) },
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            HomeModeSwitcherCard(
+                mode = state.mode,
+                clashRunning = state.clashRunning,
+                onSelectMode = { request -> onRequest(request) },
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            HomeCurrentNodeCard(
+                summary = state.nodeSummary,
+                onClick = { onRequest(MainHomeRequest.OpenProxy) },
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            HomeActiveProfileCard(
+                state = state,
+                onClick = { onRequest(MainHomeRequest.OpenProfiles) },
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            AnimatedVisibility(
+                visible = state.clashRunning && state.providerCount > 0,
+                enter = fadeIn(tween(180)) + expandVertically(tween(220)),
+                exit = fadeOut(tween(150)) + shrinkVertically(tween(200)),
+            ) {
+                Column {
+                    HomeProvidersCard(
+                        providerCount = state.providerCount,
+                        onClick = { onRequest(MainHomeRequest.OpenProviders) },
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
             }
+
+            HomeLogsCard(
+                summary = state.logsSummary,
+                onClick = { onRequest(MainHomeRequest.OpenLogs) },
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
         }
-
-        HomeLogsCard(
-            summary = state.logsSummary,
-            onClick = { onRequest(MainHomeRequest.OpenLogs) },
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
     }
 }
 
@@ -195,28 +223,36 @@ private fun HomeBrandHeader() {
 @Composable
 private fun HomeHeroStatusCard(
     clashRunning: Boolean,
-    forwardedText: String,
-    onClick: () -> Unit,
+    transitionState: ClashTransitionState,
+    hasAvailableProfile: Boolean,
+    trafficFlow: StateFlow<HomeTrafficSnapshot>?,
+    fallbackForwardedText: String,
+    onToggleStatus: () -> Unit,
+    onSelectProfile: () -> Unit,
 ) {
     val colors = ClashLiquidTheme.colors
     val isNight = LocalIsNight.current
     val isClearHighlight = ClashLiquidTheme.isClearGlassHighlight
+
+    val isTransitioning = transitionState != ClashTransitionState.Idle
+    val showJewelStyle = clashRunning || transitionState == ClashTransitionState.Starting
     val runningTitleColor = if (isClearHighlight && !isNight) colors.textPrimary else colors.onHero
     val runningSubtitleColor = if (isClearHighlight && !isNight) {
         colors.textSecondary
     } else {
         colors.onHero.copy(alpha = 220f / 255f)
     }
-    val statusLabel = if (clashRunning) {
-        val runningLabel = stringResource(R.string.running)
-        val trafficLabel = stringResource(R.string.format_traffic_forwarded, forwardedText)
-        "$runningLabel · $trafficLabel"
-    } else {
-        stringResource(R.string.stopped)
+    // 鲜明运行态翡翠绿点/光晕色：大幅强化浅色高通透玻璃下“运行中”与“已停止”的视觉反差
+    val runningAccent = if (isNight) Color(0xFF34D399) else Color(0xFF059669)
+    val runningPillBg = runningAccent.copy(alpha = if (isNight) 0.20f else 0.14f)
+    val runningPillBorder = runningAccent.copy(alpha = if (isNight) 0.45f else 0.36f)
+    val runningPillText = if (isNight) Color(0xFF6EE7B7) else Color(0xFF047857)
+
+    val effectiveOnClick: () -> Unit = when {
+        isTransitioning -> ({})
+        !clashRunning && !hasAvailableProfile -> onSelectProfile
+        else -> onToggleStatus
     }
-    val actionLabel = stringResource(
-        if (clashRunning) R.string.tap_to_stop else R.string.tap_to_start
-    )
 
     val cardContent: @Composable () -> Unit = {
         Row(
@@ -224,49 +260,206 @@ private fun HomeHeroStatusCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = statusLabel,
-                    color = if (clashRunning) runningSubtitleColor else colors.textSecondary,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = actionLabel,
-                    color = if (clashRunning) runningTitleColor else colors.textPrimary,
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                when {
+                    transitionState == ClashTransitionState.Starting -> {
+                        HeroStatusDotRow(
+                            dotColor = runningAccent,
+                            showHalo = true,
+                            label = stringResource(R.string.clash_starting),
+                            labelColor = if (showJewelStyle) runningSubtitleColor else colors.textSecondary,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.clash_starting_hint),
+                            color = if (showJewelStyle) runningTitleColor else colors.textPrimary,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    transitionState == ClashTransitionState.Stopping -> {
+                        HeroStatusDotRow(
+                            dotColor = colors.delayMedium,
+                            showHalo = true,
+                            label = stringResource(R.string.clash_stopping),
+                            labelColor = if (showJewelStyle) runningSubtitleColor else colors.textSecondary,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.clash_stopping_hint),
+                            color = if (showJewelStyle) runningTitleColor else colors.textPrimary,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    clashRunning -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(ContinuousCapsuleShape)
+                                    .background(runningPillBg)
+                                    .border(0.75.dp, runningPillBorder, ContinuousCapsuleShape)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                HeroStatusGlowDot(
+                                    color = runningAccent,
+                                    showHalo = true,
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = stringResource(R.string.running),
+                                    color = runningPillText,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.tap_to_stop),
+                                color = runningSubtitleColor,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        // 仅在最小子组件中订阅 1Hz 流量流，并启用等宽数字（tnum）防抖动
+                        HeroLiveTrafficFocal(
+                            trafficFlow = trafficFlow,
+                            fallbackForwardedText = fallbackForwardedText,
+                            titleColor = runningTitleColor,
+                            subtitleColor = runningSubtitleColor,
+                        )
+                    }
+
+                    !hasAvailableProfile -> {
+                        HeroStatusDotRow(
+                            dotColor = colors.delayMedium,
+                            showHalo = false,
+                            label = "${stringResource(R.string.stopped)} · ${stringResource(R.string.no_profile_selected)}",
+                            labelColor = colors.textSecondary,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = stringResource(R.string.tap_to_select_profile),
+                                color = colors.textPrimary,
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+
+                    else -> {
+                        HeroStatusDotRow(
+                            dotColor = colors.stoppedSurface,
+                            showHalo = false,
+                            label = stringResource(R.string.stopped),
+                            labelColor = colors.textSecondary,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.tap_to_start),
+                            color = colors.textPrimary,
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            LiquidIconBadge(
-                painter = painterResource(
-                    if (clashRunning) R.drawable.ic_hero_running else R.drawable.ic_hero_stopped
-                ),
-                contentDescription = stringResource(
-                    if (clashRunning) R.string.running else R.string.stopped
-                ),
-                size = 48.dp,
-                glyphScale = 26f / 48f,
-                tone = if (clashRunning) LiquidBadgeTone.OnJewel else LiquidBadgeTone.Neutral,
-                shape = LiquidBadgeShape.Squircle,
-            )
+            when {
+                isTransitioning -> {
+                    LiquidIconBadge(
+                        size = 48.dp,
+                        tone = if (showJewelStyle) LiquidBadgeTone.OnJewel else LiquidBadgeTone.Neutral,
+                        shape = LiquidBadgeShape.Squircle,
+                    ) { glyphColor ->
+                        CircularProgressIndicator(
+                            color = if (transitionState == ClashTransitionState.Starting && isClearHighlight && !isNight) {
+                                runningAccent
+                            } else {
+                                glyphColor
+                            },
+                            strokeWidth = 2.4.dp,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+
+                clashRunning -> {
+                    LiquidIconBadge(
+                        size = 48.dp,
+                        tone = LiquidBadgeTone.OnJewel,
+                        shape = LiquidBadgeShape.Squircle,
+                    ) { glyphColor ->
+                        val iconTint = if (isClearHighlight) runningAccent else glyphColor
+                        Icon(
+                            painter = painterResource(R.drawable.ic_hero_running),
+                            contentDescription = stringResource(R.string.running),
+                            tint = iconTint,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                }
+
+                !hasAvailableProfile -> {
+                    LiquidIconBadge(
+                        painter = painterResource(R.drawable.ic_baseline_view_list),
+                        contentDescription = stringResource(R.string.profiles),
+                        size = 48.dp,
+                        glyphScale = 24f / 48f,
+                        tone = LiquidBadgeTone.Primary,
+                        shape = LiquidBadgeShape.Squircle,
+                    )
+                }
+
+                else -> {
+                    LiquidIconBadge(
+                        painter = painterResource(R.drawable.ic_hero_stopped),
+                        contentDescription = stringResource(R.string.stopped),
+                        size = 48.dp,
+                        glyphScale = 26f / 48f,
+                        tone = LiquidBadgeTone.Neutral,
+                        shape = LiquidBadgeShape.Squircle,
+                    )
+                }
+            }
         }
     }
 
-    if (clashRunning) {
+    if (showJewelStyle) {
         LiquidJewelCard(
             modifier = Modifier.fillMaxWidth(),
             startColor = colors.heroStart,
             endColor = colors.heroEnd,
             shape = ContinuousRoundedCornerShape(26.dp),
             contentPadding = PaddingValues(20.dp),
-            onClick = onClick,
+            enabled = !isTransitioning,
+            onClick = effectiveOnClick,
         ) {
             cardContent()
         }
@@ -275,10 +468,112 @@ private fun HomeHeroStatusCard(
             modifier = Modifier.fillMaxWidth(),
             shape = ContinuousRoundedCornerShape(26.dp),
             contentPadding = PaddingValues(20.dp),
-            onClick = onClick,
+            enabled = !isTransitioning,
+            onClick = effectiveOnClick,
         ) {
             cardContent()
         }
+    }
+}
+
+/**
+ * 独立订阅 1Hz 流量状态流的焦点数字区域：
+ * - 与主壳和其他卡片完全隔离重组范围；
+ * - 启用 OpenType 等宽数字（`tnum`）防止数值每秒变化时横向跳动。
+ */
+@Composable
+private fun HeroLiveTrafficFocal(
+    trafficFlow: StateFlow<HomeTrafficSnapshot>?,
+    fallbackForwardedText: String,
+    titleColor: Color,
+    subtitleColor: Color,
+) {
+    val snapshot = if (trafficFlow != null) {
+        trafficFlow.collectAsState().value
+    } else {
+        null
+    }
+    val totalText = snapshot?.totalText ?: fallbackForwardedText
+
+    Text(
+        text = stringResource(R.string.format_traffic_forwarded, totalText),
+        color = titleColor,
+        style = TextStyle(
+            fontSize = 21.sp,
+            fontWeight = FontWeight.Bold,
+            fontFeatureSettings = "tnum",
+        ),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+    if (snapshot != null) {
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = "↑ ${snapshot.uploadText}  ·  ↓ ${snapshot.downloadText}",
+            color = subtitleColor,
+            style = TextStyle(
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                fontFeatureSettings = "tnum",
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun HeroStatusDotRow(
+    dotColor: Color,
+    showHalo: Boolean,
+    label: String,
+    labelColor: Color,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        HeroStatusGlowDot(color = dotColor, showHalo = showHalo)
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            color = labelColor,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun HeroStatusGlowDot(
+    color: Color,
+    showHalo: Boolean,
+) {
+    if (showHalo) {
+        Canvas(modifier = Modifier.size(12.dp)) {
+            val center = Offset(size.width * 0.5f, size.height * 0.5f)
+            val outerR = size.minDimension * 0.5f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(color.copy(alpha = 0.42f), Color.Transparent),
+                    center = center,
+                    radius = outerR,
+                ),
+                radius = outerR,
+                center = center,
+            )
+            drawCircle(
+                color = color,
+                radius = outerR * 0.54f,
+                center = center,
+            )
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(color),
+        )
     }
 }
 
@@ -380,6 +675,7 @@ private fun HomeCurrentNodeCard(
     onClick: () -> Unit,
 ) {
     val colors = ClashLiquidTheme.colors
+    val isNight = LocalIsNight.current
     val proxyLabel = stringResource(R.string.proxy)
     val offlineLabel = stringResource(R.string.offline)
     val directModeLabel = stringResource(R.string.direct_mode)
@@ -388,14 +684,14 @@ private fun HomeCurrentNodeCard(
     val title: String
     val subtext: String
     var badgeText: String? = null
-    var badgeBackground: Color = colors.surfaceVariant
+    var badgeTint: Color = Color.Unspecified
     var badgeForeground: Color = colors.textSecondary
 
     if (summary.isDirectMode) {
         title = directModeLabel
         subtext = if (summary.isOffline) "$proxyLabel · $offlineLabel" else proxyLabel
         badgeText = "DIRECT"
-        badgeBackground = colors.primaryContainer
+        badgeTint = colors.primary
         badgeForeground = colors.onPrimaryContainer
     } else {
         val nodeName = summary.nodeName?.takeIf { it.isNotBlank() }
@@ -425,11 +721,16 @@ private fun HomeCurrentNodeCard(
                     else -> colors.delaySlow
                 }
                 badgeText = "$delay ms"
-                badgeBackground = semanticColor.copy(alpha = 34f / 255f)
-                badgeForeground = semanticColor
+                badgeTint = semanticColor
+                // 日间已使用高对比深色语义变体直接渲染；暗夜轻微向白提亮确保暗晶玻璃上读数锐利
+                badgeForeground = if (isNight) {
+                    lerp(semanticColor, Color.White, 0.22f)
+                } else {
+                    semanticColor
+                }
             } else {
                 badgeText = "--"
-                badgeBackground = colors.surfaceVariant
+                badgeTint = Color.Unspecified
                 badgeForeground = colors.textSecondary
             }
         }
@@ -477,23 +778,21 @@ private fun HomeCurrentNodeCard(
             }
 
             if (badgeText != null) {
-                Box(
-                    modifier = Modifier
-                        .clip(ContinuousRoundedCornerShape(10.dp))
-                        .background(badgeBackground)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = badgeText,
-                        color = badgeForeground,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
-                    )
-                }
+                LiquidGlassPillBadge(
+                    text = badgeText,
+                    tintColor = badgeTint,
+                    contentColor = badgeForeground,
+                    fontFamily = FontFamily.Monospace,
+                )
+                Spacer(modifier = Modifier.width(6.dp))
             }
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }
@@ -506,12 +805,15 @@ private fun HomeActiveProfileCard(
     val context = LocalContext.current
     val colors = ClashLiquidTheme.colors
     val profile = state.activeProfile
-    // 读取 elapsedRefreshTick，确保 MainActivity 定时触发 updateActiveProfileElapsed() 时实时刷新相对时间文案
+    // 读取 elapsedRefreshTick，确保定时刷新相对时间文案与过期倒计时
     val refreshTick = state.elapsedRefreshTick
+    val nowMillis = remember(refreshTick, profile?.updatedAt, profile?.expire) {
+        System.currentTimeMillis()
+    }
 
     val title = profile?.name ?: state.profileName ?: stringResource(R.string.not_selected)
-    val elapsedText = if (profile != null && profile.updatedAt > 0L && refreshTick >= 0) {
-        (System.currentTimeMillis() - profile.updatedAt)
+    val elapsedText = if (profile != null && profile.updatedAt > 0L) {
+        (nowMillis - profile.updatedAt)
             .coerceAtLeast(0L)
             .elapsedIntervalString(context)
     } else {
@@ -537,16 +839,40 @@ private fun HomeActiveProfileCard(
         else -> null
     }
 
-    val rawProgress = if (hasTotalTraffic) {
-        (usedTraffic.toDouble() / totalTraffic.toDouble()).toFloat().coerceIn(0f, 1f)
+    val usageRatio = if (hasTotalTraffic) {
+        usedTraffic.toDouble() / totalTraffic.toDouble()
     } else {
-        0f
+        0.0
     }
-    val animatedProgress by animateFloatAsState(
-        targetValue = rawProgress,
-        animationSpec = tween(durationMillis = 280),
-        label = "home_profile_progress",
-    )
+    val rawProgress = usageRatio.toFloat().coerceIn(0f, 1f)
+    // 订阅流量超额（>=100% 红）与预警（>=85% 琥珀黄）语义分级
+    val isTrafficExceeded = hasTotalTraffic && usageRatio >= 1.0
+    val isTrafficWarning = hasTotalTraffic && !isTrafficExceeded && usageRatio >= 0.85
+    val trafficColor = when {
+        isTrafficExceeded -> colors.error
+        isTrafficWarning -> colors.delayMedium
+        else -> colors.textSecondary
+    }
+    val progressFillColor = when {
+        isTrafficExceeded -> colors.error
+        isTrafficWarning -> colors.delayMedium
+        else -> Color.Unspecified
+    }
+
+    val expireMillis = if (hasExpire) {
+        val rawExpire = profile!!.expire
+        if (rawExpire < 10_000_000_000L) rawExpire * 1000L else rawExpire
+    } else {
+        0L
+    }
+    val remainingMillis = expireMillis - nowMillis
+    val isExpired = hasExpire && remainingMillis <= 0L
+    val isExpiringSoon = hasExpire && !isExpired && remainingMillis <= TimeUnit.DAYS.toMillis(7)
+    val expireColor = when {
+        isExpired -> colors.error
+        isExpiringSoon -> colors.delayMedium
+        else -> colors.textSecondary
+    }
 
     LiquidGlassCard(
         modifier = Modifier.fillMaxWidth(),
@@ -600,7 +926,15 @@ private fun HomeActiveProfileCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    Spacer(modifier = Modifier.width(6.dp))
                 }
+
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(20.dp),
+                )
             }
 
             if (profile != null && hasSubscriptionDetails) {
@@ -611,33 +945,66 @@ private fun HomeActiveProfileCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (hasTotalTraffic) {
-                        Text(
-                            text = "${usedTraffic.toBytesString()} / ${profile.total.toBytesString()}",
-                            color = colors.textSecondary,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        Row(
                             modifier = Modifier.weight(1f),
-                        )
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "${usedTraffic.toBytesString()} / ${profile.total.toBytesString()}",
+                                color = trafficColor,
+                                style = TextStyle(
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isTrafficExceeded || isTrafficWarning) {
+                                        FontWeight.SemiBold
+                                    } else {
+                                        FontWeight.Normal
+                                    },
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (isTrafficExceeded) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                LiquidGlassPillBadge(
+                                    text = stringResource(R.string.profile_traffic_over_limit),
+                                    tintColor = colors.error,
+                                    contentColor = colors.error,
+                                )
+                            }
+                        }
                     } else {
                         Spacer(modifier = Modifier.weight(1f))
                     }
 
                     if (hasExpire) {
-                        val expireMillis = if (profile.expire < 10_000_000_000L) {
-                            profile.expire * 1000L
-                        } else {
-                            profile.expire
-                        }
                         val dateText = Date(expireMillis).format(
                             context = context,
                             includeDate = true,
                             includeTime = false,
                         )
+                        val expireLabel = when {
+                            isExpired -> stringResource(R.string.profile_expired_on, dateText)
+                            isExpiringSoon -> {
+                                val dayMs = TimeUnit.DAYS.toMillis(1)
+                                val daysLeft = ((remainingMillis + dayMs - 1L) / dayMs).toInt().coerceAtLeast(1)
+                                stringResource(R.string.profile_expire_soon_days, daysLeft)
+                            }
+                            else -> stringResource(R.string.format_profile_expire, dateText)
+                        }
                         Text(
-                            text = stringResource(R.string.format_profile_expire, dateText),
-                            color = colors.textSecondary,
-                            fontSize = 12.sp,
+                            text = expireLabel,
+                            color = expireColor,
+                            style = TextStyle(
+                                fontSize = 12.sp,
+                                fontWeight = if (isExpired || isExpiringSoon) {
+                                    FontWeight.SemiBold
+                                } else {
+                                    FontWeight.Normal
+                                },
+                                fontFeatureSettings = "tnum",
+                            ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(start = if (hasTotalTraffic) 10.dp else 0.dp),
@@ -647,23 +1014,12 @@ private fun HomeActiveProfileCard(
 
                 if (hasTotalTraffic) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(ContinuousRoundedCornerShape(3.dp))
-                            .background(colors.surfaceVariant),
-                    ) {
-                        if (animatedProgress > 0f) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(animatedProgress)
-                                    .clip(ContinuousRoundedCornerShape(3.dp))
-                                    .background(colors.primary),
-                            )
-                        }
-                    }
+                    LiquidGlassProgressBar(
+                        progress = rawProgress,
+                        fillColor = progressFillColor,
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 6.dp,
+                    )
                 }
             }
         }
@@ -724,7 +1080,7 @@ private fun HomeProvidersCard(
             }
 
             Icon(
-                painter = painterResource(R.drawable.ic_baseline_chevron_right),
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
                 tint = colors.textSecondary,
                 modifier = Modifier.size(20.dp),
@@ -791,29 +1147,20 @@ private fun HomeLogsCard(
             }
 
             if (summary.isRecording) {
-                Box(
-                    modifier = Modifier
-                        .clip(ContinuousRoundedCornerShape(10.dp))
-                        .background(colors.primaryContainer)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(R.string.logs_recording),
-                        color = colors.onPrimaryContainer,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                    )
-                }
-            } else {
-                Icon(
-                    painter = painterResource(R.drawable.ic_baseline_chevron_right),
-                    contentDescription = null,
-                    tint = colors.textSecondary,
-                    modifier = Modifier.size(20.dp),
+                LiquidGlassPillBadge(
+                    text = stringResource(R.string.logs_recording),
+                    tintColor = colors.primary,
+                    contentColor = colors.onPrimaryContainer,
                 )
+                Spacer(modifier = Modifier.width(6.dp))
             }
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }

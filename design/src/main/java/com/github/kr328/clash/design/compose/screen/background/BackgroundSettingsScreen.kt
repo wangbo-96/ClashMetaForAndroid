@@ -2,11 +2,11 @@ package com.github.kr328.clash.design.compose.screen.background
 
 import android.os.Build
 import androidx.annotation.StringRes
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,87 +27,77 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.kr328.clash.design.R
-import com.github.kr328.clash.design.compose.components.LightweightGlassCard
 import com.github.kr328.clash.design.compose.components.LiquidGlassCard
-import com.github.kr328.clash.design.compose.components.LiquidJewelCard
+import com.github.kr328.clash.design.compose.components.LiquidGlassDivider
+import com.github.kr328.clash.design.compose.components.LiquidGlassPillBadge
+import com.github.kr328.clash.design.compose.components.LiquidGlassRadioIndicator
 import com.github.kr328.clash.design.compose.components.LiquidTopBar
+import com.github.kr328.clash.design.compose.components.liquidPressHighlight
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import com.github.kr328.clash.design.compose.glass.GlassRenderTier
-import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
-import com.github.kr328.clash.design.compose.glass.LiquidWallpaperLayer
-import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
-import com.github.kr328.clash.design.compose.theme.LiquidGlassPalette
+import com.github.kr328.clash.design.compose.theme.LocalContentBackdrop
 import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
-import com.github.kr328.clash.design.model.AppBackground
-import com.github.kr328.clash.design.util.AppBackgroundManager
-import com.kyant.backdrop.backdrops.emptyBackdrop
+import com.github.kr328.clash.design.compose.theme.LocalWallBackdrop
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+
+private val AppearanceMaxContentWidth = 680.dp
 
 /**
- * 背景设置页不可变界面状态快照。
+ * 外观与显示设置页不可变界面状态快照。
  */
 @Immutable
 data class BackgroundSettingsUiState(
-    val activeBackground: AppBackground,
-    val hasCustomImage: Boolean,
-    val backgroundVersion: Long,
     val selectedGlassTier: GlassRenderTier,
 )
 
 /**
- * 可复用的 Compose “背景设置” 页面入口：
- * - 仅保留「默认」与「相册图片」双列背景卡片及「更换图片」快捷胶囊（已移除彩色主题与莫奈配色）；
- * - 液态玻璃渲染档位选择器（4 档零模糊 `GlassRenderTier` + 当前设备 API 能力说明）。
+ * 可复用的 Compose “外观与显示” 液态玻璃渲染档位设置页：
+ * - 顶部高对比度实时材质预览卡在彩色几何背景上即时渲染当前档位，直观对比完整折射 / 轻量透明 / 关闭效果；
+ * - 去除重复分组标题，明确标注「自动」在当前设备上的实际生效档位；
+ * - 宽屏设备自动居中并限制最大阅读宽度（680dp）。
  */
 @Composable
 fun BackgroundSettingsScreen(
     state: BackgroundSettingsUiState,
     onBackClick: () -> Unit,
-    onSelectPreset: (AppBackground) -> Unit,
-    onPickCustomImage: () -> Unit,
     onSelectGlassTier: (GlassRenderTier) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ClashLiquidTheme.colors
-    val isNight = LocalIsNight.current
+    val context = LocalContext.current
+    val sdkInt = Build.VERSION.SDK_INT
     val layoutDirection = LocalLayoutDirection.current
     val safePadding = WindowInsets.safeDrawing.asPaddingValues()
 
@@ -116,290 +106,260 @@ fun BackgroundSettingsScreen(
     val topPadding = safePadding.calculateTopPadding() + 82.dp
     val bottomPadding = safePadding.calculateBottomPadding() + 28.dp
 
-    val optionRows = remember { AppBackground.values().toList().chunked(2) }
+    val autoEffectiveTier = remember(context, sdkInt) {
+        GlassRenderTier.resolveAutoEffectiveTier(context = context, sdkInt = sdkInt)
+    }
+    val effectiveSelectedTier = remember(state.selectedGlassTier, context, sdkInt) {
+        state.selectedGlassTier.resolve(context = context, sdkInt = sdkInt)
+    }
+
+    val usesRealtimeBackdrop = LocalGlassRenderTier.current.usesRealtimeBackdrop
+    val wallBackdrop = LocalWallBackdrop.current
+    val localScrollBackdrop = if (usesRealtimeBackdrop) rememberLayerBackdrop() else null
+    val topBarBackdrop: Backdrop = if (localScrollBackdrop != null) {
+        rememberCombinedBackdrop(wallBackdrop, localScrollBackdrop)
+    } else {
+        wallBackdrop
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (localScrollBackdrop != null) {
+                        Modifier.layerBackdrop(localScrollBackdrop)
+                    } else {
+                        Modifier
+                    }
+                ),
             contentPadding = PaddingValues(
                 start = startPadding,
                 end = endPadding,
                 top = topPadding,
                 bottom = bottomPadding,
             ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item(key = "presets_header") {
-                Row(
+            item(key = "glass_material_preview") {
+                GlassMaterialPreviewCard(
+                    effectiveTier = effectiveSelectedTier,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.background_presets_section),
-                        color = colors.textPrimary,
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (state.hasCustomImage) {
-                        Box(
-                            modifier = Modifier
-                                .clip(ContinuousRoundedCornerShape(14.dp))
-                                .background(colors.primaryContainer)
-                                .focusable()
-                                .clickable(
-                                    role = Role.Button,
-                                    onClick = onPickCustomImage,
-                                )
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.background_pick_new_image),
-                                color = colors.onPrimaryContainer,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
-
-            items(
-                count = optionRows.size,
-                key = { rowIndex -> "background_row_$rowIndex" },
-            ) { rowIndex ->
-                val rowOptions = optionRows[rowIndex]
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    for (option in rowOptions) {
-                        BackgroundOptionCard(
-                            option = option,
-                            isSelected = option == state.activeBackground,
-                            hasCustomImage = state.hasCustomImage,
-                            backgroundVersion = state.backgroundVersion,
-                            isNight = isNight,
-                            onClick = {
-                                if (option == AppBackground.CustomImage) {
-                                    if (!state.hasCustomImage || state.activeBackground == AppBackground.CustomImage) {
-                                        onPickCustomImage()
-                                    } else {
-                                        onSelectPreset(AppBackground.CustomImage)
-                                    }
-                                } else {
-                                    onSelectPreset(option)
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (rowOptions.size < 2) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
+                        .widthIn(max = AppearanceMaxContentWidth)
+                        .fillMaxWidth(),
+                )
             }
 
             item(key = "glass_render_tier") {
                 GlassRenderTierSection(
                     selectedTier = state.selectedGlassTier,
+                    autoEffectiveTier = autoEffectiveTier,
                     onSelectTier = onSelectGlassTier,
+                    modifier = Modifier
+                        .widthIn(max = AppearanceMaxContentWidth)
+                        .fillMaxWidth(),
                 )
             }
         }
 
-        LiquidTopBar(
-            title = stringResource(R.string.background_settings),
-            onBackClick = onBackClick,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
-        )
+        CompositionLocalProvider(LocalContentBackdrop provides topBarBackdrop) {
+            LiquidTopBar(
+                title = stringResource(R.string.settings_liquid_appearance_title),
+                onBackClick = onBackClick,
+                backdrop = topBarBackdrop,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+            )
+        }
     }
 }
 
+/**
+ * 高对比度液态玻璃实时材质预览卡：
+ * 底层绘制明快撞色渐变球体与清晰斜向参考线，供上层玻璃卡通过独立 `layerBackdrop` 实时折射，
+ * 切换档位时可立刻看清 AGSL 透镜边缘折射、轻量通透与关闭纯色卡片之间的视觉差异。
+ */
 @Composable
-private fun BackgroundOptionCard(
-    option: AppBackground,
-    isSelected: Boolean,
-    hasCustomImage: Boolean,
-    backgroundVersion: Long,
-    isNight: Boolean,
-    onClick: () -> Unit,
+private fun GlassMaterialPreviewCard(
+    effectiveTier: GlassRenderTier,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     val colors = ClashLiquidTheme.colors
-    val swatchShape = ContinuousRoundedCornerShape(12.dp)
+    val isNight = LocalIsNight.current
+    val stageShape = ContinuousRoundedCornerShape(24.dp)
+    val previewLayerBackdrop = if (effectiveTier.usesRealtimeBackdrop) rememberLayerBackdrop() else null
+    val previewBackdrop: Backdrop = previewLayerBackdrop ?: LocalWallBackdrop.current
 
-    val customThumbnailState by produceState(
-        initialValue = Pair(!hasCustomImage, null as ImageBitmap?),
-        keys = arrayOf<Any>(option, hasCustomImage, backgroundVersion),
+    Box(
+        modifier = modifier
+            .height(184.dp)
+            .clip(stageShape)
+            .border(
+                width = 0.8.dp,
+                color = colors.cardBorder.copy(alpha = if (isNight) 0.55f else 0.70f),
+                shape = stageShape,
+            ),
+        contentAlignment = Alignment.Center,
     ) {
-        if (option != AppBackground.CustomImage || !hasCustomImage) {
-            value = true to null
-            return@produceState
-        }
-        val decoded = withContext(Dispatchers.IO) {
-            val raw = AppBackgroundManager.getRawCustomBitmap(
-                context = context.applicationContext,
-                version = backgroundVersion,
-            )
-            if (raw != null && !raw.isRecycled) raw.asImageBitmap() else null
-        }
-        value = true to decoded
-    }
-    val customThumbnailLoaded = customThumbnailState.first
-    val customThumbnail = customThumbnailState.second
-
-    val miniPalette = remember(isNight) {
-        LiquidGlassPalette.default(isNight)
-    }
-    val miniFillColor = miniPalette.fillTop
-    val miniStrokeColor = miniPalette.rimTop
-
-    LightweightGlassCard(
-        modifier = modifier,
-        shape = ContinuousRoundedCornerShape(18.dp),
-        selected = isSelected,
-        borderWidth = if (isSelected) 2.dp else 1.dp,
-        contentPadding = PaddingValues(10.dp),
-        onClick = onClick,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        // 底层高对比彩色几何舞台：完整折射档位下写入局部 Backdrop，供悬浮预览玻璃卡实时折射采样
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (previewLayerBackdrop != null) {
+                        Modifier.layerBackdrop(previewLayerBackdrop)
+                    } else {
+                        Modifier
+                    }
+                ),
         ) {
-            Box(
+            val w = size.width
+            val h = size.height
+
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = if (isNight) {
+                        listOf(Color(0xFF0F172A), Color(0xFF1E1B4B), Color(0xFF134E4A))
+                    } else {
+                        listOf(Color(0xFFE0F2FE), Color(0xFFEDE9FE), Color(0xFFFFEDD5))
+                    },
+                    start = Offset.Zero,
+                    end = Offset(w, h),
+                )
+            )
+
+            // 清晰斜线网格：在完整折射档位下可明显观察玻璃边缘对直线的光学弯曲折射
+            val stripeColor = if (isNight) {
+                Color.White.copy(alpha = 0.14f)
+            } else {
+                Color(0xFF0F172A).copy(alpha = 0.12f)
+            }
+            val stepPx = 22.dp.toPx()
+            val strokePx = 1.2.dp.toPx()
+            var startX = -h
+            while (startX < w + h) {
+                drawLine(
+                    color = stripeColor,
+                    start = Offset(startX, h),
+                    end = Offset(startX + h, 0f),
+                    strokeWidth = strokePx,
+                )
+                startX += stepPx
+            }
+
+            // 高对比度彩色球体与几何条，突出玻璃通透与色散层次
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFF06B6D4), Color(0xFF06B6D4).copy(alpha = 0.05f)),
+                    center = Offset(w * 0.18f, h * 0.28f),
+                    radius = h * 0.62f,
+                ),
+                radius = h * 0.62f,
+                center = Offset(w * 0.18f, h * 0.28f),
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFF8B5CF6), Color(0xFF8B5CF6).copy(alpha = 0.05f)),
+                    center = Offset(w * 0.82f, h * 0.30f),
+                    radius = h * 0.65f,
+                ),
+                radius = h * 0.65f,
+                center = Offset(w * 0.82f, h * 0.30f),
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFFF97316), Color(0xFFF97316).copy(alpha = 0.05f)),
+                    center = Offset(w * 0.54f, h * 0.88f),
+                    radius = h * 0.56f,
+                ),
+                radius = h * 0.56f,
+                center = Offset(w * 0.54f, h * 0.88f),
+            )
+            drawRoundRect(
+                color = Color(0xFFEC4899).copy(alpha = if (isNight) 0.72f else 0.65f),
+                topLeft = Offset(w * 0.10f, h * 0.72f),
+                size = Size(w * 0.24f, 12.dp.toPx()),
+                cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+            )
+            drawRoundRect(
+                color = Color(0xFF10B981).copy(alpha = if (isNight) 0.72f else 0.65f),
+                topLeft = Offset(w * 0.68f, h * 0.16f),
+                size = Size(w * 0.22f, 12.dp.toPx()),
+                cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+            )
+        }
+
+        // 上层预览玻璃卡：绑定当前解析后的生效档位与局部舞台 Backdrop
+        CompositionLocalProvider(
+            LocalGlassRenderTier provides effectiveTier,
+            LocalWallBackdrop provides previewBackdrop,
+            LocalContentBackdrop provides previewBackdrop,
+        ) {
+            LiquidGlassCard(
+                shape = ContinuousRoundedCornerShape(20.dp),
+                backdrop = previewBackdrop,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(96.dp)
-                    .clip(swatchShape)
-                    .background(colors.surfaceVariant)
-                    .border(width = 1.dp, color = colors.cardBorder, shape = swatchShape),
+                    .padding(horizontal = 22.dp),
             ) {
-                val showEmptyCustomHint = option == AppBackground.CustomImage &&
-                    customThumbnailLoaded &&
-                    customThumbnail == null
-                when {
-                    option == AppBackground.CustomImage && customThumbnail != null -> {
-                        Image(
-                            bitmap = customThumbnail,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .background(if (isNight) Color(0x5C0B0E14) else Color(0x34F4F7FA)),
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(colors.delayFast),
                         )
-                    }
-
-                    option != AppBackground.CustomImage -> {
-                        LiquidWallpaperLayer(
-                            background = option,
-                            isNight = isNight,
-                            backgroundVersion = backgroundVersion,
-                            frostedForTextPage = false,
-                            wallBackdrop = null,
-                        )
-                    }
-                }
-
-                if (showEmptyCustomHint) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_baseline_wallpaper),
-                            contentDescription = null,
-                            tint = colors.primary,
-                            modifier = Modifier.size(26.dp),
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = stringResource(R.string.background_tap_to_pick_image),
-                            color = colors.textSecondary,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                            text = stringResource(R.string.liquid_glass_preview_title),
+                            color = colors.textPrimary,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        LiquidGlassPillBadge(
+                            text = stringResource(effectiveTier.labelRes()),
+                            tintColor = colors.primary,
+                            contentColor = colors.primary,
                         )
                     }
-                } else {
-                    // 迷你高通透玻璃卡片剪影，直观对比背景与卡片的层次关系
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.Bottom,
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(18.dp)
-                                .clip(ContinuousRoundedCornerShape(6.dp))
-                                .background(miniFillColor)
-                                .border(0.8.dp, miniStrokeColor, ContinuousRoundedCornerShape(6.dp)),
+                        Text(
+                            text = stringResource(R.string.liquid_glass_preview_subtitle),
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 12.5.sp,
+                                lineHeight = 17.sp,
+                            ),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(22.dp)
-                                .clip(ContinuousRoundedCornerShape(7.dp))
-                                .background(miniFillColor)
-                                .border(0.8.dp, miniStrokeColor, ContinuousRoundedCornerShape(7.dp)),
-                        )
-                    }
-                }
-
-                if (isSelected) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(7.dp)
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(colors.primary),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_ios_checkmark),
-                            contentDescription = null,
-                            tint = colors.onPrimary,
-                            modifier = Modifier.size(13.dp),
+                        Spacer(modifier = Modifier.width(10.dp))
+                        LiquidGlassPillBadge(
+                            text = "38 ms",
+                            tintColor = colors.delayFast,
+                            contentColor = colors.delayFast,
                         )
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = stringResource(option.titleRes),
-                color = if (isSelected) colors.primary else colors.textPrimary,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
@@ -407,8 +367,11 @@ private fun BackgroundOptionCard(
 @Composable
 private fun GlassRenderTierSection(
     selectedTier: GlassRenderTier,
+    autoEffectiveTier: GlassRenderTier,
     onSelectTier: (GlassRenderTier) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val colors = ClashLiquidTheme.colors
     val sdkInt = Build.VERSION.SDK_INT
     val capabilityRes = remember(sdkInt) {
@@ -420,28 +383,27 @@ private fun GlassRenderTierSection(
     }
     val tiers = remember { GlassRenderTier.entries.toList() }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 6.dp),
-    ) {
+    Column(modifier = modifier) {
         Text(
             text = stringResource(R.string.liquid_glass_tier_section_title),
-            color = colors.textPrimary,
-            style = MaterialTheme.typography.titleSmall.copy(
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
+            color = colors.primary,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.2.sp,
             ),
+            modifier = Modifier.padding(start = 12.dp),
         )
         Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = stringResource(capabilityRes),
             color = colors.textSecondary,
             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+            modifier = Modifier.padding(start = 12.dp),
         )
         Spacer(modifier = Modifier.height(10.dp))
 
-        LightweightGlassCard(
+        LiquidGlassCard(
             shape = ContinuousRoundedCornerShape(22.dp),
             contentPadding = PaddingValues(0.dp),
             modifier = Modifier.fillMaxWidth(),
@@ -449,16 +411,22 @@ private fun GlassRenderTierSection(
             Column(modifier = Modifier.fillMaxWidth()) {
                 tiers.forEachIndexed { index, tier ->
                     val isSelected = tier == selectedTier
-                    val effectiveForTier = remember(tier, sdkInt) { tier.resolve(sdkInt) }
+                    val effectiveForTier = remember(tier, context, sdkInt) {
+                        tier.resolve(context = context, sdkInt = sdkInt)
+                    }
                     val isDowngraded = tier != GlassRenderTier.Auto && effectiveForTier != tier
+                    val interactionSource = remember(tier) { MutableInteractionSource() }
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 58.dp)
-                            .focusable()
+                            .liquidPressHighlight(interactionSource)
+                            .focusable(interactionSource = interactionSource)
                             .selectable(
                                 selected = isSelected,
+                                interactionSource = interactionSource,
+                                indication = null,
                                 role = Role.RadioButton,
                                 onClick = { onSelectTier(tier) },
                             )
@@ -483,7 +451,20 @@ private fun GlassRenderTierSection(
                                     lineHeight = 17.sp,
                                 ),
                             )
-                            if (isDowngraded) {
+                            if (tier == GlassRenderTier.Auto) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = stringResource(
+                                        R.string.liquid_glass_auto_resolved_note,
+                                        stringResource(autoEffectiveTier.labelRes()),
+                                    ),
+                                    color = colors.primary,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    ),
+                                )
+                            } else if (isDowngraded) {
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Text(
                                     text = stringResource(
@@ -499,23 +480,14 @@ private fun GlassRenderTierSection(
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        RadioButton(
+                        Spacer(modifier = Modifier.width(12.dp))
+                        LiquidGlassRadioIndicator(
                             selected = isSelected,
-                            onClick = null,
-                            colors = RadioButtonDefaults.colors(
-                                selectedColor = colors.primary,
-                                unselectedColor = colors.textSecondary.copy(alpha = 0.6f),
-                            ),
                         )
                     }
 
                     if (index < tiers.lastIndex) {
-                        HorizontalDivider(
-                            thickness = 0.75.dp,
-                            color = colors.cardBorder.copy(alpha = 0.55f),
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
+                        LiquidGlassDivider()
                     }
                 }
             }

@@ -1,17 +1,20 @@
 package com.github.kr328.clash.design.compose.glass
 
+import android.content.Context
+import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -24,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -41,18 +45,25 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
 import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
@@ -108,14 +119,15 @@ class LiquidDropletState(
         private set
 
     internal var trackHeightPx: Float = 0f
+    internal var animatorDurationScale: Float = 1f
     internal var animationToken by mutableIntStateOf(0)
         private set
     internal var isAnimating by mutableStateOf(false)
         private set
 
     private var motionMode: MotionMode = MotionMode.Idle
-    private var animStartTimeMs: Long = 0L
-    private var animDurationMs: Long = 450L
+    private var animStartFrameNanos: Long = 0L
+    private var animDurationNanos: Long = 450_000_000L
     private var lastFrameNanos: Long = 0L
     private var animStartCenterX: Float = 0f
     private var animStartWidth: Float = 0f
@@ -124,7 +136,7 @@ class LiquidDropletState(
     private var targetWidth: Float = 0f
 
     /**
-     * 瞬间落位到指定槽位区间（初次布局、配置变化或随 ViewPager/HorizontalPager 1:1 滑动时使用）。
+     * 瞬间落位到指定槽位区间（初次布局、配置变化、系统“移除动画”开启或随 Pager 1:1 滑动时使用）。
      */
     fun snapTo(left: Float, right: Float) {
         if (right <= left) return
@@ -138,16 +150,22 @@ class LiquidDropletState(
         smoothedVelocityX = 0f
         isDragging = false
         motionMode = MotionMode.Idle
+        animStartFrameNanos = 0L
         isAnimating = false
         initialized = true
     }
 
     /**
      * 启动三段三次贝塞尔液态切换动画（缩珠 → 滚滑 → 弹性过冲摊开）。
+     * 动画时钟统一基于 Choreographer 的 `frameNanos`，并自动尊重系统“移除动画”设置（scale == 0 时立即落位）。
      */
-    fun animateTo(left: Float, right: Float, nowMs: Long = android.os.SystemClock.uptimeMillis()) {
+    fun animateTo(
+        left: Float,
+        right: Float,
+        @Suppress("UNUSED_PARAMETER") nowMs: Long = 0L,
+    ) {
         if (right <= left) return
-        if (!initialized) {
+        if (!initialized || animatorDurationScale <= 0f) {
             snapTo(left, right)
             return
         }
@@ -156,7 +174,7 @@ class LiquidDropletState(
         val newWidth = right - left
         val distance = abs(newCenter - currentCenterX)
 
-        animStartTimeMs = nowMs
+        animStartFrameNanos = 0L
         animStartCenterX = currentCenterX
         animStartWidth = currentWidth
         animStartBeadFactor = beadFactor
@@ -164,14 +182,18 @@ class LiquidDropletState(
         targetWidth = newWidth
         isDragging = false
 
-        if (distance < density * 8f) {
+        val baseDurationMs = if (distance < density * 8f) {
             motionMode = MotionMode.SpreadOnly
-            animDurationMs = 250L
+            250L
         } else {
             val slotsMoved = (distance / newWidth.coerceAtLeast(1f)).coerceIn(1f, 3f)
             motionMode = MotionMode.RollingTransition
-            animDurationMs = 440L + ((slotsMoved - 1f) * 55f).toLong()
+            440L + ((slotsMoved - 1f) * 55f).toLong()
         }
+        val effectiveScale = animatorDurationScale.coerceIn(0.1f, 5f)
+        animDurationNanos = (baseDurationMs * effectiveScale * 1_000_000f)
+            .toLong()
+            .coerceAtLeast(16_000_000L)
         startAnimationLoop()
     }
 
@@ -191,11 +213,16 @@ class LiquidDropletState(
         targetWidth = slotWidth
         isDragging = true
         motionMode = MotionMode.Dragging
-        if (!initialized) {
+        if (!initialized || animatorDurationScale <= 0f) {
             currentCenterX = clampedCenter
             currentWidth = beadW
             beadFactor = 1f
+            smoothedVelocityX = 0f
             initialized = true
+            if (animatorDurationScale <= 0f) {
+                isAnimating = false
+                return
+            }
         }
         startAnimationLoop()
     }
@@ -206,6 +233,7 @@ class LiquidDropletState(
     fun setPressing(pressing: Boolean) {
         if (!initialized) return
         if (pressing) {
+            if (animatorDurationScale <= 0f) return
             if (motionMode == MotionMode.Idle || motionMode == MotionMode.SpreadOnly) {
                 motionMode = MotionMode.Pressing
                 startAnimationLoop()
@@ -213,6 +241,21 @@ class LiquidDropletState(
         } else if (motionMode == MotionMode.Pressing) {
             animateTo(targetCenterX - targetWidth * 0.5f, targetCenterX + targetWidth * 0.5f)
         }
+    }
+
+    /**
+     * 兜底中止拖拽/按压状态并回落至静止态（当手势被弹窗或系统手势打断且轨道尺寸尚未就绪时调用）。
+     */
+    internal fun cancelInteractionToRest() {
+        isDragging = false
+        if (targetWidth > 0f && initialized) {
+            animateTo(targetCenterX - targetWidth * 0.5f, targetCenterX + targetWidth * 0.5f)
+            return
+        }
+        beadFactor = 0f
+        smoothedVelocityX = 0f
+        motionMode = MotionMode.Idle
+        isAnimating = false
     }
 
     /**
@@ -249,13 +292,18 @@ class LiquidDropletState(
         }
         lastFrameNanos = frameNanos
 
-        val nowMs = android.os.SystemClock.uptimeMillis()
         val prevCenterX = currentCenterX
         var finished = false
 
         when (motionMode) {
             MotionMode.RollingTransition -> {
-                val rawT = ((nowMs - animStartTimeMs).toFloat() / animDurationMs.toFloat()).coerceIn(0f, 1f)
+                if (animStartFrameNanos == 0L) {
+                    animStartFrameNanos = frameNanos
+                }
+                val elapsedNanos = (frameNanos - animStartFrameNanos).coerceAtLeast(0L)
+                val rawT = (elapsedNanos.toDouble() / animDurationNanos.toDouble())
+                    .toFloat()
+                    .coerceIn(0f, 1f)
                 val beadW = computeBeadWidth(targetWidth)
                 val totalDelta = targetCenterX - animStartCenterX
 
@@ -295,7 +343,13 @@ class LiquidDropletState(
             }
 
             MotionMode.SpreadOnly -> {
-                val rawT = ((nowMs - animStartTimeMs).toFloat() / animDurationMs.toFloat()).coerceIn(0f, 1f)
+                if (animStartFrameNanos == 0L) {
+                    animStartFrameNanos = frameNanos
+                }
+                val elapsedNanos = (frameNanos - animStartFrameNanos).coerceAtLeast(0L)
+                val rawT = (elapsedNanos.toDouble() / animDurationNanos.toDouble())
+                    .toFloat()
+                    .coerceIn(0f, 1f)
                 val spread = evaluateCubicBezierY(rawT, 0.22f, 1.24f, 0.36f, 1.00f)
                 val relax = evaluateCubicBezierY(rawT, 0.25f, 0.10f, 0.25f, 1.00f)
                 currentCenterX = lerpFloat(animStartCenterX, targetCenterX, relax)
@@ -319,6 +373,18 @@ class LiquidDropletState(
                 currentCenterX += (targetCenterX - currentCenterX) * followLerp
                 currentWidth += (beadW - currentWidth) * shapeLerp
                 beadFactor += (1f - beadFactor) * shapeLerp
+
+                // 手指停稳且液珠已完全收敛后主动停止帧循环，彻底消除 Dragging 态 120Hz 永久空转
+                if (abs(targetCenterX - currentCenterX) < 0.25f &&
+                    abs(beadW - currentWidth) < 0.25f &&
+                    abs(1f - beadFactor) < 0.005f
+                ) {
+                    currentCenterX = targetCenterX
+                    currentWidth = beadW
+                    beadFactor = 1f
+                    smoothedVelocityX = 0f
+                    finished = true
+                }
             }
 
             MotionMode.Pressing -> {
@@ -327,6 +393,9 @@ class LiquidDropletState(
                 currentWidth += (pressedWidth - currentWidth) * lerpStep
                 beadFactor += (0.38f - beadFactor) * lerpStep
                 if (abs(pressedWidth - currentWidth) < 0.4f && abs(0.38f - beadFactor) < 0.01f) {
+                    currentWidth = pressedWidth
+                    beadFactor = 0.38f
+                    smoothedVelocityX = 0f
                     finished = true
                 }
             }
@@ -338,7 +407,9 @@ class LiquidDropletState(
 
         val deltaX = currentCenterX - prevCenterX
         val instantVelocityX = deltaX / dt.coerceAtLeast(0.001f)
-        smoothedVelocityX += (instantVelocityX - smoothedVelocityX) * (dt * 18f).coerceAtMost(1f)
+        if (!finished) {
+            smoothedVelocityX += (instantVelocityX - smoothedVelocityX) * (dt * 18f).coerceAtMost(1f)
+        }
 
         val beadRadius = (computeBeadWidth(targetWidth) * 0.5f).coerceAtLeast(10f)
         rollPhaseRad = (rollPhaseRad + deltaX / beadRadius) % (2f * PI.toFloat())
@@ -350,19 +421,48 @@ class LiquidDropletState(
     }
 }
 
+internal fun readAnimatorDurationScale(context: Context): Float {
+    return runCatching {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        )
+    }.getOrDefault(1f)
+}
+
 @Composable
 fun rememberLiquidDropletState(
     restInsetVertical: Dp = 5.dp,
     maxCornerRadius: Dp = 20.dp,
 ): LiquidDropletState {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val density = LocalDensity.current.density
-    return remember(density, restInsetVertical, maxCornerRadius) {
+    val state = remember(density, restInsetVertical, maxCornerRadius) {
         LiquidDropletState(
             density = density,
             restInsetVerticalDp = restInsetVertical.value,
             maxCornerRadiusDp = maxCornerRadius.value,
-        )
+        ).apply {
+            animatorDurationScale = readAnimatorDurationScale(context)
+        }
     }
+
+    // 仅在界面恢复前台时同步系统“移除动画 / 动画时长缩放”设置，避免热路径每帧查询 Settings
+    DisposableEffect(lifecycleOwner, context, state) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                state.animatorDurationScale = readAnimatorDurationScale(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    return state
 }
 
 /**
@@ -768,6 +868,9 @@ fun LiquidDropletTrack(
 
     val densityObj = LocalDensity.current
     val glassTier = LocalGlassRenderTier.current
+    val colors = ClashLiquidTheme.colors
+    val isNight = LocalIsNight.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val padPx = with(densityObj) { horizontalPadding.toPx() }
     val rawSlotInsetPx = with(densityObj) { slotHorizontalInset.toPx() }.coerceAtLeast(0f)
     var trackSize by remember { mutableStateOf(IntSize.Zero) }
@@ -780,14 +883,39 @@ fun LiquidDropletTrack(
         return rawSlotInsetPx.coerceIn(0f, (slotW * 0.24f).coerceAtLeast(0f))
     }
 
+    // RTL 环境下 Compose Row 从右向左排布槽位，需在逻辑索引与物理视觉槽位间做镜像换算
+    fun visualSlotIndex(logicalIndex: Int): Int {
+        return if (isRtl) (itemCount - 1 - logicalIndex) else logicalIndex
+    }
+
+    fun logicalSlotIndex(visualIndex: Int): Int {
+        return if (isRtl) (itemCount - 1 - visualIndex) else visualIndex
+    }
+
+    fun settleBackToCurrentSlot() {
+        val totalW = trackSize.width.toFloat()
+        val contentW = (totalW - padPx * 2f).coerceAtLeast(0f)
+        if (contentW <= 0f) {
+            state.cancelInteractionToRest()
+            return
+        }
+        val slotW = contentW / itemCount.toFloat()
+        val inset = effectiveSlotInset(slotW)
+        val visualIdx = visualSlotIndex(currentSelectedIndex)
+        val curLeft = padPx + slotW * visualIdx + inset
+        val curRight = padPx + slotW * (visualIdx + 1) - inset
+        state.animateTo(curLeft, curRight)
+    }
+
     fun triggerSlotSelection(targetIndex: Int) {
         val totalW = trackSize.width.toFloat()
         val contentW = (totalW - padPx * 2f).coerceAtLeast(0f)
         if (contentW > 0f) {
             val slotW = contentW / itemCount.toFloat()
             val inset = effectiveSlotInset(slotW)
-            val left = padPx + slotW * targetIndex + inset
-            val right = padPx + slotW * (targetIndex + 1) - inset
+            val visualIdx = visualSlotIndex(targetIndex)
+            val left = padPx + slotW * visualIdx + inset
+            val right = padPx + slotW * (visualIdx + 1) - inset
             state.animateTo(left, right)
         }
         if (targetIndex == currentSelectedIndex) {
@@ -797,15 +925,16 @@ fun LiquidDropletTrack(
         }
     }
 
-    // 外部 selectedIndex 或尺寸变化时自动校准或触发滚滑动效
-    LaunchedEffect(trackSize.width, currentSelectedIndex, itemCount, rawSlotInsetPx) {
+    // 外部 selectedIndex、布局方向或尺寸变化时自动校准或触发滚滑动效
+    LaunchedEffect(trackSize.width, currentSelectedIndex, itemCount, rawSlotInsetPx, isRtl) {
         val totalW = trackSize.width.toFloat()
         val contentW = (totalW - padPx * 2f).coerceAtLeast(0f)
         if (contentW <= 0f) return@LaunchedEffect
         val slotW = contentW / itemCount.toFloat()
         val inset = effectiveSlotInset(slotW)
-        val left = padPx + slotW * currentSelectedIndex + inset
-        val right = padPx + slotW * (currentSelectedIndex + 1) - inset
+        val visualIdx = visualSlotIndex(currentSelectedIndex)
+        val left = padPx + slotW * visualIdx + inset
+        val right = padPx + slotW * (visualIdx + 1) - inset
         if (!state.initialized) {
             state.snapTo(left, right)
         } else if (!state.isDragging) {
@@ -833,7 +962,7 @@ fun LiquidDropletTrack(
                 trackSize = it
                 state.trackHeightPx = it.height.toFloat()
             }
-            .pointerInput(itemCount, padPx, rawSlotInsetPx) {
+            .pointerInput(itemCount, padPx, rawSlotInsetPx, isRtl) {
                 val touchSlop = viewConfiguration.touchSlop
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -844,56 +973,79 @@ fun LiquidDropletTrack(
                     val pillRestW = (slotW - inset * 2f).coerceAtLeast(1f)
 
                     val downX = down.position.x
+                    val downY = down.position.y
                     var dragging = false
                     var lastX = downX
+                    var settled = false
                     state.setPressing(true)
 
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id }
-                            ?: event.changes.firstOrNull()
-                            ?: break
+                    // 用 try/finally 兜底：无论被弹窗、系统返回还是协程取消打断，都必定退出拖拽并回落静止态
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                                ?: event.changes.firstOrNull()
+                                ?: break
 
-                        val liftedCleanly = change.changedToUp()
-                        val liftedOrCancelled = change.changedToUpIgnoreConsumed()
+                            val liftedCleanly = change.changedToUp()
+                            val liftedOrCancelled = change.changedToUpIgnoreConsumed()
 
-                        if (liftedOrCancelled) {
-                            state.setPressing(false)
-                            // 若未进入拖动且指针已被父容器滚动/系统返回拦截消费，则视为取消，回弹原位而不切页
-                            val cancelled = !dragging && (!liftedCleanly || change.isConsumed)
-                            if (cancelled) {
-                                val curLeft = padPx + slotW * currentSelectedIndex + inset
-                                state.animateTo(curLeft, curLeft + pillRestW)
-                            } else {
-                                val clampedX = lastX.coerceIn(padPx, padPx + contentW)
-                                val targetIndex = ((clampedX - padPx) / slotW)
-                                    .toInt()
-                                    .coerceIn(0, itemCount - 1)
-                                triggerSlotSelection(targetIndex)
+                            if (liftedOrCancelled) {
+                                state.setPressing(false)
+                                // 指针被系统或父容器取消（非正常抬手）时一律回弹原槽位，不误触切页
+                                val cancelled = !liftedCleanly || (!dragging && change.isConsumed)
+                                if (cancelled) {
+                                    settleBackToCurrentSlot()
+                                } else {
+                                    val clampedX = lastX.coerceIn(padPx, padPx + contentW)
+                                    val visualIndex = ((clampedX - padPx) / slotW)
+                                        .toInt()
+                                        .coerceIn(0, itemCount - 1)
+                                    triggerSlotSelection(logicalSlotIndex(visualIndex))
+                                }
+                                settled = true
+                                break
                             }
-                            break
-                        }
 
-                        if (!dragging && change.isConsumed) {
+                            if (!dragging && change.isConsumed) {
+                                state.setPressing(false)
+                                settleBackToCurrentSlot()
+                                settled = true
+                                break
+                            }
+
+                            val currentX = change.position.x
+                            val currentY = change.position.y
+                            val dx = abs(currentX - downX)
+                            val dy = abs(currentY - downY)
+
+                            // 纵向或斜向滚动手势主动让渡给父级列表，避免劫持页面上下滑动
+                            if (!dragging && dy > touchSlop && dy > dx * 1.15f) {
+                                state.setPressing(false)
+                                settleBackToCurrentSlot()
+                                settled = true
+                                break
+                            }
+
+                            lastX = currentX
+                            if (!dragging && dx > touchSlop && dx > dy * 1.2f) {
+                                dragging = true
+                            }
+                            if (dragging) {
+                                change.consume()
+                                val clampedX = lastX.coerceIn(padPx + inset, padPx + contentW - inset)
+                                state.dragTo(
+                                    centerX = clampedX,
+                                    slotWidth = pillRestW,
+                                    minLeft = padPx + inset,
+                                    maxRight = padPx + contentW - inset,
+                                )
+                            }
+                        }
+                    } finally {
+                        if (!settled) {
                             state.setPressing(false)
-                            val curLeft = padPx + slotW * currentSelectedIndex + inset
-                            state.animateTo(curLeft, curLeft + pillRestW)
-                            break
-                        }
-
-                        lastX = change.position.x
-                        if (!dragging && abs(lastX - downX) > touchSlop) {
-                            dragging = true
-                        }
-                        if (dragging) {
-                            change.consume()
-                            val clampedX = lastX.coerceIn(padPx + inset, padPx + contentW - inset)
-                            state.dragTo(
-                                centerX = clampedX,
-                                slotWidth = pillRestW,
-                                minLeft = padPx + inset,
-                                maxRight = padPx + contentW - inset,
-                            )
+                            settleBackToCurrentSlot()
                         }
                     }
                 }
@@ -928,25 +1080,42 @@ fun LiquidDropletTrack(
             val totalW = trackSize.width.toFloat()
             val contentW = (totalW - padPx * 2f).coerceAtLeast(1f)
             val slotW = contentW / itemCount.toFloat()
+            val focusRingColor = colors.primary.copy(alpha = if (isNight) 0.88f else 0.80f)
 
             for (index in 0 until itemCount) {
-                val slotLeft = padPx + slotW * index
+                val visualIdx = visualSlotIndex(index)
+                val slotLeft = padPx + slotW * visualIdx
                 val slotRight = slotLeft + slotW
-                val proximity = if (state.initialized) {
-                    state.proximityForSlot(slotLeft, slotRight)
-                } else if (index == currentSelectedIndex) {
-                    1f
-                } else {
-                    0f
-                }
                 val slotSelected = index == currentSelectedIndex
                 val slotDescription = itemContentDescriptions?.invoke(index)
+                val slotInteraction = remember(index) { MutableInteractionSource() }
+                val slotFocused by slotInteraction.collectIsFocusedAsState()
 
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .focusable()
+                        .focusable(interactionSource = slotInteraction)
+                        .drawWithCache {
+                            val insetPx = 3.dp.toPx()
+                            val strokePx = 1.75.dp.toPx()
+                            val rectW = (size.width - insetPx * 2f).coerceAtLeast(1f)
+                            val rectH = (size.height - insetPx * 2f).coerceAtLeast(1f)
+                            val ringRadius = min(rectH * 0.5f, 18.dp.toPx())
+                            val ringStroke = Stroke(width = strokePx)
+                            onDrawWithContent {
+                                drawContent()
+                                if (slotFocused) {
+                                    drawRoundRect(
+                                        color = focusRingColor,
+                                        topLeft = Offset(insetPx, insetPx),
+                                        size = Size(rectW, rectH),
+                                        cornerRadius = CornerRadius(ringRadius, ringRadius),
+                                        style = ringStroke,
+                                    )
+                                }
+                            }
+                        }
                         .onKeyEvent { keyEvent ->
                             if (keyEvent.type == KeyEventType.KeyUp &&
                                 (keyEvent.key == Key.DirectionCenter ||
@@ -972,14 +1141,22 @@ fun LiquidDropletTrack(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    itemContent(index, proximity, state.beadFactor)
+                    // 将 proximity/beadFactor 读取下沉到独立子作用域，避免每帧动画触发整条轨道重组
+                    DropletSlotContent(
+                        index = index,
+                        selected = slotSelected,
+                        slotLeft = slotLeft,
+                        slotRight = slotRight,
+                        state = state,
+                        itemContent = itemContent,
+                    )
                 }
             }
         }
 
         // Android 13+ 顶层零模糊液滴光学透镜 + 极清澈水滴高光细边：
-        // 采样「背后页面 + 导航图标文字」合并层，水珠滑过图标与文字时呈现真实边缘折射与彩虹散射
-        if (useDropletLens && state.initialized && trackSize.height > 0 && state.currentWidth > 2f) {
+        // 不在组合阶段读取 state.currentWidth，将动画几何读取完全下沉到布局/绘制阶段
+        if (useDropletLens && state.initialized && trackSize.height > 0) {
             DropletBackdropLens(
                 state = state,
                 trackSize = trackSize,
@@ -995,46 +1172,80 @@ fun LiquidDropletTrack(
 }
 
 @Composable
+private fun DropletSlotContent(
+    index: Int,
+    selected: Boolean,
+    slotLeft: Float,
+    slotRight: Float,
+    state: LiquidDropletState,
+    itemContent: @Composable (index: Int, proximity: Float, swell: Float) -> Unit,
+) {
+    val proximity = if (state.initialized) {
+        state.proximityForSlot(slotLeft, slotRight)
+    } else if (selected) {
+        1f
+    } else {
+        0f
+    }
+    val swell = if (proximity > 0.001f) state.beadFactor else 0f
+    itemContent(index, proximity, swell)
+}
+
+@Composable
 private fun DropletBackdropLens(
     state: LiquidDropletState,
     trackSize: IntSize,
     backdrop: Backdrop,
 ) {
     if (backdrop === emptyBackdrop()) return
-    val densityObj = LocalDensity.current
-    val density = densityObj.density
-    val bead = state.beadFactor
+    val density = LocalDensity.current.density
     val w = trackSize.width.toFloat()
     val h = trackSize.height.toFloat()
 
-    val restInsetVertical = density * state.restInsetVerticalDp
-    val extraVertical = density * 2.6f * bead
-    val halfWidth = state.currentWidth * 0.5f
-
-    val left = (state.currentCenterX - halfWidth).coerceAtLeast(density * 2.5f)
-    val right = (state.currentCenterX + halfWidth).coerceAtMost(w - density * 2.5f)
-    val top = (restInsetVertical - extraVertical).coerceAtLeast(density * 2.0f)
-    val bottom = (h - restInsetVertical + extraVertical).coerceAtMost(h - density * 2.0f)
-
-    val pillW = (right - left).coerceAtLeast(2f)
-    val pillH = (bottom - top).coerceAtLeast(2f)
-    val restRadius = min(pillH * 0.5f, density * state.maxCornerRadiusDp)
-    val beadRadius = min(pillW, pillH) * 0.5f
-    val cornerRadiusPx = lerpFloat(restRadius, beadRadius, bead)
-
-    val widthDp = with(densityObj) { pillW.toDp() }
-    val heightDp = with(densityObj) { pillH.toDp() }
-    val cornerDp = with(densityObj) { cornerRadiusPx.toDp() }
-
     Box(
         modifier = Modifier
-            .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
-            .size(width = widthDp, height = heightDp)
+            .layout { measurable, _ ->
+                // 布局阶段读取液滴几何状态并上报整轨宽高，用物理坐标 place() 落位，兼顾零帧重组与 RTL 精确对齐
+                val widthPx = state.currentWidth
+                if (!state.initialized || h <= 0f || widthPx <= 2f) {
+                    return@layout layout(trackSize.width, trackSize.height) {}
+                }
+                val bead = state.beadFactor
+                val restInsetVertical = density * state.restInsetVerticalDp
+                val extraVertical = density * 2.6f * bead
+                val halfWidth = widthPx * 0.5f
+
+                val left = (state.currentCenterX - halfWidth).coerceAtLeast(density * 2.5f)
+                val right = (state.currentCenterX + halfWidth).coerceAtMost(w - density * 2.5f)
+                val top = (restInsetVertical - extraVertical).coerceAtLeast(density * 2.0f)
+                val bottom = (h - restInsetVertical + extraVertical).coerceAtMost(h - density * 2.0f)
+
+                val pillW = (right - left).coerceAtLeast(2f).roundToInt()
+                val pillH = (bottom - top).coerceAtLeast(2f).roundToInt()
+                val placeable = measurable.measure(Constraints.fixed(pillW, pillH))
+                layout(trackSize.width, trackSize.height) {
+                    placeable.place(left.roundToInt(), top.roundToInt())
+                }
+            }
             .drawBackdrop(
                 backdrop = backdrop,
-                shape = { ContinuousRoundedCornerShape(cornerDp) },
+                shape = {
+                    val bead = state.beadFactor
+                    val restInsetVertical = density * state.restInsetVerticalDp
+                    val extraVertical = density * 2.6f * bead
+                    val top = (restInsetVertical - extraVertical).coerceAtLeast(density * 2.0f)
+                    val bottom = (h - restInsetVertical + extraVertical).coerceAtMost(h - density * 2.0f)
+                    val pillW = state.currentWidth.coerceAtLeast(2f)
+                    val pillH = (bottom - top).coerceAtLeast(2f)
+                    val restRadius = min(pillH * 0.5f, density * state.maxCornerRadiusDp)
+                    val beadRadius = min(pillW, pillH) * 0.5f
+                    val cornerRadiusPx = lerpFloat(restRadius, beadRadius, bead)
+                    ContinuousRoundedCornerShape(cornerRadiusPx)
+                },
                 effects = {
                     // 纯清澈零模糊光学水滴透镜：静止时按胶囊高度约束折射边宽以保持中心字迹 1:1 锐利，边缘与滑动聚珠时呈现真实折射与彩虹色散
+                    val bead = state.beadFactor
+                    val pillH = size.height.coerceAtLeast(2f)
                     val restRefractionPx = min(9f * density, pillH * 0.27f)
                     lens(
                         refractionHeight = restRefractionPx + (7f * density) * bead,
@@ -1070,11 +1281,11 @@ internal fun evaluateCubicBezierY(x: Float, x1: Float, y1: Float, x2: Float, y2:
     val ay = 1f - cy - by
 
     var u = clampedX
-    repeat(6) {
+    for (i in 0 until 6) {
         val currentX = ((ax * u + bx) * u + cx) * u - clampedX
-        if (abs(currentX) < 1e-5f) return@repeat
+        if (abs(currentX) < 1e-5f) break
         val derivative = (3f * ax * u + 2f * bx) * u + cx
-        if (abs(derivative) < 1e-5f) return@repeat
+        if (abs(derivative) < 1e-5f) break
         u = (u - currentX / derivative).coerceIn(0f, 1f)
     }
     return ((ay * u + by) * u + cy) * u

@@ -1,11 +1,15 @@
 package com.github.kr328.clash.design.compose.screen.preference
 
 import android.content.Context
+import androidx.annotation.StringRes
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.github.kr328.clash.core.model.ConfigurationOverride
 import com.github.kr328.clash.core.model.LogMessage
@@ -16,17 +20,27 @@ import com.github.kr328.clash.design.compose.dialog.AlertDialogAction
 import com.github.kr328.clash.design.compose.dialog.showLiquidAlertDialog
 import com.github.kr328.clash.design.compose.preference.ComposePreferenceScreenState
 import com.github.kr328.clash.design.compose.preference.LiquidPreferenceScreen
+import com.github.kr328.clash.design.dialog.requestModelTextInput
+import com.github.kr328.clash.design.preference.ClickablePreference
 import com.github.kr328.clash.design.preference.NullableTextAdapter
 import com.github.kr328.clash.design.preference.OnChangedListener
 import com.github.kr328.clash.design.preference.Preference
+import com.github.kr328.clash.design.preference.PreferenceScreen
 import com.github.kr328.clash.design.preference.TextAdapter
 import com.github.kr328.clash.design.preference.category
+import com.github.kr328.clash.design.preference.clickable
 import com.github.kr328.clash.design.preference.editableText
 import com.github.kr328.clash.design.preference.editableTextList
 import com.github.kr328.clash.design.preference.editableTextMap
 import com.github.kr328.clash.design.preference.preferenceScreen
 import com.github.kr328.clash.design.preference.selectableList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.reflect.KMutableProperty0
+
+private const val MASKED_SECRET_SUMMARY = "••••••"
 
 /**
  * 弹出液态玻璃重置覆写确认对话框。
@@ -41,10 +55,144 @@ suspend fun Context.requestResetOverrideConfirm(): Boolean {
     ) == AlertDialogAction.Positive
 }
 
+/**
+ * 包装可变配置属性，仅在值实际变更时触发防抖持久化回调，避免未修改退出时多余写盘。
+ */
+private fun <T> trackedProperty(
+    property: KMutableProperty0<T>,
+    onChanged: () -> Unit,
+): KMutableProperty0<T> {
+    val holder = object {
+        var value: T
+            get() = property.get()
+            set(next) {
+                if (property.get() != next) {
+                    property.set(next)
+                    onChanged()
+                }
+            }
+    }
+    return holder::value
+}
+
+/**
+ * 带 0-65535 合法范围校验与数字键盘的端口编辑偏好项。
+ */
+private fun PreferenceScreen.validatedPortPreference(
+    value: KMutableProperty0<Int?>,
+    @StringRes title: Int,
+    onConfigChanged: () -> Unit,
+    configure: ClickablePreference.() -> Unit = {},
+): ClickablePreference {
+    val impl = clickable(title = title)
+    impl.configure()
+
+    fun formatSummary(port: Int?): CharSequence = when {
+        port == null -> context.getText(R.string.dont_modify)
+        port <= 0 -> context.getText(R.string.disabled)
+        else -> port.toString()
+    }
+
+    launch(Dispatchers.Main) {
+        var currentPort = withContext(Dispatchers.IO) { value.get() }
+        impl.summary = formatSummary(currentPort)
+
+        impl.clicked {
+            this@validatedPortPreference.launch(Dispatchers.Main) {
+                val initialText = when {
+                    currentPort == null -> null
+                    currentPort!! > 0 -> currentPort.toString()
+                    else -> ""
+                }
+                val resultText = context.requestModelTextInput(
+                    initial = initialText,
+                    title = impl.title,
+                    reset = context.getText(R.string.reset),
+                    hint = impl.title,
+                    error = context.getString(R.string.invalid_port_range),
+                    validator = { candidate ->
+                        candidate.isEmpty() || (candidate.toIntOrNull()?.let { it in 0..65535 } == true)
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Done,
+                    ),
+                )
+
+                val nextPort: Int? = when {
+                    resultText == null -> null
+                    resultText.isEmpty() -> 0
+                    else -> resultText.toIntOrNull()?.takeIf { it in 0..65535 } ?: currentPort
+                }
+
+                if (nextPort != currentPort) {
+                    withContext(Dispatchers.IO) {
+                        value.set(nextPort)
+                    }
+                    currentPort = nextPort
+                    impl.summary = formatSummary(nextPort)
+                    onConfigChanged()
+                }
+            }
+        }
+    }
+
+    return impl
+}
+
+/**
+ * 摘要脱敏展示（••••••）的密钥编辑偏好项，防止外部控制 API 密钥在设置列表页明文泄露。
+ */
+private fun PreferenceScreen.maskedSecretPreference(
+    value: KMutableProperty0<String?>,
+    @StringRes title: Int,
+    onConfigChanged: () -> Unit,
+    configure: ClickablePreference.() -> Unit = {},
+): ClickablePreference {
+    val impl = clickable(title = title)
+    impl.configure()
+
+    fun formatSummary(secret: String?): CharSequence = when {
+        secret == null -> context.getText(R.string.dont_modify)
+        secret.isEmpty() -> context.getText(R.string.default_)
+        else -> MASKED_SECRET_SUMMARY
+    }
+
+    launch(Dispatchers.Main) {
+        var currentSecret = withContext(Dispatchers.IO) { value.get() }
+        impl.summary = formatSummary(currentSecret)
+
+        impl.clicked {
+            this@maskedSecretPreference.launch(Dispatchers.Main) {
+                val nextSecret = context.requestModelTextInput(
+                    initial = currentSecret,
+                    title = impl.title,
+                    reset = context.getText(R.string.reset),
+                    hint = impl.title,
+                    singleLine = true,
+                )
+
+                if (nextSecret != currentSecret) {
+                    withContext(Dispatchers.IO) {
+                        value.set(nextSecret)
+                    }
+                    currentSecret = nextSecret
+                    impl.summary = formatSummary(nextSecret)
+                    onConfigChanged()
+                }
+            }
+        }
+    }
+
+    return impl
+}
+
 fun buildOverrideSettingsPreferenceState(
     scope: CoroutineScope,
     context: Context,
     configuration: ConfigurationOverride,
+    onConfigChanged: () -> Unit = {},
 ): ComposePreferenceScreenState {
     return scope.preferenceScreen(context) {
         val booleanValues: Array<Boolean?> = arrayOf(
@@ -58,117 +206,73 @@ fun buildOverrideSettingsPreferenceState(
             R.string.disabled,
         )
 
-        category(R.string.general)
+        // 分组 1：代理端口与认证
+        category(R.string.override_section_ports)
 
-        editableText(
+        validatedPortPreference(
             value = configuration::httpPort,
-            adapter = NullableTextAdapter.Port,
             title = R.string.http_port,
-            placeholder = R.string.dont_modify,
-            empty = R.string.disabled,
+            onConfigChanged = onConfigChanged,
         )
 
-        editableText(
+        validatedPortPreference(
             value = configuration::socksPort,
-            adapter = NullableTextAdapter.Port,
             title = R.string.socks_port,
-            placeholder = R.string.dont_modify,
-            empty = R.string.disabled,
+            onConfigChanged = onConfigChanged,
         )
 
-        editableText(
+        validatedPortPreference(
             value = configuration::redirectPort,
-            adapter = NullableTextAdapter.Port,
             title = R.string.redirect_port,
-            placeholder = R.string.dont_modify,
-            empty = R.string.disabled,
+            onConfigChanged = onConfigChanged,
         )
 
-        editableText(
+        validatedPortPreference(
             value = configuration::tproxyPort,
-            adapter = NullableTextAdapter.Port,
             title = R.string.tproxy_port,
-            placeholder = R.string.dont_modify,
-            empty = R.string.disabled,
+            onConfigChanged = onConfigChanged,
         )
 
-        editableText(
+        validatedPortPreference(
             value = configuration::mixedPort,
-            adapter = NullableTextAdapter.Port,
             title = R.string.mixed_port,
-            placeholder = R.string.dont_modify,
-            empty = R.string.disabled,
+            onConfigChanged = onConfigChanged,
         )
 
         editableTextList(
-            value = configuration::authentication,
+            value = trackedProperty(configuration::authentication, onConfigChanged),
             adapter = TextAdapter.String,
             title = R.string.authentication,
             placeholder = R.string.dont_modify,
         )
 
+        // 分组 2：网络访问与运行行为
+        category(R.string.override_section_network)
+
         selectableList(
-            value = configuration::allowLan,
+            value = trackedProperty(configuration::allowLan, onConfigChanged),
             values = booleanValues,
             valuesText = booleanValuesText,
             title = R.string.allow_lan,
         )
 
         selectableList(
-            value = configuration::ipv6,
+            value = trackedProperty(configuration::ipv6, onConfigChanged),
             values = booleanValues,
             valuesText = booleanValuesText,
             title = R.string.ipv6,
         )
 
         editableText(
-            value = configuration::bindAddress,
+            value = trackedProperty(configuration::bindAddress, onConfigChanged),
             adapter = NullableTextAdapter.String,
             title = R.string.bind_address,
             placeholder = R.string.dont_modify,
             empty = R.string.default_,
         )
 
-        editableText(
-            value = configuration::externalController,
-            adapter = NullableTextAdapter.String,
-            title = R.string.external_controller,
-            placeholder = R.string.dont_modify,
-            empty = R.string.default_,
-        )
-
-        editableText(
-            value = configuration::externalControllerTLS,
-            adapter = NullableTextAdapter.String,
-            title = R.string.external_controller_tls,
-            placeholder = R.string.dont_modify,
-            empty = R.string.default_,
-        )
-
-        editableTextList(
-            value = configuration.externalControllerCors::allowOrigins,
-            adapter = TextAdapter.String,
-            title = R.string.allow_origins,
-            placeholder = R.string.dont_modify,
-        )
-
         selectableList(
-            value = configuration.externalControllerCors::allowPrivateNetwork,
-            values = booleanValues,
-            valuesText = booleanValuesText,
-            title = R.string.allow_private_network,
-        )
-
-        editableText(
-            value = configuration::secret,
-            adapter = NullableTextAdapter.String,
-            title = R.string.secret,
-            placeholder = R.string.dont_modify,
-            empty = R.string.default_,
-        )
-
-        selectableList(
-            value = configuration::mode,
+            value = trackedProperty(configuration::mode, onConfigChanged),
             values = arrayOf(
                 null,
                 TunnelState.Mode.Direct,
@@ -185,7 +289,7 @@ fun buildOverrideSettingsPreferenceState(
         )
 
         selectableList(
-            value = configuration::logLevel,
+            value = trackedProperty(configuration::logLevel, onConfigChanged),
             values = arrayOf(
                 null,
                 LogMessage.Level.Info,
@@ -206,19 +310,59 @@ fun buildOverrideSettingsPreferenceState(
         )
 
         editableTextMap(
-            value = configuration::hosts,
+            value = trackedProperty(configuration::hosts, onConfigChanged),
             keyAdapter = TextAdapter.String,
             valueAdapter = TextAdapter.String,
             title = R.string.hosts,
             placeholder = R.string.dont_modify,
         )
 
-        category(R.string.dns)
+        // 分组 3：外部控制与安全认证
+        category(R.string.override_section_external_controller)
+
+        editableText(
+            value = trackedProperty(configuration::externalController, onConfigChanged),
+            adapter = NullableTextAdapter.String,
+            title = R.string.external_controller,
+            placeholder = R.string.dont_modify,
+            empty = R.string.default_,
+        )
+
+        editableText(
+            value = trackedProperty(configuration::externalControllerTLS, onConfigChanged),
+            adapter = NullableTextAdapter.String,
+            title = R.string.external_controller_tls,
+            placeholder = R.string.dont_modify,
+            empty = R.string.default_,
+        )
+
+        editableTextList(
+            value = trackedProperty(configuration.externalControllerCors::allowOrigins, onConfigChanged),
+            adapter = TextAdapter.String,
+            title = R.string.allow_origins,
+            placeholder = R.string.dont_modify,
+        )
+
+        selectableList(
+            value = trackedProperty(configuration.externalControllerCors::allowPrivateNetwork, onConfigChanged),
+            values = booleanValues,
+            valuesText = booleanValuesText,
+            title = R.string.allow_private_network,
+        )
+
+        maskedSecretPreference(
+            value = configuration::secret,
+            title = R.string.secret,
+            onConfigChanged = onConfigChanged,
+        )
+
+        // 分组 4：DNS 基础开关与模式
+        category(R.string.override_section_dns_basic)
 
         val dnsDependencies: MutableList<Preference> = mutableListOf()
 
         val dns = selectableList(
-            value = configuration.dns::enable,
+            value = trackedProperty(configuration.dns::enable, onConfigChanged),
             values = arrayOf(
                 null,
                 true,
@@ -240,7 +384,7 @@ fun buildOverrideSettingsPreferenceState(
         }
 
         selectableList(
-            value = configuration.dns::preferH3,
+            value = trackedProperty(configuration.dns::preferH3, onConfigChanged),
             values = booleanValues,
             valuesText = booleanValuesText,
             title = R.string.prefer_h3,
@@ -248,7 +392,7 @@ fun buildOverrideSettingsPreferenceState(
         )
 
         editableText(
-            value = configuration.dns::listen,
+            value = trackedProperty(configuration.dns::listen, onConfigChanged),
             adapter = NullableTextAdapter.String,
             title = R.string.listen,
             placeholder = R.string.dont_modify,
@@ -257,7 +401,7 @@ fun buildOverrideSettingsPreferenceState(
         )
 
         selectableList(
-            value = configuration.app::appendSystemDns,
+            value = trackedProperty(configuration.app::appendSystemDns, onConfigChanged),
             values = booleanValues,
             valuesText = booleanValuesText,
             title = R.string.append_system_dns,
@@ -265,7 +409,7 @@ fun buildOverrideSettingsPreferenceState(
         )
 
         selectableList(
-            value = configuration.dns::ipv6,
+            value = trackedProperty(configuration.dns::ipv6, onConfigChanged),
             values = booleanValues,
             valuesText = booleanValuesText,
             title = R.string.ipv6,
@@ -273,7 +417,7 @@ fun buildOverrideSettingsPreferenceState(
         )
 
         selectableList(
-            value = configuration.dns::useHosts,
+            value = trackedProperty(configuration.dns::useHosts, onConfigChanged),
             values = booleanValues,
             valuesText = booleanValuesText,
             title = R.string.use_hosts,
@@ -281,7 +425,7 @@ fun buildOverrideSettingsPreferenceState(
         )
 
         selectableList(
-            value = configuration.dns::enhancedMode,
+            value = trackedProperty(configuration.dns::enhancedMode, onConfigChanged),
             values = arrayOf(
                 null,
                 ConfigurationOverride.DnsEnhancedMode.None,
@@ -298,8 +442,11 @@ fun buildOverrideSettingsPreferenceState(
             configure = dnsDependencies::add,
         )
 
+        // 分组 5：DNS 服务器与分流策略
+        category(R.string.override_section_dns_servers)
+
         editableTextList(
-            value = configuration.dns::nameServer,
+            value = trackedProperty(configuration.dns::nameServer, onConfigChanged),
             adapter = TextAdapter.String,
             title = R.string.name_server,
             placeholder = R.string.dont_modify,
@@ -307,7 +454,7 @@ fun buildOverrideSettingsPreferenceState(
         )
 
         editableTextList(
-            value = configuration.dns::fallback,
+            value = trackedProperty(configuration.dns::fallback, onConfigChanged),
             adapter = TextAdapter.String,
             title = R.string.fallback,
             placeholder = R.string.dont_modify,
@@ -315,15 +462,27 @@ fun buildOverrideSettingsPreferenceState(
         )
 
         editableTextList(
-            value = configuration.dns::defaultServer,
+            value = trackedProperty(configuration.dns::defaultServer, onConfigChanged),
             adapter = TextAdapter.String,
             title = R.string.default_name_server,
             placeholder = R.string.dont_modify,
             configure = dnsDependencies::add,
         )
 
+        editableTextMap(
+            value = trackedProperty(configuration.dns::nameserverPolicy, onConfigChanged),
+            keyAdapter = TextAdapter.String,
+            valueAdapter = TextAdapter.String,
+            title = R.string.name_server_policy,
+            placeholder = R.string.dont_modify,
+            configure = dnsDependencies::add,
+        )
+
+        // 分组 6：Fake-IP 与回退过滤规则
+        category(R.string.override_section_dns_filter)
+
         editableTextList(
-            value = configuration.dns::fakeIpFilter,
+            value = trackedProperty(configuration.dns::fakeIpFilter, onConfigChanged),
             adapter = TextAdapter.String,
             title = R.string.fakeip_filter,
             placeholder = R.string.dont_modify,
@@ -331,7 +490,7 @@ fun buildOverrideSettingsPreferenceState(
         )
 
         selectableList(
-            value = configuration.dns::fakeIPFilterMode,
+            value = trackedProperty(configuration.dns::fakeIPFilterMode, onConfigChanged),
             values = arrayOf(
                 null,
                 ConfigurationOverride.FilterMode.BlackList,
@@ -349,7 +508,7 @@ fun buildOverrideSettingsPreferenceState(
         )
 
         selectableList(
-            value = configuration.dns.fallbackFilter::geoIp,
+            value = trackedProperty(configuration.dns.fallbackFilter::geoIp, onConfigChanged),
             values = booleanValues,
             valuesText = booleanValuesText,
             title = R.string.geoip_fallback,
@@ -357,7 +516,7 @@ fun buildOverrideSettingsPreferenceState(
         )
 
         editableText(
-            value = configuration.dns.fallbackFilter::geoIpCode,
+            value = trackedProperty(configuration.dns.fallbackFilter::geoIpCode, onConfigChanged),
             adapter = NullableTextAdapter.String,
             title = R.string.geoip_fallback_code,
             placeholder = R.string.dont_modify,
@@ -366,7 +525,7 @@ fun buildOverrideSettingsPreferenceState(
         )
 
         editableTextList(
-            value = configuration.dns.fallbackFilter::domain,
+            value = trackedProperty(configuration.dns.fallbackFilter::domain, onConfigChanged),
             adapter = TextAdapter.String,
             title = R.string.domain_fallback,
             placeholder = R.string.dont_modify,
@@ -374,18 +533,9 @@ fun buildOverrideSettingsPreferenceState(
         )
 
         editableTextList(
-            value = configuration.dns.fallbackFilter::ipcidr,
+            value = trackedProperty(configuration.dns.fallbackFilter::ipcidr, onConfigChanged),
             adapter = TextAdapter.String,
             title = R.string.ipcidr_fallback,
-            placeholder = R.string.dont_modify,
-            configure = dnsDependencies::add,
-        )
-
-        editableTextMap(
-            value = configuration.dns::nameserverPolicy,
-            keyAdapter = TextAdapter.String,
-            valueAdapter = TextAdapter.String,
-            title = R.string.name_server_policy,
             placeholder = R.string.dont_modify,
             configure = dnsDependencies::add,
         )

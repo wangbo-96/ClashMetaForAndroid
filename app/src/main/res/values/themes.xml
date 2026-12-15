@@ -1,4 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="BootstrapTheme" parent="AppThemeLight" />
+    <style name="BootstrapTheme" parent="AppThemeLight">
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+    </style>
+
+    <!-- 供 MainActivity 在强制浅色/深色偏好下于首帧前对齐窗口底色，避免冷启动闪烁且保留系统日夜自适应 -->
+    <style name="BootstrapTheme.Light" parent="AppThemeLight">
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+    </style>
+
+    <style name="BootstrapTheme.Dark" parent="AppThemeDark">
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+    </style>
 </resources>

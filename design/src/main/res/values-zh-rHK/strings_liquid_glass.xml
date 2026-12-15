@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 液態玻璃渲染檔位（全檔位零模糊） -->
+    <string name="liquid_glass_tier_section_title">液態玻璃渲染檔位</string>
+    <string name="liquid_glass_capability_api33">裝置能力：支援 API 33+ AGSL 高通透即時折射</string>
+    <string name="liquid_glass_capability_api24">裝置能力：API 24–32 輕量高通透玻璃模式</string>
+    <string name="liquid_glass_tier_auto">自動</string>
+    <string name="liquid_glass_tier_auto_desc">依據目前裝置 Android 版本自動匹配最佳零模糊高通透檔位</string>
+    <string name="liquid_glass_tier_full">完整折射</string>
+    <string name="liquid_glass_tier_full_desc">啟用高通透 AGSL 透鏡折射、微色散與鏡面高光，零模糊（需 Android 13+）</string>
+    <string name="liquid_glass_tier_lightweight">輕量透明</string>
+    <string name="liquid_glass_tier_lightweight_desc">零離屏開銷的純繪製高通透液態玻璃，兼顧省電與 120Hz 流暢度</string>
+    <string name="liquid_glass_tier_off">關閉</string>
+    <string name="liquid_glass_tier_off_desc">關閉透明折射，使用純色高對比卡片與清晰描邊</string>
+    <string name="liquid_glass_tier_fallback_note">目前為 API %2$d，執行期自動降級為「%1$s」</string>
+
+    <!-- 日誌與崩潰頁輔助文案 -->
+    <string name="logs_history_empty">暫無歷史日誌檔案</string>
+    <string name="logcat_streaming_subtitle">即時捕捉中 · 長按任意日誌可複製</string>
+    <string name="logcat_viewer_subtitle">長按任意日誌項目即可複製</string>
+    <string name="logcat_empty_streaming">正在等待日誌輸出…</string>
+    <string name="logcat_empty_file">該日誌檔案暫無內容</string>
+    <string name="crash_copy_logs">複製崩潰日誌</string>
+    <string name="crash_loading_logs">正在收集崩潰診斷日誌…</string>
+    <string name="crash_no_logs">未擷取到可用的崩潰日誌</string>
+
+    <!-- 無障礙、空態提示與操作安全確認 -->
+    <string name="navigate_up">返回</string>
+    <string name="retry">重試</string>
+    <string name="empty_list">暫無內容</string>
+    <string name="no_profiles_yet">還沒有設定檔</string>
+    <string name="search_no_results">找不到符合的應用程式</string>
+    <string name="never_updated">尚未更新</string>
+    <string name="vpn_permission_denied">已取消 VPN 授權，未能啟動代理</string>
+    <string name="delete_profile_title">刪除設定檔</string>
+    <string name="delete_profile_message">確定要永久刪除設定檔「%1$s」嗎？此操作無法還原。</string>
+    <string name="delete_active_profile_message">設定檔「%1$s」目前正在使用中，確定要永久刪除嗎？此操作無法還原。</string>
+    <string name="delete_file_title">刪除檔案</string>
+    <string name="delete_file_message">確定要永久刪除檔案「%1$s」嗎？</string>
+    <string name="delete_directory_message">確定要永久刪除資料夾「%1$s」及其中的全部檔案嗎？此操作無法還原。</string>
+    <string name="delete_log_title">刪除日誌</string>
+    <string name="delete_log_message">確定要永久刪除這筆歷史日誌嗎？</string>
+    <string name="access_control_import_empty">剪貼簿中找不到符合的應用程式套件名稱，已保留目前選擇</string>
+    <string name="access_control_import_success">已從剪貼簿匯入 %1$d 個應用程式</string>
+    <string name="access_control_export_empty">目前沒有已選應用程式可複製</string>
+    <string name="access_control_export_success">已複製 %1$d 個應用程式套件名稱到剪貼簿</string>
+    <string name="load_failed_message">載入失敗：%1$s</string>
+    <string name="modal_dialog_pane">對話方塊</string>
+    <string name="modal_sheet_pane">底部選單</string>
+
+    <!-- 液態玻璃預覽與實際生效檔位 -->
+    <string name="liquid_glass_auto_resolved_note">目前裝置實際生效：%1$s</string>
+    <string name="liquid_glass_preview_title">即時材質預覽</string>
+    <string name="liquid_glass_preview_subtitle">即時對比通透質感、邊緣折射與文字清晰度</string>
+
+    <!-- 首頁啟停過渡態與空態引導 -->
+    <string name="clash_starting">正在啟動…</string>
+    <string name="clash_stopping">正在停止…</string>
+    <string name="clash_starting_hint">正在啟動代理服務…</string>
+    <string name="clash_stopping_hint">正在停止代理服務…</string>
+    <string name="tap_to_select_profile">前往匯入或選擇設定檔</string>
+
+    <!-- 代理搜尋、篩選、測速與節點詳情 -->
+    <string name="proxy_search_nodes_hint">搜尋節點名稱或協定…</string>
+    <string name="proxy_locate_selected">定位目前節點</string>
+    <string name="proxy_selected_node_filtered_out">目前選中的節點已被搜尋或篩選隱藏</string>
+    <string name="proxy_delay_timeout">逾時</string>
+    <string name="proxy_delay_untested">未測速</string>
+    <string name="proxy_cancel_delay_test">取消延遲測試</string>
+    <string name="proxy_delay_test_cancelled">已取消延遲測試</string>
+    <string name="proxy_delay_test_summary">測速完成：%1$d 可用 / %2$d 逾時</string>
+    <string name="proxy_group_not_selectable_tip">此策略組由核心自動選擇，不支援手動切換</string>
+    <string name="proxy_hide_unselectable_groups">隱藏不可選組</string>
+    <string name="proxy_hide_timeout_nodes">隱藏逾時節點</string>
+    <string name="proxy_all_groups">選擇策略組</string>
+    <string name="proxy_groups_count">共 %1$d 個策略組</string>
+    <string name="proxy_node_detail_title">節點詳情</string>
+    <string name="proxy_node_detail_message">名稱：%1$s\n類型：%2$s\n延遲：%3$s</string>
+    <string name="proxy_copy_node_name">複製名稱</string>
+    <string name="proxy_filter_empty">目前篩選條件下找不到符合節點</string>
+    <string name="proxy_clear_filters">清除篩選</string>
+    <string name="proxy_go_to_profiles">前往設定檔</string>
+    <string name="proxy_show_all_groups">顯示全部策略組</string>
+
+    <!-- 日誌篩選與崩潰頁操作 -->
+    <string name="logcat_back_to_latest">回到最新</string>
+    <string name="logcat_clear_filters">清除篩選</string>
+    <string name="logcat_density_comfortable">舒適</string>
+    <string name="logcat_density_compact">緊湊</string>
+    <string name="logcat_empty_filtered">找不到符合目前篩選條件的日誌</string>
+    <string name="logcat_pause">暫停</string>
+    <string name="logcat_paused_subtitle">已暫停重新整理 · 長按任意日誌可複製</string>
+    <string name="logcat_resume">繼續</string>
+    <string name="logcat_search_hint">搜尋日誌內容…</string>
+    <string name="crash_restart_app">重新啟動應用程式</string>
+    <string name="crash_share_logs">分享崩潰日誌</string>
+
+    <!-- 通用輸入控制項與鍵值編輯器 -->
+    <string name="paste">貼上</string>
+    <string name="editor_duplicate_key_warning">此鍵已存在，儲存後將取代原有項目</string>
+    <string name="editor_duplicate_key_title">鍵名重複</string>
+    <string name="editor_duplicate_key_message">鍵「%1$s」已存在，是否以新值取代原有項目？</string>
+    <string name="editor_replace">取代</string>
+</resources>

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -23,8 +24,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -39,9 +38,9 @@ import com.github.kr328.clash.design.compose.glass.LiquidGlassSpec
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
 import com.github.kr328.clash.design.compose.glass.scaleAlpha
+import com.github.kr328.clash.design.compose.glass.toClipPath
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
 import com.github.kr328.clash.design.compose.theme.LiquidGlassPalette
-import com.github.kr328.clash.design.compose.theme.LocalAppBackground
 import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
 import com.github.kr328.clash.design.compose.theme.LocalLiquidPalette
@@ -61,16 +60,14 @@ fun LiquidGlassCard(
     shape: CornerBasedShape = ContinuousRoundedCornerShape(22.dp),
     backdrop: Backdrop = LocalWallBackdrop.current,
     spec: LiquidGlassSpec = LiquidGlassSpecs.Card,
-    useGlassOnDefaultBackground: Boolean = true,
+    @Suppress("UNUSED_PARAMETER") useGlassOnDefaultBackground: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val background = LocalAppBackground.current
     val glassTier = LocalGlassRenderTier.current
-    val shouldUseGlass = (useGlassOnDefaultBackground || background.isCustomVisual) &&
-        glassTier != GlassRenderTier.Off
+    val shouldUseGlass = glassTier != GlassRenderTier.Off
 
     if (!shouldUseGlass) {
         LightweightGlassCard(
@@ -87,6 +84,11 @@ fun LiquidGlassCard(
 
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val focused by interactionSource.collectIsFocusedAsState()
+    val showFocusRing = onClick != null && enabled && focused
+    val focusRingColor = ClashLiquidTheme.colors.primary.copy(
+        alpha = if (LocalIsNight.current) 0.90f else 0.85f,
+    )
     val scale by animateFloatAsState(
         targetValue = if (onClick != null && pressed && enabled) 0.985f else 1f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
@@ -118,6 +120,14 @@ fun LiquidGlassCard(
                 backdrop = backdrop,
                 spec = spec,
             )
+            // 在 clashLiquidGlass 之后、padding 之前裁切子内容，既不裁掉 drawBackdrop 外阴影，
+            // 又能确保 FullRefraction 模式下内部行高亮/按压态与 D-Pad 焦点环严格贴合连续圆角不外溢
+            .clip(shape)
+            .cardFocusRing(
+                focused = showFocusRing,
+                shape = shape,
+                color = focusRingColor,
+            )
             .then(clickModifier)
             .padding(contentPadding),
         content = content,
@@ -142,13 +152,14 @@ fun LiquidJewelCard(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val isNight = LocalIsNight.current
-    val background = LocalAppBackground.current
     val glassTier = LocalGlassRenderTier.current
     val isClearHighlight = ClashLiquidTheme.isClearGlassHighlight
-    val isGlassStyle = background.isCustomVisual && glassTier != GlassRenderTier.Off
+    val isGlassStyle = glassTier != GlassRenderTier.Off
 
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val focused by interactionSource.collectIsFocusedAsState()
+    val showFocusRing = onClick != null && enabled && focused
     val scale by animateFloatAsState(
         targetValue = if (onClick != null && pressed && enabled) 0.985f else 1f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
@@ -170,6 +181,9 @@ fun LiquidJewelCard(
     }
 
     if (isClearHighlight) {
+        val focusRingColor = ClashLiquidTheme.colors.primary.copy(
+            alpha = if (isNight) 0.90f else 0.85f,
+        )
         val highlightPalette = remember(isNight) { LiquidGlassPalette.clearHighlight(isNight) }
         val highlightSpec = remember(isNight) {
             LiquidGlassSpecs.Card.copy(
@@ -196,12 +210,20 @@ fun LiquidJewelCard(
                     palette = highlightPalette,
                     spec = highlightSpec,
                 )
+                .clip(shape)
+                .cardFocusRing(
+                    focused = showFocusRing,
+                    shape = shape,
+                    color = focusRingColor,
+                )
                 .then(clickModifier)
                 .padding(contentPadding),
             content = content,
         )
         return
     }
+
+    val jewelFocusRingColor = Color.White.copy(alpha = 0.92f)
 
     Box(
         modifier = modifier
@@ -215,6 +237,7 @@ fun LiquidJewelCard(
                 val h = size.height.coerceAtLeast(1f)
                 val outline = shape.createOutline(size, layoutDirection, this)
                 val clipBoundary = outline.toClipPath()
+                val focusStroke = Stroke(width = 2.dp.toPx() * 2f)
 
                 val topTint = if (isGlassStyle) {
                     lerp(startColor, Color.White, 0.14f)
@@ -300,6 +323,15 @@ fun LiquidJewelCard(
                             )
                         }
                     }
+                    if (showFocusRing) {
+                        clipPath(clipBoundary) {
+                            drawOutline(
+                                outline = outline,
+                                color = jewelFocusRingColor,
+                                style = focusStroke,
+                            )
+                        }
+                    }
                 }
             }
             .then(clickModifier)
@@ -328,16 +360,16 @@ fun LightweightGlassCard(
 ) {
     val colors = ClashLiquidTheme.colors
     val palette = LocalLiquidPalette.current
-    val background = LocalAppBackground.current
     val glassTier = LocalGlassRenderTier.current
     val isNight = LocalIsNight.current
 
-    val useGlassLook = !forceSolidSurface &&
-        background.isCustomVisual &&
-        glassTier != GlassRenderTier.Off
+    val useGlassLook = !forceSolidSurface && glassTier != GlassRenderTier.Off
 
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val focused by interactionSource.collectIsFocusedAsState()
+    val showFocusRing = onClick != null && enabled && focused
+    val focusRingColor = colors.primary.copy(alpha = if (isNight) 0.90f else 0.85f)
     val scale by animateFloatAsState(
         targetValue = if (onClick != null && pressed && enabled) 0.985f else 1f,
         animationSpec = spring(dampingRatio = 0.75f, stiffness = 580f),
@@ -371,6 +403,7 @@ fun LightweightGlassCard(
                 val outline = shape.createOutline(size, layoutDirection, this)
                 val clipBoundary = outline.toClipPath()
                 val strokePx = borderWidth.toPx()
+                val focusStroke = Stroke(width = 2.dp.toPx() * 2f)
 
                 val fillBrush = if (useGlassLook) {
                     val alphaBoost = if (colors.isAmoledPureBlack) 0.96f else 0.72f
@@ -488,6 +521,13 @@ fun LightweightGlassCard(
                             brush = borderBrush,
                             style = Stroke(width = strokePx * 2f),
                         )
+                        if (showFocusRing) {
+                            drawOutline(
+                                outline = outline,
+                                color = focusRingColor,
+                                style = focusStroke,
+                            )
+                        }
                     }
                 }
             }
@@ -497,12 +537,28 @@ fun LightweightGlassCard(
     )
 }
 
-private fun Outline.toClipPath(): Path {
-    return Path().apply {
-        when (this@toClipPath) {
-            is Outline.Rectangle -> addRect(rect)
-            is Outline.Rounded -> addRoundRect(roundRect)
-            is Outline.Generic -> addPath(path)
+/**
+ * 为可点击卡片绘制贴合连续圆角的 D-Pad/键盘焦点环（仅在获得焦点时绘制，未聚焦时零开销）。
+ */
+private fun Modifier.cardFocusRing(
+    focused: Boolean,
+    shape: Shape,
+    color: Color,
+): Modifier {
+    if (!focused) return this
+    return this.drawWithCache {
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val clipBoundary = outline.toClipPath()
+        val focusStroke = Stroke(width = 2.dp.toPx() * 2f)
+        onDrawWithContent {
+            drawContent()
+            clipPath(clipBoundary) {
+                drawOutline(
+                    outline = outline,
+                    color = color,
+                    style = focusStroke,
+                )
+            }
         }
     }
 }

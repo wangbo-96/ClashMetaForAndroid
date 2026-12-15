@@ -3,10 +3,10 @@ package com.github.kr328.clash.design.compose.screen.proxy
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -19,8 +19,9 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -53,9 +55,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.github.kr328.clash.design.R
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import com.github.kr328.clash.design.compose.glass.GlassRenderTier
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
-import com.github.kr328.clash.design.compose.theme.LocalAppBackground
 import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
 import com.github.kr328.clash.design.compose.theme.LocalLiquidPalette
@@ -68,58 +71,72 @@ private data class ProxyCardMetrics(
     val padVertical: Dp,
     val textMargin: Dp,
     val titleSize: TextUnit,
+    val titleLineHeight: TextUnit,
     val subtitleSize: TextUnit,
     val delayPillPadH: Dp,
     val delayPillPadV: Dp,
+    val delayDotSize: Dp,
     val delayGap: Dp,
     val minHeight: Dp,
+    val maxTitleLines: Int,
 )
 
 private val MetricsGrid1 = ProxyCardMetrics(
     padHorizontal = 12.dp,
-    padVertical = 8.dp,
-    textMargin = 5.dp,
-    titleSize = 12.sp,
-    subtitleSize = 10.sp,
-    delayPillPadH = 5.5.dp,
-    delayPillPadV = 2.dp,
+    padVertical = 9.dp,
+    textMargin = 6.dp,
+    titleSize = 13.5.sp,
+    titleLineHeight = 17.5.sp,
+    subtitleSize = 11.sp,
+    delayPillPadH = 6.dp,
+    delayPillPadV = 2.5.dp,
+    delayDotSize = 5.5.dp,
     delayGap = 6.dp,
-    minHeight = 50.dp,
+    minHeight = 56.dp,
+    maxTitleLines = 2,
 )
 
 private val MetricsGrid2 = ProxyCardMetrics(
     padHorizontal = 10.dp,
-    padVertical = 7.dp,
+    padVertical = 8.dp,
     textMargin = 5.dp,
-    titleSize = 11.sp,
-    subtitleSize = 9.5.sp,
+    titleSize = 12.5.sp,
+    titleLineHeight = 16.sp,
+    subtitleSize = 10.sp,
     delayPillPadH = 5.5.dp,
     delayPillPadV = 2.dp,
-    delayGap = 6.dp,
-    minHeight = 48.dp,
+    delayDotSize = 5.dp,
+    delayGap = 5.dp,
+    minHeight = 56.dp,
+    maxTitleLines = 2,
 )
 
 private val MetricsGrid3 = ProxyCardMetrics(
     padHorizontal = 8.dp,
-    padVertical = 6.dp,
+    padVertical = 7.dp,
     textMargin = 4.dp,
-    titleSize = 10.sp,
-    subtitleSize = 9.sp,
+    titleSize = 11.5.sp,
+    titleLineHeight = 14.5.sp,
+    subtitleSize = 9.5.sp,
     delayPillPadH = 4.5.dp,
-    delayPillPadV = 1.6.dp,
-    delayGap = 5.dp,
-    minHeight = 44.dp,
+    delayPillPadV = 1.8.dp,
+    delayDotSize = 4.5.dp,
+    delayGap = 4.dp,
+    minHeight = 52.dp,
+    maxTitleLines = 2,
 )
 
 private val ProxyCardShape = ContinuousRoundedCornerShape(14.dp)
 private val DelayPillShape = ContinuousRoundedCornerShape(50)
 
 /**
- * 120Hz 高性能代理节点卡片（Liquid Glass 8×2 极细小字号紧凑布局）：
+ * 120Hz 高性能代理节点卡片（Liquid Glass 清晰可读双行节点名布局）：
  * - **严禁使用 `drawBackdrop` / AGSL `lens` / 离屏 `RenderNode`**，纯 `drawWithCache` 绘制清透玻璃与选中态高亮光泽；
- * - 第一行全宽单行节点名，第二行左下协议类型 + 右下语义延迟胶囊，永不重叠；
- * - 支持 180ms 选中态平滑过渡、按压微缩反馈与 Android TV D-Pad `focusable()`。
+ * - 标题支持最多 2 行完整展示节点序号/倍率，并支持长按弹出完整名称、协议与延迟详情；
+ * - 区分“已测速超时（显式红色超时徽章）”与“未测速（留白）”，且选中态始终保留绿/黄/红延迟语义圆点；
+ * - 支持 180ms 选中态平滑过渡、按压微缩反馈、不可选组点击轻提示与 Android TV D-Pad 焦点环。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ProxyNodeCard(
     node: ProxyNodeUiModel,
@@ -127,10 +144,12 @@ internal fun ProxyNodeCard(
     selectable: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    groupTested: Boolean = false,
+    onUnselectableClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val colors = ClashLiquidTheme.colors
     val isNight = LocalIsNight.current
-    val background = LocalAppBackground.current
     val glassTier = LocalGlassRenderTier.current
     val themePalette = LocalLiquidPalette.current
     val isClearHighlight = ClashLiquidTheme.isClearGlassHighlight
@@ -154,7 +173,11 @@ internal fun ProxyNodeCard(
     val pressed by interactionSource.collectIsPressedAsState()
     val focused by interactionSource.collectIsFocusedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (selectable && pressed) 0.975f else 1f,
+        targetValue = when {
+            selectable && pressed -> 0.975f
+            pressed -> 0.99f
+            else -> 1f
+        },
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 580f),
         label = "proxy_node_press_scale",
     )
@@ -172,23 +195,39 @@ internal fun ProxyNodeCard(
     val titleColor = lerp(colors.textPrimary, selectedTitleColor, selectedProgress)
     val subtitleColor = lerp(colors.textSecondary, selectedSubtitleColor, selectedProgress)
 
-    val hasDelay = node.delayMs in 1..Short.MAX_VALUE
+    val hasDelay = node.hasValidDelay
+    val isTimedOut = !hasDelay && groupTested && node.isTestableLeaf
+    val showDelayBadge = hasDelay || isTimedOut
+
+    val delayDotColor: Color
     val delayTextColor: Color
     val delayPillBg: Color
     val delayPillBorder: Color
-    if (hasDelay) {
-        val semanticBase = when {
-            node.delayMs <= 100 -> colors.delayFast
-            node.delayMs <= 300 -> colors.delayMedium
-            else -> colors.delaySlow
-        }
-        val unselectedDelayText = if (isNight) {
-            lerp(semanticBase, Color.White, 0.30f)
+    if (showDelayBadge) {
+        val semanticBase = if (hasDelay) {
+            when {
+                node.delayMs <= 100 -> colors.delayFast
+                node.delayMs <= 300 -> colors.delayMedium
+                else -> colors.delaySlow
+            }
         } else {
-            lerp(semanticBase, Color.Black, 0.22f)
+            colors.error
         }
-        val unselectedDelayBg = semanticBase.copy(alpha = if (isNight) 46f / 255f else 34f / 255f)
-        val unselectedDelayBorder = semanticBase.copy(alpha = if (isNight) 72f / 255f else 48f / 255f)
+
+        // 选中态继续保留独立绿/黄/红圆点，确保节点快慢与超时状态不被白色前景抹除
+        delayDotColor = if (isNight) {
+            lerp(semanticBase, Color.White, 0.14f)
+        } else {
+            semanticBase
+        }
+
+        val unselectedDelayText = if (isNight) {
+            lerp(semanticBase, Color.White, 0.28f)
+        } else {
+            semanticBase
+        }
+        val unselectedDelayBg = semanticBase.copy(alpha = if (isNight) 48f / 255f else 34f / 255f)
+        val unselectedDelayBorder = semanticBase.copy(alpha = if (isNight) 78f / 255f else 52f / 255f)
 
         val selectedDelayText = when {
             isClearHighlight && !isNight -> unselectedDelayText
@@ -196,39 +235,35 @@ internal fun ProxyNodeCard(
             else -> colors.onHero
         }
         val selectedDelayBg = when {
-            isClearHighlight && !isNight -> Color.White.copy(alpha = 0.78f)
+            isClearHighlight && !isNight -> Color.White.copy(alpha = 0.82f)
             else -> Color.White.copy(alpha = if (isNight) 62f / 255f else 68f / 255f)
         }
         val selectedDelayBorder = when {
-            isClearHighlight && !isNight -> semanticBase.copy(alpha = 0.36f)
-            else -> Color.White.copy(alpha = if (isNight) 104f / 255f else 118f / 255f)
+            isClearHighlight && !isNight -> semanticBase.copy(alpha = 0.38f)
+            else -> semanticBase.copy(alpha = if (isNight) 0.52f else 0.45f)
         }
 
         delayTextColor = lerp(unselectedDelayText, selectedDelayText, selectedProgress)
         delayPillBg = lerp(unselectedDelayBg, selectedDelayBg, selectedProgress)
         delayPillBorder = lerp(unselectedDelayBorder, selectedDelayBorder, selectedProgress)
     } else {
+        delayDotColor = Color.Transparent
         delayTextColor = subtitleColor
         delayPillBg = Color.Transparent
         delayPillBorder = Color.Transparent
     }
 
-    val isCustomVisual = background.isCustomVisual
+    val isCustomVisual = colors.isCustomVisual
     val surfaceColor = colors.surface
     val cardBorderColor = colors.cardBorder
     val focusColor = colors.primary
     val heroStart = colors.heroStart
     val heroEnd = colors.heroEnd
 
-    val clickModifier = if (selectable) {
-        Modifier.clickable(
-            role = Role.Button,
-            interactionSource = interactionSource,
-            indication = null,
-            onClick = onClick,
-        )
-    } else {
-        Modifier.focusable(interactionSource = interactionSource)
+    val badgeText = when {
+        hasDelay -> "${node.delayMs} ms"
+        isTimedOut -> stringResource(R.string.proxy_delay_timeout)
+        else -> ""
     }
 
     Box(
@@ -436,7 +471,19 @@ internal fun ProxyNodeCard(
                     }
                 }
             }
-            .then(clickModifier)
+            .combinedClickable(
+                role = Role.Button,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {
+                    if (selectable) {
+                        onClick()
+                    } else {
+                        onUnselectableClick?.invoke()
+                    }
+                },
+                onLongClick = onLongClick,
+            )
             .semantics(mergeDescendants = true) {
                 selected = node.selected
             }
@@ -452,10 +499,11 @@ internal fun ProxyNodeCard(
                 color = titleColor,
                 style = TextStyle(
                     fontSize = metrics.titleSize,
+                    lineHeight = metrics.titleLineHeight,
                     fontWeight = if (isClearHighlight && node.selected) FontWeight.SemiBold else FontWeight.Medium,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                 ),
-                maxLines = 1,
+                maxLines = metrics.maxTitleLines,
                 overflow = TextOverflow.Ellipsis,
             )
 
@@ -478,22 +526,30 @@ internal fun ProxyNodeCard(
                     modifier = Modifier.weight(1f),
                 )
 
-                if (hasDelay) {
+                if (showDelayBadge) {
                     Spacer(modifier = Modifier.width(metrics.delayGap))
-                    Box(
+                    Row(
                         modifier = Modifier
                             .clip(DelayPillShape)
                             .background(delayPillBg)
                             .border(width = 0.6.dp, color = delayPillBorder, shape = DelayPillShape)
                             .padding(horizontal = metrics.delayPillPadH, vertical = metrics.delayPillPadV),
-                        contentAlignment = Alignment.Center,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(metrics.delayDotSize)
+                                .clip(CircleShape)
+                                .background(delayDotColor),
+                        )
+                        Spacer(modifier = Modifier.width(3.5.dp))
                         Text(
-                            text = "${node.delayMs} ms",
+                            text = badgeText,
                             color = delayTextColor,
                             style = TextStyle(
                                 fontSize = metrics.subtitleSize,
                                 fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum",
                                 platformStyle = PlatformTextStyle(includeFontPadding = false),
                             ),
                             maxLines = 1,

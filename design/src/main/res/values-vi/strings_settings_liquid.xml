@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_liquid_appearance_title">Giao diện &amp; Hiển thị</string>
+    <string name="settings_liquid_appearance_subtitle_format">%1$s · %2$s</string>
+    <string name="settings_liquid_mode_light">Chế độ sáng</string>
+    <string name="settings_liquid_mode_dark">Chế độ tối</string>
+    <string name="settings_liquid_dark_mode_auto">Theo hệ thống</string>
+    <string name="settings_liquid_network_vpn">Chế độ VPN</string>
+    <string name="settings_liquid_network_proxy">Chế độ Proxy</string>
+    <string name="about_copy_version">Sao chép thông tin phiên bản</string>
+    <string name="about_copy_version_hint">Chạm để sao chép thông tin phiên bản</string>
+    <string name="age_secret_key_hide">Ẩn</string>
+    <string name="age_secret_key_reveal">Hiện &amp; chỉnh sửa</string>
+    <string name="geox_importing_title">Đang nhập cơ sở dữ liệu Geo</string>
+    <string name="hide_app_icon_confirm_title">Ẩn biểu tượng ứng dụng?</string>
+    <string name="hide_app_icon_confirm_message">Sau khi ẩn biểu tượng, hãy quay số *#*#252746382#*#* trong ứng dụng Điện thoại để mở lại Clash Meta. Vui lòng ghi nhớ mã này trước khi tiếp tục.</string>
+    <string name="hide_app_icon_confirm_action">Xác nhận ẩn</string>
+    <string name="hide_system_apps">Ẩn ứng dụng hệ thống</string>
+    <string name="invalid_port_range">Cổng phải nằm trong khoảng từ 0 đến 65535</string>
+    <string name="override_section_ports">Cổng Proxy</string>
+    <string name="override_section_network">Mạng &amp; Vận hành</string>
+    <string name="override_section_external_controller">Điều khiển ngoài</string>
+    <string name="override_section_dns_basic">Cài đặt DNS</string>
+    <string name="override_section_dns_servers">Máy chủ DNS</string>
+    <string name="override_section_dns_filter">Fake-IP &amp; Bộ lọc dự phòng</string>
+</resources>

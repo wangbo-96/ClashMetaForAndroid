@@ -9,4 +9,22 @@
     <string name="profile_traffic_used_of_total">Used %1$s / %2$s</string>
     <string name="profile_traffic_used_only">Used %s</string>
     <string name="profile_expire_date">Expires %s</string>
+    <string name="profile_updating">Updating…</string>
+    <string name="profile_expired_on">Expired %s</string>
+    <string name="profile_expire_soon_days">Expires in %1$dd</string>
+    <string name="profile_traffic_over_limit">Over limit</string>
+    <string name="profile_update_failed_dialog_title">Update Failed: %1$s</string>
+    <string name="copy_subscription_url">Copy Subscription URL</string>
+    <string name="profile_url_copied">Subscription URL copied</string>
+    <string name="import_from_clipboard_summary">Import subscription URL or clash:// link</string>
+    <string name="clipboard_no_valid_subscription_url">No valid subscription link found in clipboard</string>
+    <string name="save_and_apply">Save &amp; Apply</string>
+    <string name="files_root_dir">Root</string>
+    <string name="files_import_new">Import File</string>
+    <string name="file_imported_toast">Imported \"%1$s\"</string>
+    <string name="file_renamed_toast">Renamed to \"%1$s\"</string>
+    <string name="file_deleted_toast">Deleted \"%1$s\"</string>
+    <string name="providers_update_all_success">Updated all %1$d providers</string>
+    <string name="providers_update_all_summary">%1$d updated, %2$d failed</string>
+    <string name="provider_update_failed_inline">Update failed: %1$s</string>
 </resources>

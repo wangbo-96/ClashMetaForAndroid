@@ -1,10 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_liquid_appearance_title">Appearance &amp; Background</string>
+    <string name="settings_liquid_appearance_title">Appearance &amp; Display</string>
     <string name="settings_liquid_appearance_subtitle_format">%1$s · %2$s</string>
     <string name="settings_liquid_mode_light">Light Mode</string>
     <string name="settings_liquid_mode_dark">Dark Mode</string>
     <string name="settings_liquid_dark_mode_auto">Follow System</string>
     <string name="settings_liquid_network_vpn">VPN Mode</string>
     <string name="settings_liquid_network_proxy">Proxy Mode</string>
+    <string name="about_copy_version">Copy version info</string>
+    <string name="about_copy_version_hint">Tap to copy version info</string>
+    <string name="age_secret_key_hide">Hide</string>
+    <string name="age_secret_key_reveal">Show &amp; edit</string>
+    <string name="geox_importing_title">Importing Geo Database</string>
+    <string name="hide_app_icon_confirm_title">Hide App Icon?</string>
+    <string name="hide_app_icon_confirm_message">After hiding the launcher icon, dial *#*#252746382#*#* in the Phone app to open Clash Meta again. Please remember this code before continuing.</string>
+    <string name="hide_app_icon_confirm_action">Confirm Hide</string>
+    <string name="hide_system_apps">Hide System Apps</string>
+    <string name="invalid_port_range">Port must be between 0 and 65535</string>
+    <string name="override_section_ports">Proxy Ports</string>
+    <string name="override_section_network">Network &amp; Runtime</string>
+    <string name="override_section_external_controller">External Controller</string>
+    <string name="override_section_dns_basic">DNS Settings</string>
+    <string name="override_section_dns_servers">DNS Servers</string>
+    <string name="override_section_dns_filter">Fake-IP &amp; Fallback Filter</string>
 </resources>

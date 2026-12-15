@@ -1,9 +1,12 @@
 package com.github.kr328.clash.design.compose.screen.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,17 +30,26 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -46,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.getSystemService
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.compose.components.LiquidBadgeShape
 import com.github.kr328.clash.design.compose.components.LiquidBadgeTone
@@ -53,6 +66,8 @@ import com.github.kr328.clash.design.compose.components.LiquidCapsuleButton
 import com.github.kr328.clash.design.compose.components.LiquidGlassCard
 import com.github.kr328.clash.design.compose.components.LiquidIconBadge
 import com.github.kr328.clash.design.compose.components.LiquidTopBar
+import com.github.kr328.clash.design.compose.components.liquidPressHighlight
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import com.github.kr328.clash.design.compose.glass.GlassRenderTier
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
@@ -66,6 +81,9 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import kotlinx.coroutines.delay
+
+private val SettingsMaxContentWidth = 680.dp
 
 /**
  * 设置入口界面（全量 Jetpack Compose + iOS 26 液态玻璃实现）：
@@ -113,6 +131,8 @@ fun SettingsScreen(
             R.string.settings_liquid_network_proxy
         }
     )
+    val checkingLabel = stringResource(R.string.check_update_checking)
+    val isCheckingUpdate = state.isCheckingUpdate || state.updateSummary == checkingLabel
     val updateStatusText = if (state.showUpdateSummary) {
         state.updateSummary ?: stringResource(R.string.check_update_summary_idle)
     } else {
@@ -152,10 +172,12 @@ fun SettingsScreen(
                     top = if (state.embeddedInMain) 0.dp else 78.dp,
                     bottom = if (state.embeddedInMain) 96.dp else 24.dp,
                 ),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (state.embeddedInMain) {
                 Row(
                     modifier = Modifier
+                        .widthIn(max = SettingsMaxContentWidth)
                         .fillMaxWidth()
                         .height(56.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -175,7 +197,9 @@ fun SettingsScreen(
 
             // 分组卡片一：核心设置（应用 / 网络 / 覆写 / Meta 特性）
             LiquidGlassCard(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .widthIn(max = SettingsMaxContentWidth)
+                    .fillMaxWidth(),
                 shape = ContinuousRoundedCornerShape(20.dp),
                 contentPadding = PaddingValues(vertical = 4.dp),
             ) {
@@ -214,7 +238,9 @@ fun SettingsScreen(
 
             // 分组卡片二：支持与信息（帮助 / 检查更新 / 关于）
             LiquidGlassCard(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .widthIn(max = SettingsMaxContentWidth)
+                    .fillMaxWidth(),
                 shape = ContinuousRoundedCornerShape(20.dp),
                 contentPadding = PaddingValues(vertical = 4.dp),
             ) {
@@ -230,6 +256,7 @@ fun SettingsScreen(
                         iconRes = R.drawable.ic_baseline_update,
                         title = stringResource(R.string.check_update),
                         statusText = updateStatusText,
+                        isLoading = isCheckingUpdate,
                         onClick = { onRequest(SettingsRequest.CheckUpdate) },
                     )
                     SettingsInsetDivider(color = dividerColor)
@@ -262,18 +289,23 @@ private fun SettingsEntryRow(
     title: String,
     statusText: String?,
     onClick: () -> Unit,
+    isLoading: Boolean = false,
 ) {
     val colors = ClashLiquidTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
+    // 系统开启大字体（fontScale > 1.15f）时改为上下双行排版，避免右侧状态文案与标题挤撞截断
+    val useStackedSubtitle = LocalDensity.current.fontScale > 1.15f
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 55.dp)
+            .liquidPressHighlight(interactionSource = interactionSource)
+            .focusable(interactionSource = interactionSource)
             .clickable(
                 role = Role.Button,
                 interactionSource = interactionSource,
-                indication = ripple(color = colors.primary),
+                indication = null,
                 onClick = onClick,
             )
             .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -290,46 +322,81 @@ private fun SettingsEntryRow(
 
         Spacer(modifier = Modifier.width(14.dp))
 
-        if (!statusText.isNullOrBlank()) {
+        if (statusText.isNullOrBlank()) {
             Text(
                 text = title,
                 color = colors.textPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = statusText,
-                color = colors.textSecondary,
-                fontSize = 11.5.sp,
-                textAlign = TextAlign.End,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 10.dp, end = 4.dp),
-            )
-        } else {
-            Text(
-                text = title,
-                color = colors.textPrimary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f)
                     .padding(end = 8.dp),
             )
+        } else if (useStackedSubtitle) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp),
+            ) {
+                Text(
+                    text = title,
+                    color = colors.textPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = statusText,
+                    color = colors.textSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        } else {
+            // 标题仅按自身宽度排版（超长时上限 190dp），将全部剩余宽度留给右侧状态文案，保证末尾箭头严格贴右对齐
+            Text(
+                text = title,
+                color = colors.textPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 190.dp),
+            )
+            Text(
+                text = statusText,
+                color = colors.textSecondary,
+                fontSize = 11.5.sp,
+                lineHeight = 15.5.sp,
+                textAlign = TextAlign.End,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp, end = 6.dp),
+            )
         }
 
-        Icon(
-            painter = painterResource(R.drawable.ic_baseline_chevron_right),
-            contentDescription = null,
-            tint = colors.textSecondary.copy(alpha = 0.72f),
-            modifier = Modifier.size(18.dp),
-        )
+        if (isLoading) {
+            CircularProgressIndicator(
+                color = colors.primary,
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(18.dp),
+            )
+        } else {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colors.textSecondary.copy(alpha = 0.72f),
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 
@@ -345,8 +412,8 @@ private fun SettingsInsetDivider(color: Color) {
 }
 
 /**
- * 液态玻璃“关于”对话框面板（供 `SettingsDesign.showAbout` 经由 `showLiquidCustomModal` 展示）：
- * 左侧呈现带水晶玻璃圆环的品牌 Logo，右侧呈现应用名称与多行应用/内核版本号，底部提供关闭胶囊按钮。
+ * 液态玻璃“关于”对话框面板（供 `MainTabViewModel.showAboutDialog` 经由 `showLiquidCustomModal` 展示）：
+ * 左侧呈现带水晶玻璃圆环的品牌 Logo，右侧呈现应用名称与可点击复制的应用/内核版本号，底部提供关闭胶囊按钮。
  */
 @Composable
 fun AboutDialogSurface(
@@ -354,12 +421,24 @@ fun AboutDialogSurface(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     backdrop: Backdrop = LocalContentBackdrop.current,
+    onCopyVersion: (() -> Unit)? = null,
 ) {
+    val context = LocalContext.current
     val colors = ClashLiquidTheme.colors
+    var versionCopied by remember { mutableStateOf(false) }
+    val copyInteractionSource = remember { MutableInteractionSource() }
+    val versionRowShape = ContinuousRoundedCornerShape(14.dp)
+
+    LaunchedEffect(versionCopied) {
+        if (versionCopied) {
+            delay(2000L)
+            versionCopied = false
+        }
+    }
 
     Column(
         modifier = modifier
-            .padding(horizontal = 24.dp)
+            .padding(horizontal = 24.dp, vertical = 20.dp)
             .widthIn(min = 280.dp, max = 420.dp)
             .fillMaxWidth()
             .clashLiquidGlass(
@@ -367,6 +446,7 @@ fun AboutDialogSurface(
                 backdrop = backdrop,
                 spec = LiquidGlassSpecs.Modal,
             )
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp, vertical = 20.dp),
     ) {
         Row(
@@ -394,13 +474,57 @@ fun AboutDialogSurface(
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = versionName,
-                    color = colors.textSecondary,
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                )
+                Spacer(modifier = Modifier.height(6.dp))
+                // 版本号区块支持点击一键复制，并在弹窗内给出即时已复制反馈
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 44.dp)
+                        .clip(versionRowShape)
+                        .liquidPressHighlight(
+                            interactionSource = copyInteractionSource,
+                            shape = versionRowShape,
+                        )
+                        .focusable(interactionSource = copyInteractionSource)
+                        .clickable(
+                            role = Role.Button,
+                            interactionSource = copyInteractionSource,
+                            indication = null,
+                            onClickLabel = stringResource(R.string.about_copy_version),
+                        ) {
+                            val clipboard = context.getSystemService<ClipboardManager>()
+                            clipboard?.setPrimaryClip(ClipData.newPlainText("app_version", versionName))
+                            versionCopied = true
+                            onCopyVersion?.invoke()
+                        }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = versionName,
+                            color = colors.textSecondary,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(
+                                if (versionCopied) R.string.copied else R.string.about_copy_version_hint
+                            ),
+                            color = if (versionCopied) colors.delayFast else colors.primary.copy(alpha = 0.78f),
+                            fontSize = 11.5.sp,
+                            fontWeight = if (versionCopied) FontWeight.SemiBold else FontWeight.Medium,
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Icon(
+                        imageVector = if (versionCopied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                        contentDescription = stringResource(R.string.about_copy_version),
+                        tint = if (versionCopied) colors.delayFast else colors.textSecondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
 
@@ -411,11 +535,17 @@ fun AboutDialogSurface(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val modalButtonTier = if (LocalGlassRenderTier.current == GlassRenderTier.Off) {
+                GlassRenderTier.Off
+            } else {
+                GlassRenderTier.Lightweight
+            }
             LiquidCapsuleButton(
                 text = stringResource(R.string.close),
                 onClick = onClose,
                 emphasized = true,
                 backdrop = backdrop,
+                tier = modalButtonTier,
             )
         }
     }

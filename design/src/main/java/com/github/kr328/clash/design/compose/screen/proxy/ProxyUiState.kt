@@ -17,7 +17,34 @@ data class ProxyNodeUiModel(
     val subtitle: String,
     val delayMs: Int,
     val selected: Boolean,
-)
+    val proxyType: String = "",
+    val isGroup: Boolean = false,
+) {
+    /**
+     * 判断是否为内置虚拟节点（DIRECT / REJECT / PASS / Compatible），此类节点不参与常规测速超时判定。
+     */
+    val isBuiltInVirtual: Boolean
+        get() = proxyType.equals("Direct", ignoreCase = true) ||
+            proxyType.equals("Reject", ignoreCase = true) ||
+            proxyType.equals("RejectDrop", ignoreCase = true) ||
+            proxyType.equals("Pass", ignoreCase = true) ||
+            proxyType.equals("Compatible", ignoreCase = true) ||
+            name.equals("DIRECT", ignoreCase = true) ||
+            name.equals("REJECT", ignoreCase = true) ||
+            name.equals("PASS", ignoreCase = true)
+
+    /**
+     * 是否为普通可测速实体节点（排除子策略组与内置虚拟节点）。
+     */
+    val isTestableLeaf: Boolean
+        get() = !isGroup && !isBuiltInVirtual
+
+    /**
+     * 当前节点是否持有有效延迟读数（1..32767 ms）。
+     */
+    val hasValidDelay: Boolean
+        get() = delayMs in 1..Short.MAX_VALUE
+}
 
 /**
  * 单个策略组页签的不可变页面状态。
@@ -28,6 +55,8 @@ data class ProxyGroupPageUiState(
     val selectable: Boolean = false,
     val urlTesting: Boolean = false,
     val nodes: List<ProxyNodeUiModel> = emptyList(),
+    val tested: Boolean = false,
+    val selectedNodeName: String? = null,
 )
 
 /**
@@ -46,6 +75,10 @@ data class ProxyUiState(
     val excludeNotSelectable: Boolean = false,
     val rebindGeneration: Long = 0L,
     val scrollToTopToken: Int = 0,
+    val hideTimeoutNodes: Boolean = false,
+    val testedGroups: Set<String> = emptySet(),
+    val targetGroupName: String? = null,
+    val targetGroupToken: Int = 0,
 )
 
 /**
@@ -61,6 +94,8 @@ data class ProxyScreenActions(
     val onSelectOverrideMode: (TunnelState.Mode?) -> Unit,
     val onSelectProxyLine: (Int) -> Unit,
     val onSelectProxySort: (ProxySort) -> Unit,
+    val onToggleHideTimeoutNodes: (Boolean) -> Unit = {},
+    val onOpenProfiles: (() -> Unit)? = null,
 )
 
 /**
@@ -105,6 +140,8 @@ fun snapshotProxyNodes(
                     subtitle = subtitle,
                     delayMs = proxy.delay,
                     selected = proxy.name == parentNow,
+                    proxyType = proxy.type,
+                    isGroup = proxy.isGroup,
                 )
             )
         }

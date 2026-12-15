@@ -9,11 +9,15 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,10 +35,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,11 +61,19 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.kr328.clash.design.R
+import com.github.kr328.clash.design.compose.components.LiquidBadgeShape
+import com.github.kr328.clash.design.compose.components.LiquidBadgeTone
+import com.github.kr328.clash.design.compose.components.LiquidCapsuleButton
+import com.github.kr328.clash.design.compose.components.LiquidGlassCard
+import com.github.kr328.clash.design.compose.components.LiquidIconBadge
 import com.github.kr328.clash.design.compose.components.LocalLiquidModalHostState
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.GlassRenderTier
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpec
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
@@ -73,10 +88,12 @@ import com.kyant.backdrop.backdrops.emptyBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import java.util.UUID
 
 private val ProfilesHeaderToolbarHeight = 56.dp
 private val ProfilesHeaderButtonSize = 36.dp
 private val ProfilesEmbeddedBottomClearance = 96.dp
+private val ProfilesContentMaxWidth = 680.dp
 
 /**
  * 可复用的 Compose “配置文件列表”页面入口（供 `ProfilesDesign` 桥接与 Phase 6 `NavHost` 直接调用）：
@@ -90,6 +107,7 @@ fun ProfilesScreen(
     state: ProfilesUiState,
     actions: ProfilesScreenActions,
     modifier: Modifier = Modifier,
+    updatingProfileUuids: Set<UUID> = emptySet(),
 ) {
     val context = LocalContext.current
     val modalHostState = LocalLiquidModalHostState.current
@@ -125,6 +143,7 @@ fun ProfilesScreen(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     val listState = rememberLazyListState()
+    val hasProfiles = state.profiles.isNotEmpty()
     val isAtTop by remember(listState) {
         derivedStateOf {
             listState.firstVisibleItemIndex == 0 &&
@@ -132,7 +151,7 @@ fun ProfilesScreen(
         }
     }
     val scrolledScrimAlpha by animateFloatAsState(
-        targetValue = if (!isAtTop) 1f else 0f,
+        targetValue = if (hasProfiles && !isAtTop) 1f else 0f,
         animationSpec = tween(durationMillis = 180),
         label = "profiles_header_scrim_alpha",
     )
@@ -144,7 +163,7 @@ fun ProfilesScreen(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        // Layer 1（屏幕局部）：配置卡片列表，录制至 localScrollBackdrop 供上方圆形液态按钮实时折射
+        // Layer 1（屏幕局部）：配置卡片列表或居中空态卡，录制至 localScrollBackdrop 供上方圆形液态按钮实时折射
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -163,45 +182,100 @@ fun ProfilesScreen(
                 16.dp
             }
 
-            LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(
-                    start = safeStart + 20.dp,
-                    end = safeEnd + 20.dp,
-                    top = listTopPadding,
-                    bottom = listBottomPadding,
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                items(
-                    items = state.profiles,
-                    key = { it.uuid },
-                    contentType = { "profile_card" },
-                ) { item ->
-                    ProfileCardItem(
-                        profile = item,
-                        currentTimeMillis = state.currentTimeMillis,
-                        onClick = { actions.onProfileClick(item) },
-                        onMenuClick = {
-                            showProfileActionSheet(
-                                modalHostState = modalHostState,
-                                context = context,
-                                profile = item,
-                                actions = actions,
+            if (!hasProfiles) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            start = safeStart + 24.dp,
+                            end = safeEnd + 24.dp,
+                            top = listTopPadding,
+                            bottom = listBottomPadding,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LiquidGlassCard(
+                        shape = ContinuousRoundedCornerShape(22.dp),
+                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 22.dp),
+                        modifier = Modifier.widthIn(max = 460.dp),
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            LiquidIconBadge(
+                                painter = painterResource(R.drawable.ic_outline_article),
+                                contentDescription = null,
+                                size = 44.dp,
+                                glyphScale = 0.52f,
+                                tone = LiquidBadgeTone.Neutral,
+                                shape = LiquidBadgeShape.Squircle,
                             )
-                        },
-                    )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = stringResource(R.string.no_profiles_yet),
+                                color = colors.textPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
+                            LiquidCapsuleButton(
+                                text = stringResource(R.string.create_profile),
+                                icon = Icons.Rounded.Add,
+                                onClick = actions.onCreateClick,
+                                emphasized = false,
+                                backdrop = wallBackdrop,
+                            )
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(
+                        start = safeStart + 20.dp,
+                        end = safeEnd + 20.dp,
+                        top = listTopPadding,
+                        bottom = listBottomPadding,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    items(
+                        items = state.profiles,
+                        key = { it.uuid },
+                        contentType = { "profile_card" },
+                    ) { item ->
+                        ProfileCardItem(
+                            profile = item,
+                            currentTimeMillis = state.currentTimeMillis,
+                            onClick = { actions.onProfileClick(item) },
+                            onMenuClick = {
+                                showProfileActionSheet(
+                                    modalHostState = modalHostState,
+                                    context = context,
+                                    profile = item,
+                                    actions = actions,
+                                )
+                            },
+                            modifier = Modifier
+                                .widthIn(max = ProfilesContentMaxWidth)
+                                .fillMaxWidth(),
+                            isUpdating = item.uuid in updatingProfileUuids,
+                        )
+                    }
                 }
             }
         }
 
-        // Layer 2（屏幕局部 Chrome）：悬浮顶部栏与 36dp 圆形液态玻璃按钮
-        val headerScrimBase = if (isNight) {
-            colors.windowBackground.copy(alpha = 0.72f * scrolledScrimAlpha)
-        } else {
-            colors.windowBackground.copy(alpha = 0.68f * scrolledScrimAlpha)
+        // Layer 2（屏幕局部 Chrome）：悬浮顶部栏与 36dp 圆形液态玻璃按钮；柔化滚动遮罩以消除顶栏下沿生硬接缝
+        val maxScrimAlpha = when {
+            glassTier == GlassRenderTier.Off -> if (isNight) 0.72f else 0.68f
+            isNight -> 0.46f
+            else -> 0.42f
         }
+        val headerScrimBase = colors.windowBackground.copy(alpha = maxScrimAlpha * scrolledScrimAlpha)
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -209,34 +283,37 @@ fun ProfilesScreen(
                 .background(
                     Brush.verticalGradient(
                         0f to headerScrimBase,
-                        0.78f to headerScrimBase.copy(alpha = headerScrimBase.alpha * 0.72f),
+                        0.45f to headerScrimBase.copy(alpha = headerScrimBase.alpha * 0.76f),
+                        0.78f to headerScrimBase.copy(alpha = headerScrimBase.alpha * 0.32f),
                         1f to Color.Transparent,
                     )
                 )
                 .statusBarsPadding()
                 .padding(start = safeStart, end = safeEnd),
+            contentAlignment = Alignment.TopCenter,
         ) {
             Row(
                 modifier = Modifier
+                    .widthIn(max = ProfilesContentMaxWidth)
                     .fillMaxWidth()
                     .height(ProfilesHeaderToolbarHeight)
                     .padding(
-                        start = if (state.embeddedInMain) 20.dp else 16.dp,
-                        end = 20.dp,
+                        start = if (state.embeddedInMain) 20.dp else 10.dp,
+                        end = 14.dp,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (!state.embeddedInMain) {
                     ProfilesCircleGlassButton(
                         iconRes = R.drawable.ic_baseline_arrow_back,
-                        contentDescription = stringResource(R.string.close),
+                        contentDescription = stringResource(R.string.navigate_up),
                         iconTint = colors.textPrimary,
                         backdrop = chromeBackdrop,
                         palette = chromePalette,
                         spec = headerButtonSpec,
                         onClick = actions.onBackClick,
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                 }
 
                 Text(
@@ -250,7 +327,7 @@ fun ProfilesScreen(
                 )
 
                 if (state.updatable) {
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     ProfilesUpdateAllCircleButton(
                         updating = state.allUpdating,
                         iconTint = colors.textPrimary,
@@ -261,7 +338,6 @@ fun ProfilesScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.width(10.dp))
                 ProfilesCircleGlassButton(
                     iconRes = R.drawable.ic_baseline_add,
                     contentDescription = stringResource(R.string.create_profile),
@@ -286,28 +362,21 @@ private fun ProfilesCircleGlassButton(
     spec: LiquidGlassSpec,
     onClick: () -> Unit,
 ) {
+    val colors = ClashLiquidTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val focused by interactionSource.collectIsFocusedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.90f else 1f,
         animationSpec = spring(dampingRatio = 0.68f, stiffness = 580f),
         label = "profiles_circle_btn_scale",
     )
 
+    // 外层 48dp 最小触控热区，内层维持 36dp 视觉玻璃圆球；支持 TV/键盘 D-Pad 焦点描边环
     Box(
         modifier = Modifier
-            .size(ProfilesHeaderButtonSize)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clashLiquidGlass(
-                shape = CircleShape,
-                backdrop = backdrop,
-                palette = palette,
-                spec = spec,
-            )
-            .clip(CircleShape)
+            .size(48.dp)
+            .focusable(interactionSource = interactionSource)
             .clickable(
                 role = Role.Button,
                 interactionSource = interactionSource,
@@ -316,12 +385,40 @@ private fun ProfilesCircleGlassButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = contentDescription,
-            tint = iconTint,
-            modifier = Modifier.size(18.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(ProfilesHeaderButtonSize)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .clashLiquidGlass(
+                    shape = CircleShape,
+                    backdrop = backdrop,
+                    palette = palette,
+                    spec = spec,
+                )
+                .then(
+                    if (focused) {
+                        Modifier.border(
+                            width = 2.dp,
+                            color = colors.primary.copy(alpha = 0.85f),
+                            shape = CircleShape,
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
+                .clip(CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = contentDescription,
+                tint = iconTint,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 
@@ -334,8 +431,10 @@ private fun ProfilesUpdateAllCircleButton(
     spec: LiquidGlassSpec,
     onClick: () -> Unit,
 ) {
+    val colors = ClashLiquidTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val focused by interactionSource.collectIsFocusedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed && !updating) 0.90f else 1f,
         animationSpec = spring(dampingRatio = 0.68f, stiffness = 580f),
@@ -358,20 +457,11 @@ private fun ProfilesUpdateAllCircleButton(
         0f
     }
 
+    // 外层 48dp 最小触控热区，内层维持 36dp 视觉玻璃圆球；支持 TV/键盘 D-Pad 焦点描边环
     Box(
         modifier = Modifier
-            .size(ProfilesHeaderButtonSize)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clashLiquidGlass(
-                shape = CircleShape,
-                backdrop = backdrop,
-                palette = palette,
-                spec = spec,
-            )
-            .clip(CircleShape)
+            .size(48.dp)
+            .focusable(enabled = !updating, interactionSource = interactionSource)
             .clickable(
                 enabled = !updating,
                 role = Role.Button,
@@ -381,15 +471,43 @@ private fun ProfilesUpdateAllCircleButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_baseline_sync),
-            contentDescription = stringResource(R.string.update_all),
-            tint = iconTint,
+        Box(
             modifier = Modifier
-                .size(18.dp)
+                .size(ProfilesHeaderButtonSize)
                 .graphicsLayer {
-                    rotationZ = rotationDegrees
-                },
-        )
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .clashLiquidGlass(
+                    shape = CircleShape,
+                    backdrop = backdrop,
+                    palette = palette,
+                    spec = spec,
+                )
+                .then(
+                    if (focused) {
+                        Modifier.border(
+                            width = 2.dp,
+                            color = colors.primary.copy(alpha = 0.85f),
+                            shape = CircleShape,
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
+                .clip(CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_baseline_sync),
+                contentDescription = stringResource(R.string.update_all),
+                tint = iconTint,
+                modifier = Modifier
+                    .size(18.dp)
+                    .graphicsLayer {
+                        rotationZ = rotationDegrees
+                    },
+            )
+        }
     }
 }

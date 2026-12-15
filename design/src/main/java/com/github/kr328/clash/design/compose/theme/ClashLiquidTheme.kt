@@ -1,6 +1,12 @@
 package com.github.kr328.clash.design.compose.theme
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.PowerManager
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.core.content.ContextCompat
 import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -16,7 +22,6 @@ import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -25,7 +30,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.github.kr328.clash.design.compose.glass.GlassRenderTier
-import com.github.kr328.clash.design.model.AppBackground
 import com.github.kr328.clash.design.model.DarkMode
 import com.github.kr328.clash.design.store.UiStore
 import com.github.kr328.clash.design.util.AppBackgroundManager
@@ -86,14 +90,6 @@ data class LiquidGlassPalette(
                 )
             }
         }
-
-        /**
-         * 兼容旧签名入口：统一返回默认纯净无色高通透液态玻璃色板。
-         */
-        fun from(
-            @Suppress("UNUSED_PARAMETER") background: AppBackground,
-            isNight: Boolean,
-        ): LiquidGlassPalette = default(isNight)
 
         /**
          * 用于“运行中大卡”等高亮激活态的提亮冰晶玻璃色板（无彩色染底，靠通透明暗层次与细腻亮边区分状态）。
@@ -195,7 +191,8 @@ private fun buildDefaultColors(isNight: Boolean): ClashExtendedColors {
             delayFast = Color(0xFF10B981),
             delayMedium = Color(0xFFF59E0B),
             delaySlow = Color(0xFFEF4444),
-            error = Color(0xFFDC2626),
+            // 暗夜模式错误与危险提示使用高对比亮红（对比度 > 6.5:1），确保深底与暗晶玻璃上清晰易读
+            error = Color(0xFFF87171),
             isAmoledPureBlack = false,
             isCustomVisual = true,
             isClearLiquidDefault = true,
@@ -223,9 +220,10 @@ private fun buildDefaultColors(isNight: Boolean): ClashExtendedColors {
             toastDot = Color(0xFF334155),
             toastText = Color(0xFF111827),
             toastAction = Color(0xFF1E293B),
-            delayFast = Color(0xFF10B981),
-            delayMedium = Color(0xFFF59E0B),
-            delaySlow = Color(0xFFEF4444),
+            // 日间模式延迟与日志级别使用深色高对比语义变体（浅底对比度均 >= 4.9:1），避免琥珀/浅绿发虚难认
+            delayFast = Color(0xFF047857),
+            delayMedium = Color(0xFFB45309),
+            delaySlow = Color(0xFFB91C1C),
             error = Color(0xFFDC2626),
             isAmoledPureBlack = false,
             isCustomVisual = true,
@@ -322,18 +320,6 @@ val LocalIsNight: ProvidableCompositionLocal<Boolean> =
     staticCompositionLocalOf { false }
 
 /**
- * 当前页面实际生效的全局背景枚举（默认 / 相册自定义图片）。
- */
-val LocalAppBackground: ProvidableCompositionLocal<AppBackground> =
-    staticCompositionLocalOf { AppBackground.Default }
-
-/**
- * 当前相册自定义背景图版本号，用于在图片重新裁剪后触发壁纸缓存刷新。
- */
-val LocalBackgroundVersion: ProvidableCompositionLocal<Long> =
-    staticCompositionLocalOf { 0L }
-
-/**
  * ClashMetaForAndroid 扩展语义配色表。
  */
 val LocalClashColors: ProvidableCompositionLocal<ClashExtendedColors> =
@@ -362,11 +348,6 @@ object ClashLiquidTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalIsNight.current
-
-    val background: AppBackground
-        @Composable
-        @ReadOnlyComposable
-        get() = LocalAppBackground.current
 
     val wallBackdrop: Backdrop
         @Composable
@@ -406,16 +387,52 @@ fun resolveIsNight(darkMode: DarkMode): Boolean {
 @Composable
 fun ClashLiquidTheme(
     darkMode: DarkMode = DarkMode.Auto,
-    background: AppBackground = AppBackground.Default,
-    backgroundVersion: Long = 0L,
     glassRenderTier: GlassRenderTier = GlassRenderTier.Auto,
     wallBackdrop: Backdrop = LocalWallBackdrop.current,
     contentBackdrop: Backdrop = LocalContentBackdrop.current,
     typography: Typography = MaterialTheme.typography,
     content: @Composable () -> Unit,
 ) {
+    val context = LocalContext.current
     val isNight = resolveIsNight(darkMode)
-    val resolvedTier = remember(glassRenderTier) { glassRenderTier.resolve() }
+    // 监听系统省电模式变化，确保 Auto 档位在省电模式开关切换时即时响应降级/恢复
+    var isPowerSaveMode by remember(context) {
+        mutableStateOf(GlassRenderTier.isPowerSaveMode(context))
+    }
+    val isLowRamDevice = remember(context) {
+        GlassRenderTier.isLowRamDevice(context)
+    }
+
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (intent?.action == PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) {
+                    isPowerSaveMode = GlassRenderTier.isPowerSaveMode(context)
+                }
+            }
+        }
+        val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        val registered = runCatching {
+            ContextCompat.registerReceiver(
+                context,
+                receiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }.isSuccess
+        onDispose {
+            if (registered) {
+                runCatching { context.unregisterReceiver(receiver) }
+            }
+        }
+    }
+
+    val resolvedTier = remember(glassRenderTier, isPowerSaveMode, isLowRamDevice) {
+        glassRenderTier.resolve(
+            isPowerSaveMode = isPowerSaveMode,
+            isLowRamDevice = isLowRamDevice,
+        )
+    }
     val liquidPalette = remember(isNight) { LiquidGlassPalette.default(isNight) }
     val extendedColors = remember(isNight) { buildDefaultColors(isNight = isNight) }
     val materialColorScheme = remember(extendedColors, isNight) {
@@ -428,8 +445,6 @@ fun ClashLiquidTheme(
         LocalGlassRenderTier provides resolvedTier,
         LocalLiquidPalette provides liquidPalette,
         LocalIsNight provides isNight,
-        LocalAppBackground provides background,
-        LocalBackgroundVersion provides backgroundVersion,
         LocalClashColors provides extendedColors,
     ) {
         MaterialTheme(
@@ -443,7 +458,7 @@ fun ClashLiquidTheme(
 
 /**
  * 直接绑定 [UiStore] 与 [AppBackgroundManager] 的响应式主题包装器：
- * 暗黑模式、相册背景或液态玻璃渲染档位变更后立即触发重组刷新，无需重建 Activity。
+ * 暗黑模式或液态玻璃渲染档位变更后立即触发重组刷新，无需重建 Activity。
  */
 @Composable
 fun ClashLiquidTheme(
@@ -453,24 +468,14 @@ fun ClashLiquidTheme(
     typography: Typography = MaterialTheme.typography,
     content: @Composable () -> Unit,
 ) {
-    val context = LocalContext.current
-
     var darkMode by remember(uiStore) { mutableStateOf(uiStore.darkMode) }
-    var background by remember(uiStore) {
-        mutableStateOf(AppBackgroundManager.getEffectiveBackground(context, uiStore))
-    }
-    var backgroundVersion by remember(uiStore) {
-        mutableLongStateOf(uiStore.appBackgroundVersion)
-    }
     var glassRenderTier by remember(uiStore) {
         mutableStateOf(uiStore.liquidGlassTier)
     }
 
-    DisposableEffect(context, uiStore) {
+    DisposableEffect(uiStore) {
         val listener: () -> Unit = {
             darkMode = uiStore.darkMode
-            background = AppBackgroundManager.getEffectiveBackground(context, uiStore)
-            backgroundVersion = uiStore.appBackgroundVersion
             glassRenderTier = uiStore.liquidGlassTier
         }
         AppBackgroundManager.addListener(listener)
@@ -482,8 +487,6 @@ fun ClashLiquidTheme(
 
     ClashLiquidTheme(
         darkMode = darkMode,
-        background = background,
-        backgroundVersion = backgroundVersion,
         glassRenderTier = glassRenderTier,
         wallBackdrop = wallBackdrop,
         contentBackdrop = contentBackdrop,

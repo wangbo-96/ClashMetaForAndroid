@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_active_badge">使用中</string>
+    <string name="profile_type_url_subscription">URL 訂閱</string>
+    <string name="profile_type_local_file">本機檔案</string>
+    <string name="profile_type_external">外部設定</string>
+    <string name="profile_format_updated_ago">%s更新</string>
+    <string name="profile_updated_recently">剛剛更新</string>
+    <string name="profile_traffic_used_of_total">已用 %1$s / %2$s</string>
+    <string name="profile_traffic_used_only">已用 %s</string>
+    <string name="profile_expire_date">%s 到期</string>
+    <string name="profile_updating">正在更新…</string>
+    <string name="profile_expired_on">已過期 %s</string>
+    <string name="profile_expire_soon_days">%1$d 天內到期</string>
+    <string name="profile_traffic_over_limit">已超額</string>
+    <string name="profile_update_failed_dialog_title">設定檔更新失敗：%1$s</string>
+    <string name="copy_subscription_url">複製訂閱連結</string>
+    <string name="profile_url_copied">已複製訂閱連結</string>
+    <string name="import_from_clipboard_summary">快速匯入剪貼簿中的訂閱連結或 clash:// 連結</string>
+    <string name="clipboard_no_valid_subscription_url">剪貼簿中找不到有效的訂閱連結</string>
+    <string name="save_and_apply">儲存並套用</string>
+    <string name="files_root_dir">根目錄</string>
+    <string name="files_import_new">匯入檔案</string>
+    <string name="file_imported_toast">已匯入「%1$s」</string>
+    <string name="file_renamed_toast">已重新命名為「%1$s」</string>
+    <string name="file_deleted_toast">已刪除「%1$s」</string>
+    <string name="providers_update_all_success">已更新全部 %1$d 個外部資源</string>
+    <string name="providers_update_all_summary">%1$d 成功 / %2$d 失敗</string>
+    <string name="provider_update_failed_inline">更新失敗：%1$s</string>
+</resources>

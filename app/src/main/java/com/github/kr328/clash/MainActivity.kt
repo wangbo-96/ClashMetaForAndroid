@@ -1,9 +1,12 @@
 package com.github.kr328.clash
 
 import android.app.ActivityManager
+import android.app.UiModeManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -50,18 +53,18 @@ import com.github.kr328.clash.design.compose.components.LocalLiquidModalHostStat
 import com.github.kr328.clash.design.compose.components.LocalLiquidToastHostState
 import com.github.kr328.clash.design.compose.components.rememberLiquidModalHostState
 import com.github.kr328.clash.design.compose.components.rememberLiquidToastHostState
+import com.github.kr328.clash.design.compose.dialog.AlertDialogAction
 import com.github.kr328.clash.design.compose.dialog.LiquidModalRegistry
+import com.github.kr328.clash.design.compose.dialog.showLiquidAlertDialog
 import com.github.kr328.clash.design.compose.glass.LiquidBackdropContainer
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
-import com.github.kr328.clash.design.compose.theme.LocalAppBackground
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
-import com.github.kr328.clash.design.model.AppBackground
+import com.github.kr328.clash.design.model.DarkMode
 import com.github.kr328.clash.design.store.UiStore
 import com.github.kr328.clash.design.ui.ToastDuration
 import com.github.kr328.clash.navigation.AppRoute
 import com.github.kr328.clash.navigation.ClashNavHost
 import com.github.kr328.clash.navigation.DeepLinkTarget
-import com.github.kr328.clash.navigation.isBackgroundCropRoute
 import com.github.kr328.clash.navigation.isFrostedTextRoute
 import com.github.kr328.clash.navigation.isMainShellRoute
 import com.github.kr328.clash.navigation.parseDeepLinkTarget
@@ -89,9 +92,13 @@ class MainActivity : ComponentActivity() {
     private val pendingDeepLinkState = mutableStateOf<PendingDeepLink?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // 冷启动阶段尽早依据用户暗黑偏好切换窗口主题与底色，彻底消除 ForceDark 首帧白闪
+        val initialIsNight = resolveInitialNightMode()
+        setTheme(if (initialIsNight) R.style.BootstrapTheme_Dark else R.style.BootstrapTheme_Light)
         super.onCreate(savedInstanceState)
 
-        configureEdgeToEdgeWindow()
+        syncApplicationNightMode(uiStore.darkMode)
+        configureEdgeToEdgeWindow(initialIsNight)
         applyExcludeFromRecents(uiStore.hideFromRecents)
 
         val initialDeepLink = if (savedInstanceState == null) parseDeepLinkTarget(intent) else null
@@ -124,20 +131,19 @@ class MainActivity : ComponentActivity() {
                 val view = LocalView.current
 
                 val isNight = LocalIsNight.current
-                val background = LocalAppBackground.current
                 val backStackEntry by navController.currentBackStackEntryAsState()
                 val currentDestination = backStackEntry?.destination
 
-                val isCropRoute = isBackgroundCropRoute(currentDestination)
                 val isOnMainRoute = isMainShellRoute(currentDestination)
                 val isDenseTextRoute = isFrostedTextRoute(currentDestination)
 
-                // 实时同步状态栏/导航栏图标亮暗态：深色模式或裁剪画布使用白色图标，其余浅色页使用深色图标
-                LaunchedEffect(isNight, isCropRoute, view) {
+                // 实时同步状态栏/导航栏图标亮暗态，并在 Android 12+ 同步系统应用夜间模式以消除下次冷启动闪烁
+                LaunchedEffect(isNight, view) {
                     val controller = WindowCompat.getInsetsController(window, view)
-                    val lightBars = !isNight && !isCropRoute
+                    val lightBars = !isNight
                     controller.isAppearanceLightStatusBars = lightBars
                     controller.isAppearanceLightNavigationBars = lightBars
+                    syncApplicationNightMode(uiStore.darkMode)
                 }
 
                 // 全局唯一 Layer 3 模态宿主注册（供 suspend 弹窗工具直达当前页面树）
@@ -211,19 +217,38 @@ class MainActivity : ComponentActivity() {
                                         Log.w("Query failed profile failed: $uuid", e)
                                         null
                                     }
+                                    val displayName = name?.takeIf { it.isNotBlank() }
+                                        ?: getString(DesignR.string.profile)
+                                    val reasonText = event.reason?.takeIf { it.isNotBlank() }
+                                        ?: getString(DesignR.string.error)
+                                    // 提示栏点击“详情”展开完整可滚动错误弹窗，避免长报错被 3 行 Toast 截断，同时保留快捷编辑入口
                                     toastHostState.enqueue(
                                         message = getString(
                                             DesignR.string.toast_profile_updated_failed,
-                                            name.orEmpty(),
-                                            event.reason.orEmpty(),
+                                            displayName,
+                                            reasonText,
                                         ),
                                         duration = ToastDuration.Long,
-                                        actionLabel = getString(DesignR.string.edit),
+                                        actionLabel = getString(DesignR.string.detail),
                                         onAction = {
-                                            navigateAvoidingStaleTop(
-                                                navController,
-                                                AppRoute.Properties(uuid.toString()),
-                                            )
+                                            scope.launch {
+                                                val action = this@MainActivity.showLiquidAlertDialog(
+                                                    title = getString(
+                                                        DesignR.string.profile_update_failed_dialog_title,
+                                                        displayName,
+                                                    ),
+                                                    message = reasonText,
+                                                    positiveText = getString(DesignR.string.edit),
+                                                    negativeText = getString(DesignR.string.close),
+                                                    cancelable = true,
+                                                )
+                                                if (action == AlertDialogAction.Positive) {
+                                                    navigateAvoidingStaleTop(
+                                                        navController,
+                                                        AppRoute.Properties(uuid.toString()),
+                                                    )
+                                                }
+                                            }
                                         },
                                     )
                                 }
@@ -235,13 +260,10 @@ class MainActivity : ComponentActivity() {
 
                 // 密集文字/设置二级页中性透明底膜（零模糊）：叠加在共享静止壁纸之上，零双份壁纸渲染开销
                 val textRouteScrim by animateColorAsState(
-                    targetValue = when {
-                        !isDenseTextRoute -> Color.Transparent
-                        background == AppBackground.CustomImage ->
-                            if (isNight) Color(0xA60B0E14) else Color(0xA2F4F7FA)
-                        background.isCustomVisual ->
-                            if (isNight) Color(0x2E0B0E14) else Color(0x38FFFFFF)
-                        else -> Color.Transparent
+                    targetValue = if (isDenseTextRoute) {
+                        if (isNight) Color(0x2E0B0E14) else Color(0x38FFFFFF)
+                    } else {
+                        Color.Transparent
                     },
                     animationSpec = tween(durationMillis = 200),
                     label = "route_text_veil_color",
@@ -312,6 +334,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        syncApplicationNightMode(uiStore.darkMode)
         ClashRuntimeBus.detach()
         super.onStop()
     }
@@ -332,9 +355,6 @@ class MainActivity : ComponentActivity() {
             is AppRoute.Files ->
                 currentDest?.hasRoute<AppRoute.Files>() == true &&
                     runCatching { currentEntry.toRoute<AppRoute.Files>().uuid }.getOrNull() == route.uuid
-            is AppRoute.BackgroundCrop ->
-                currentDest?.hasRoute<AppRoute.BackgroundCrop>() == true &&
-                    runCatching { currentEntry.toRoute<AppRoute.BackgroundCrop>().imageUri }.getOrNull() == route.imageUri
             else -> false
         }
         if (sameTopRoute) return
@@ -342,13 +362,44 @@ class MainActivity : ComponentActivity() {
         navController.navigate(route)
     }
 
+    private fun resolveInitialNightMode(): Boolean {
+        return when (uiStore.darkMode) {
+            DarkMode.ForceDark -> true
+            DarkMode.ForceLight -> false
+            DarkMode.Auto -> {
+                val nightMask = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+                nightMask == Configuration.UI_MODE_NIGHT_YES
+            }
+        }
+    }
+
+    private fun syncApplicationNightMode(darkMode: DarkMode) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val uiModeManager = getSystemService<UiModeManager>() ?: return
+        val targetMode = when (darkMode) {
+            DarkMode.ForceDark -> UiModeManager.MODE_NIGHT_YES
+            DarkMode.ForceLight -> UiModeManager.MODE_NIGHT_NO
+            DarkMode.Auto -> UiModeManager.MODE_NIGHT_AUTO
+        }
+        try {
+            uiModeManager.setApplicationNightMode(targetMode)
+        } catch (e: Exception) {
+            Log.w("Sync application night mode failed: $darkMode", e)
+        }
+    }
+
     @Suppress("DEPRECATION")
-    private fun configureEdgeToEdgeWindow() {
+    private fun configureEdgeToEdgeWindow(initialIsNight: Boolean) {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.isAllowForceDarkCompat = false
         window.isSystemBarsTranslucentCompat = true
         window.statusBarColor = AndroidColor.TRANSPARENT
         window.navigationBarColor = AndroidColor.TRANSPARENT
+        val windowBgColor = if (initialIsNight) 0xFF0B0E14.toInt() else 0xFFEEF1F5.toInt()
+        window.setBackgroundDrawable(ColorDrawable(windowBgColor))
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.isAppearanceLightStatusBars = !initialIsNight
+        controller.isAppearanceLightNavigationBars = !initialIsNight
     }
 
     private fun applyExcludeFromRecents(hide: Boolean) {

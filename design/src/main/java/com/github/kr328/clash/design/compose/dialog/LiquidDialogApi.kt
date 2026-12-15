@@ -64,8 +64,15 @@ suspend fun Context.withLiquidProgressDialog(
     onCancel: (() -> Unit)? = null,
     block: suspend ModelProgressBarScope.() -> Unit,
 ) {
+    val activity = findActivity()
+    if (activity != null && (activity.isFinishing || activity.isDestroyed)) {
+        return
+    }
+
     val titleStr = title?.toString().orEmpty()
     val cancelStr = cancelText?.toString()
+    // 只要外部提供了取消回调，就允许按系统返回键触发取消，避免下载或提交异常时锁死界面
+    val allowCancel = onCancel != null
 
     withLiquidModalHost { hostState ->
         hostState.withProgress(
@@ -73,7 +80,7 @@ suspend fun Context.withLiquidProgressDialog(
                 title = titleStr,
                 message = "",
                 progress = null,
-                cancellable = false,
+                cancellable = allowCancel,
                 cancelLabel = cancelStr,
             ),
             onCancel = onCancel,
@@ -94,7 +101,7 @@ suspend fun Context.withLiquidProgressDialog(
                         title = titleStr,
                         message = currentText.orEmpty(),
                         progress = fraction,
-                        cancellable = false,
+                        cancellable = allowCancel,
                         cancelLabel = cancelStr,
                     )
                 )

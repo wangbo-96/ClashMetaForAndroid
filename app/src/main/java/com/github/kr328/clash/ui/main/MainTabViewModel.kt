@@ -18,19 +18,27 @@ import com.github.kr328.clash.core.model.Proxy
 import com.github.kr328.clash.core.model.ProxyGroup
 import com.github.kr328.clash.core.model.ProxySort
 import com.github.kr328.clash.core.model.TunnelState
+import com.github.kr328.clash.core.util.trafficDownload
 import com.github.kr328.clash.core.util.trafficTotal
+import com.github.kr328.clash.core.util.trafficUpload
 import com.github.kr328.clash.design.R as DesignR
+import com.github.kr328.clash.design.compose.dialog.AlertDialogAction
+import com.github.kr328.clash.design.compose.dialog.showLiquidAlertDialog
 import com.github.kr328.clash.design.compose.dialog.showLiquidCustomModal
+import com.github.kr328.clash.design.compose.screen.main.ClashTransitionState
 import com.github.kr328.clash.design.compose.screen.main.CurrentNodeSummary
+import com.github.kr328.clash.design.compose.screen.main.HomeTrafficSnapshot
 import com.github.kr328.clash.design.compose.screen.main.LogsSummary
 import com.github.kr328.clash.design.compose.screen.main.MainTab
 import com.github.kr328.clash.design.compose.screen.main.MainUiState
+import com.github.kr328.clash.design.compose.screen.main.TabPredictiveBackController
 import com.github.kr328.clash.design.compose.screen.profiles.ProfileCardUiModel
 import com.github.kr328.clash.design.compose.screen.profiles.ProfileQrCodeModalContent
 import com.github.kr328.clash.design.compose.screen.profiles.ProfilesUiState
 import com.github.kr328.clash.design.compose.screen.profiles.generateProfileQrCodeBitmap
 import com.github.kr328.clash.design.compose.screen.profiles.toCardUiModel
 import com.github.kr328.clash.design.compose.screen.proxy.ProxyGroupPageUiState
+import com.github.kr328.clash.design.compose.screen.proxy.ProxyNodeUiModel
 import com.github.kr328.clash.design.compose.screen.proxy.ProxyUiState
 import com.github.kr328.clash.design.compose.screen.proxy.snapshotProxyNodes
 import com.github.kr328.clash.design.compose.screen.settings.AboutDialogSurface
@@ -52,12 +60,16 @@ import com.github.kr328.clash.util.stopClashService
 import com.github.kr328.clash.util.withClash
 import com.github.kr328.clash.util.withProfile
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -84,6 +96,13 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
 
     var mainState by mutableStateOf(MainUiState())
         private set
+
+    // 独立 1Hz 流量状态流，仅由首页核心状态卡片局部订阅，避免带动主壳与其他卡片每秒重组
+    private val _trafficFlow = MutableStateFlow(HomeTrafficSnapshot())
+    val trafficFlow: StateFlow<HomeTrafficSnapshot> = _trafficFlow.asStateFlow()
+
+    // 独立 60-120Hz 预见式返回手势控制器，直接驱动 graphicsLayer 避免逐帧触发主壳重组
+    val predictiveBackController = TabPredictiveBackController()
 
     var proxyState by mutableStateOf(
         ProxyUiState(
@@ -127,15 +146,20 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
     private var unorderedProxyStates: Map<String, ProxyState> = emptyMap()
     private var proxyGroupSnapshots: Array<ProxyGroupRawSnapshot?> = emptyArray()
     private var proxyGeneration: Long = 0L
+    // 仅在策略组名列表发生变化时递增，避免服务启停或重载时无故销毁 HorizontalPager 与滚动位置
+    private var proxyUiRebindGeneration: Long = 0L
     private var proxyInitialized: Boolean = false
     private var proxyNeedsSync: Boolean = false
+    private val testedProxyGroups = HashSet<String>()
+    private val proxyUrlTestJobs = HashMap<String, Job>()
 
-    // 配置页运行时状态
+    // 配置页运行时状态（追踪后台真实更新中的配置 UUID 集合，驱动全部更新与单卡实时转圈）
     private var profilesByUuid: Map<UUID, Profile> = emptyMap()
     private var profilesInitialized: Boolean = false
-    private var updatingAllProfiles: Boolean = false
+    private val updatingAllBatchUuids = HashSet<UUID>()
+    private val profileUpdateTimeoutJobs = HashMap<UUID, Job>()
 
-    // 前台与更新检查运行时状态
+    // 前台、启停过渡与更新检查运行时状态
     private var isForeground: Boolean = false
     private var initialBootstrapDone: Boolean = false
     private var checkingUpdate: Boolean = false
@@ -143,6 +167,7 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
     private var autoUpdateTriggeredOnce: Boolean = false
     private var trafficTickerJob: Job? = null
     private var elapsedTickerJob: Job? = null
+    private var transitionTimeoutJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -153,9 +178,23 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
         }
         viewModelScope.launch {
             ClashRuntimeBus.clashRunning.collect { running ->
+                val shouldClearTransition =
+                    (running && mainState.transitionState == ClashTransitionState.Starting) ||
+                        (!running && mainState.transitionState == ClashTransitionState.Stopping)
+                if (shouldClearTransition) {
+                    transitionTimeoutJob?.cancel()
+                    transitionTimeoutJob = null
+                }
+                if (!running) {
+                    _trafficFlow.value = HomeTrafficSnapshot()
+                }
                 mainState = mainState.copy(
                     clashRunning = running,
-                    forwardedText = if (!running) 0L.trafficTotal() else mainState.forwardedText,
+                    transitionState = if (shouldClearTransition) {
+                        ClashTransitionState.Idle
+                    } else {
+                        mainState.transitionState
+                    },
                 )
                 updateTickers()
             }
@@ -229,19 +268,15 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun updateTickers() {
-        val shouldRunTraffic = isForeground && ClashRuntimeBus.clashRunning.value
+        // 仅当应用在前台、核心正在运行且用户正停留在首页签时启用 1Hz 流量 IPC 轮询，离开首页立即暂停省电
+        val shouldRunTraffic = isForeground &&
+            ClashRuntimeBus.clashRunning.value &&
+            mainState.currentTab == MainTab.Home
         if (shouldRunTraffic && trafficTickerJob?.isActive != true) {
             trafficTickerJob = viewModelScope.launch {
                 while (isActive) {
+                    queryAndPublishTraffic()
                     delay(TimeUnit.SECONDS.toMillis(1))
-                    try {
-                        val total = withClash { queryTrafficTotal() }
-                        mainState = mainState.copy(forwardedText = total.trafficTotal())
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        Unit
-                    }
                 }
             }
         } else if (!shouldRunTraffic) {
@@ -262,9 +297,44 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private suspend fun queryAndPublishTraffic() {
+        try {
+            val total = withClash { queryTrafficTotal() }
+            val next = HomeTrafficSnapshot(
+                totalText = total.trafficTotal(),
+                uploadText = total.trafficUpload(),
+                downloadText = total.trafficDownload(),
+            )
+            if (_trafficFlow.value != next) {
+                _trafficFlow.value = next
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Unit
+        }
+    }
+
     private fun updateElapsedTimers() {
         mainState = mainState.copy(elapsedRefreshTick = mainState.elapsedRefreshTick + 1)
         profilesState = profilesState.copy(currentTimeMillis = System.currentTimeMillis())
+    }
+
+    private fun setTransitionState(next: ClashTransitionState, timeoutMs: Long = 12_000L) {
+        transitionTimeoutJob?.cancel()
+        transitionTimeoutJob = null
+        if (mainState.transitionState != next) {
+            mainState = mainState.copy(transitionState = next)
+        }
+        if (next != ClashTransitionState.Idle) {
+            // 兜底超时保护，防止系统广播丢失导致首页主按钮长期卡在启动/停止过渡态
+            transitionTimeoutJob = viewModelScope.launch {
+                delay(timeoutMs)
+                if (mainState.transitionState == next) {
+                    mainState = mainState.copy(transitionState = ClashTransitionState.Idle)
+                }
+            }
+        }
     }
 
     private suspend fun observeRuntimeEvents() {
@@ -275,6 +345,16 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
                 is ClashRuntimeEvent.ClashStop,
                 ClashRuntimeEvent.ProfileLoaded,
                 ClashRuntimeEvent.ProfileChanged -> {
+                    if (event == ClashRuntimeEvent.ServiceRecreated ||
+                        event == ClashRuntimeEvent.ClashStart ||
+                        event is ClashRuntimeEvent.ClashStop
+                    ) {
+                        setTransitionState(ClashTransitionState.Idle)
+                    }
+                    if (event == ClashRuntimeEvent.ServiceRecreated) {
+                        clearAllProfilesUpdating()
+                    }
+
                     fetchHome(preferOverrideMode = event == ClashRuntimeEvent.ClashStart)
 
                     if (event == ClashRuntimeEvent.ProfileChanged || event == ClashRuntimeEvent.ServiceRecreated) {
@@ -287,13 +367,16 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
                 }
 
                 is ClashRuntimeEvent.ProfileUpdateCompleted -> {
+                    event.uuid?.let(::clearProfileUpdating)
                     fetchHome()
                     fetchProfiles()
                     profilesInitialized = true
                     refreshHomeNodeSummary()
                 }
 
-                is ClashRuntimeEvent.ProfileUpdateFailed -> Unit
+                is ClashRuntimeEvent.ProfileUpdateFailed -> {
+                    event.uuid?.let(::clearProfileUpdating)
+                }
             }
         }
     }
@@ -323,23 +406,19 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
     fun selectTab(tab: MainTab, smoothScroll: Boolean = true) {
         val changed = mainState.currentTab != tab
         val cur = mainState
-        val needsReset = cur.predictiveBack.active || cur.predictiveBack.progress != 0f
+        if (predictiveBackController.active || predictiveBackController.progress != 0f) {
+            predictiveBackController.snapReset()
+        }
         mainState = cur.copy(
             currentTab = tab,
             tabTransitionSmooth = smoothScroll,
             tabSelectionToken = cur.tabSelectionToken + 1,
-            predictiveBack = if (needsReset) {
-                cur.predictiveBack.copy(
-                    active = false,
-                    progress = 0f,
-                    snapResetToken = cur.predictiveBack.snapResetToken + 1,
-                )
-            } else {
-                cur.predictiveBack
-            },
         )
 
         if (!changed) return
+
+        // 切换页签后立即同步 1Hz 流量轮询（离开首页暂停，回到首页立即拉取并恢复）
+        updateTickers()
 
         when (tab) {
             MainTab.Proxy -> {
@@ -368,6 +447,23 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /**
+     * 跳转到代理页签并直接定位到指定策略组（供首页“当前节点”卡片点击联动）。
+     */
+    fun navigateToProxyGroup(groupName: String) {
+        val target = groupName.trim()
+        if (target.isNotEmpty()) {
+            if (uiStore.proxyLastGroup != target) {
+                uiStore.proxyLastGroup = target
+            }
+            proxyState = proxyState.copy(
+                targetGroupName = target,
+                targetGroupToken = proxyState.targetGroupToken + 1,
+            )
+        }
+        selectTab(MainTab.Proxy, smoothScroll = true)
+    }
+
     fun onTabReselected(tab: MainTab) {
         when (tab) {
             MainTab.Home -> mainState = mainState.copy(scrollToTopToken = mainState.scrollToTopToken + 1)
@@ -386,76 +482,88 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun updateTabPredictiveBack(progress: Float, fromLeftEdge: Boolean) {
-        val cur = mainState
-        mainState = cur.copy(
-            predictiveBack = cur.predictiveBack.copy(
-                active = true,
-                progress = progress.coerceIn(0f, 1f),
-                fromLeftEdge = fromLeftEdge,
-            )
-        )
+        predictiveBackController.update(progress = progress, fromLeftEdge = fromLeftEdge)
     }
 
     fun cancelTabPredictiveBack() {
-        val cur = mainState
-        mainState = cur.copy(
-            predictiveBack = cur.predictiveBack.copy(
-                active = false,
-                progress = 0f,
-            )
-        )
+        predictiveBackController.cancel()
     }
 
     fun commitTabPredictiveBackToHome() {
-        val cur = mainState
-        mainState = cur.copy(
-            predictiveBack = cur.predictiveBack.copy(
-                active = false,
-                progress = 0f,
-                snapResetToken = cur.predictiveBack.snapResetToken + 1,
-            )
-        )
+        predictiveBackController.snapReset()
         selectTab(MainTab.Home, smoothScroll = true)
     }
 
     // ==================== 首页核心启停与模式覆写 ====================
 
+    private var togglingClashStatus = false
+
     fun toggleClashStatus(
         launchVpnPrepare: suspend (Intent) -> Int,
         showToast: (message: String, duration: ToastDuration, actionLabel: String?, onAction: (() -> Unit)?) -> Unit,
     ) {
-        viewModelScope.launch {
-            if (clashRunning) {
-                appContext.stopClashService()
-            } else {
-                val active = withProfile { queryActive() }
-                if (active == null || !active.imported) {
-                    showToast(
-                        appContext.getString(DesignR.string.no_profile_selected),
-                        ToastDuration.Long,
-                        appContext.getString(DesignR.string.profiles),
-                    ) {
-                        selectTab(MainTab.Profiles, smoothScroll = true)
-                    }
-                    return@launch
-                }
+        // 防连续双击重入以及过渡期重复点击，避免取消前一次 VPN 授权等待并误报启动失败
+        if (togglingClashStatus || mainState.transitionState != ClashTransitionState.Idle) return
+        togglingClashStatus = true
 
-                val vpnRequest = appContext.startClashService()
-                try {
-                    if (vpnRequest != null) {
-                        val resultCode = launchVpnPrepare(vpnRequest)
-                        if (resultCode == Activity.RESULT_OK) {
-                            appContext.startClashService()
+        viewModelScope.launch {
+            try {
+                if (clashRunning) {
+                    setTransitionState(ClashTransitionState.Stopping, timeoutMs = 10_000L)
+                    appContext.stopClashService()
+                } else {
+                    val active = withProfile { queryActive() }
+                    if (active == null || !active.imported) {
+                        showToast(
+                            appContext.getString(DesignR.string.no_profile_selected),
+                            ToastDuration.Long,
+                            appContext.getString(DesignR.string.profiles),
+                        ) {
+                            selectTab(MainTab.Profiles, smoothScroll = true)
                         }
+                        return@launch
                     }
-                } catch (_: Exception) {
-                    showToast(
-                        appContext.getString(DesignR.string.unable_to_start_vpn),
-                        ToastDuration.Long,
-                        null,
-                        null,
-                    )
+
+                    setTransitionState(ClashTransitionState.Starting, timeoutMs = 15_000L)
+                    val vpnRequest = appContext.startClashService()
+                    try {
+                        if (vpnRequest != null) {
+                            // 等待系统 VPN 授权弹窗期间暂停过渡超时计时，待用户操作返回后再继续计时
+                            transitionTimeoutJob?.cancel()
+                            transitionTimeoutJob = null
+                            val resultCode = launchVpnPrepare(vpnRequest)
+                            if (resultCode == Activity.RESULT_OK) {
+                                setTransitionState(ClashTransitionState.Starting, timeoutMs = 15_000L)
+                                appContext.startClashService()
+                            } else {
+                                setTransitionState(ClashTransitionState.Idle)
+                                showToast(
+                                    appContext.getString(DesignR.string.vpn_permission_denied),
+                                    ToastDuration.Long,
+                                    null,
+                                    null,
+                                )
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        setTransitionState(ClashTransitionState.Idle)
+                        throw e
+                    } catch (e: Exception) {
+                        setTransitionState(ClashTransitionState.Idle)
+                        Log.w("Start VPN service failed", e)
+                        showToast(
+                            appContext.getString(DesignR.string.unable_to_start_vpn),
+                            ToastDuration.Long,
+                            null,
+                            null,
+                        )
+                    }
                 }
+            } catch (e: CancellationException) {
+                setTransitionState(ClashTransitionState.Idle)
+                throw e
+            } finally {
+                togglingClashStatus = false
             }
         }
     }
@@ -497,8 +605,24 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
                 mainState = mainState.copy(mode = normalizeMode(resolvedMode))
 
                 if (online) {
+                    if (fromProxyMenu && targetMode == null) {
+                        showToast(
+                            appContext.getString(DesignR.string.mode_follow_profile_tips),
+                            ToastDuration.Short,
+                            null,
+                            null,
+                        )
+                    }
                     refreshHomeNodeSummary()
                 } else {
+                    // 离线态切换模式时给出明确预选提示，告知用户启动服务后生效
+                    val toastMessage = if (targetMode == null) {
+                        appContext.getString(DesignR.string.mode_follow_profile_tips)
+                    } else {
+                        val modeLabel = appContext.getString(resolveModeLabelRes(targetMode))
+                        appContext.getString(DesignR.string.format_mode_preselected, modeLabel)
+                    }
+                    showToast(toastMessage, ToastDuration.Short, null, null)
                     refreshProxyTab(forceRebind = false, reloadIfUnchanged = false)
                     refreshHomeNodeSummary()
                 }
@@ -519,6 +643,14 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private fun resolveModeLabelRes(mode: TunnelState.Mode): Int {
+        return when (mode) {
+            TunnelState.Mode.Global -> DesignR.string.mode_global_short
+            TunnelState.Mode.Direct -> DesignR.string.mode_direct_short
+            else -> DesignR.string.mode_rule_short
+        }
+    }
+
     // ==================== 代理页签交互 ====================
 
     fun onProxyGroupSelected(groupIndex: Int, groupName: String) {
@@ -531,15 +663,20 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
         uiStore.proxyExcludeNotSelectable = exclude
         proxyState = proxyState.copy(excludeNotSelectable = exclude)
         viewModelScope.launch {
-            refreshProxyTab(forceRebind = true, reloadIfUnchanged = true)
+            refreshProxyTab(forceRebind = false, reloadIfUnchanged = false)
         }
+    }
+
+    fun onProxyToggleHideTimeoutNodes(hide: Boolean) {
+        if (proxyState.hideTimeoutNodes == hide) return
+        proxyState = proxyState.copy(hideTimeoutNodes = hide)
     }
 
     fun onProxySelectLine(line: Int) {
         val safeLine = line.coerceIn(1, 3)
         uiStore.proxyLine = safeLine
+        // 切换网格列数仅影响前端排版，无需重新通过 IPC 重查所有策略组
         proxyState = proxyState.copy(proxyLine = safeLine)
-        reloadAllProxyGroups()
     }
 
     fun onProxySelectSort(sort: ProxySort) {
@@ -568,7 +705,8 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
                 }
                 if (patched) {
                     state.now = proxyName
-                    redrawProxyVisible()
+                    // 仅局部重建当前策略组及引用了该组的父策略组快照，避免全量重建全部 20 个分组
+                    redrawProxyAfterSelection(changedGroupIndex = groupIndex, changedGroupName = groupName)
                     refreshHomeNodeSummary()
                 }
             } catch (e: CancellationException) {
@@ -591,9 +729,22 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
     ) {
         val currentPages = proxyState.pages
         if (groupIndex !in currentPages.indices) return
-        if (currentPages[groupIndex].urlTesting) return
 
         val groupName = proxyGroupNames.getOrNull(groupIndex) ?: return
+        val existingJob = proxyUrlTestJobs[groupName]
+        // 测速进行中再次点击立即取消当前测速协程，避免用户卡死等待超时
+        if (currentPages[groupIndex].urlTesting || existingJob?.isActive == true) {
+            proxyUrlTestJobs.remove(groupName)?.cancel()
+            finishProxyUrlTesting(groupIndex)
+            showToast(
+                appContext.getString(DesignR.string.proxy_delay_test_cancelled),
+                ToastDuration.Short,
+                null,
+                null,
+            )
+            return
+        }
+
         val generation = proxyGeneration
         val online = proxyOnlineMode
 
@@ -601,7 +752,8 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
         updatedPages[groupIndex] = updatedPages[groupIndex].copy(urlTesting = true)
         proxyState = proxyState.copy(pages = updatedPages)
 
-        viewModelScope.launch(proxyJobs) {
+        val testJob = viewModelScope.launch(proxyJobs, start = CoroutineStart.LAZY) {
+            val selfJob = coroutineContext[Job]
             var reloadSucceeded = false
             try {
                 withClash {
@@ -611,9 +763,25 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
                         offlineHealthCheck(groupName)
                     }
                 }
-                if (generation == proxyGeneration) {
+                if (generation == proxyGeneration && isActive) {
+                    testedProxyGroups.add(groupName)
                     reloadSucceeded = reloadProxyGroup(index = groupIndex, expectedGeneration = generation)
                     if (reloadSucceeded) {
+                        val testableNodes = proxyState.pages.getOrNull(groupIndex)?.nodes
+                            .orEmpty()
+                            .filter { it.isTestableLeaf }
+                        val availableCount = testableNodes.count { it.hasValidDelay }
+                        val timeoutCount = (testableNodes.size - availableCount).coerceAtLeast(0)
+                        showToast(
+                            appContext.getString(
+                                DesignR.string.proxy_delay_test_summary,
+                                availableCount,
+                                timeoutCount,
+                            ),
+                            ToastDuration.Short,
+                            null,
+                            null,
+                        )
                         refreshHomeNodeSummary()
                     }
                 }
@@ -630,16 +798,64 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
                     )
                 }
             } finally {
-                if (!reloadSucceeded && generation == proxyGeneration) {
-                    withContext(NonCancellable + Dispatchers.Main.immediate) {
+                withContext(NonCancellable + Dispatchers.Main.immediate) {
+                    if (proxyUrlTestJobs[groupName] === selfJob) {
+                        proxyUrlTestJobs.remove(groupName)
+                    }
+                    if (!reloadSucceeded && generation == proxyGeneration) {
                         finishProxyUrlTesting(groupIndex)
                     }
                 }
             }
         }
+        proxyUrlTestJobs[groupName] = testJob
+        testJob.start()
     }
 
     // ==================== 配置页签交互 ====================
+
+    private fun markProfilesUpdating(uuids: Collection<UUID>, isBatchAll: Boolean) {
+        if (uuids.isEmpty()) return
+        if (isBatchAll) {
+            updatingAllBatchUuids.addAll(uuids)
+        }
+        val nextSet = mainState.updatingProfileUuids + uuids
+        mainState = mainState.copy(updatingProfileUuids = nextSet)
+        profilesState = profilesState.copy(allUpdating = updatingAllBatchUuids.isNotEmpty())
+
+        for (uuid in uuids) {
+            profileUpdateTimeoutJobs[uuid]?.cancel()
+            // 60 秒兜底超时，防止后台更新服务异常中断未发出完成/失败广播时一直转圈
+            profileUpdateTimeoutJobs[uuid] = viewModelScope.launch {
+                delay(TimeUnit.SECONDS.toMillis(60))
+                clearProfileUpdating(uuid)
+            }
+        }
+    }
+
+    private fun clearProfileUpdating(uuid: UUID) {
+        profileUpdateTimeoutJobs.remove(uuid)?.cancel()
+        updatingAllBatchUuids.remove(uuid)
+        if (uuid in mainState.updatingProfileUuids) {
+            mainState = mainState.copy(updatingProfileUuids = mainState.updatingProfileUuids - uuid)
+        }
+        val stillUpdatingAll = updatingAllBatchUuids.isNotEmpty()
+        if (profilesState.allUpdating != stillUpdatingAll) {
+            profilesState = profilesState.copy(allUpdating = stillUpdatingAll)
+        }
+    }
+
+    private fun clearAllProfilesUpdating() {
+        profileUpdateTimeoutJobs.values.forEach { it.cancel() }
+        profileUpdateTimeoutJobs.clear()
+        updatingAllBatchUuids.clear()
+        if (mainState.updatingProfileUuids.isNotEmpty()) {
+            mainState = mainState.copy(updatingProfileUuids = emptySet())
+        }
+        if (profilesState.allUpdating) {
+            profilesState = profilesState.copy(allUpdating = false)
+        }
+    }
 
     fun onProfileClick(
         item: ProfileCardUiModel,
@@ -665,23 +881,19 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
     fun onProfileUpdateAll(
         showToast: (message: String, duration: ToastDuration, actionLabel: String?, onAction: (() -> Unit)?) -> Unit,
     ) {
-        if (updatingAllProfiles || profilesState.allUpdating) return
-        updatingAllProfiles = true
-        profilesState = profilesState.copy(allUpdating = true)
+        if (updatingAllBatchUuids.isNotEmpty() || profilesState.allUpdating) return
 
         viewModelScope.launch {
-            try {
+            val targetUuids = try {
                 withProfile {
-                    queryAll().forEach { profile ->
-                        if (profile.imported && profile.type != Profile.Type.File) {
-                            update(profile.uuid)
-                        }
-                    }
+                    queryAll()
+                        .filter { it.imported && it.type != Profile.Type.File }
+                        .map { it.uuid }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w("Update all profiles failed", e)
+                Log.w("Query profiles for update all failed", e)
                 if (isActive) {
                     showToast(
                         e.message ?: appContext.getString(DesignR.string.error),
@@ -690,26 +902,98 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
                         null,
                     )
                 }
-            } finally {
-                withContext(NonCancellable + Dispatchers.Main.immediate) {
-                    updatingAllProfiles = false
-                    profilesState = profilesState.copy(allUpdating = false)
+                return@launch
+            }
+
+            if (targetUuids.isEmpty()) return@launch
+            // 提前登记所有待更新 UUID，等待 ClashRuntimeBus 广播完成/失败或 60s 超时后再停止转圈
+            markProfilesUpdating(targetUuids, isBatchAll = true)
+
+            for (uuid in targetUuids) {
+                try {
+                    withProfile { update(uuid) }
+                } catch (e: CancellationException) {
+                    clearProfileUpdating(uuid)
+                    throw e
+                } catch (e: Exception) {
+                    clearProfileUpdating(uuid)
+                    Log.w("Update profile failed in batch: $uuid", e)
+                    if (isActive) {
+                        showToast(
+                            e.message ?: appContext.getString(DesignR.string.error),
+                            ToastDuration.Long,
+                            null,
+                            null,
+                        )
+                    }
                 }
             }
         }
     }
 
-    fun onProfileUpdate(item: ProfileCardUiModel) {
+    fun onProfileUpdate(
+        item: ProfileCardUiModel,
+        showToast: (message: String, duration: ToastDuration, actionLabel: String?, onAction: (() -> Unit)?) -> Unit,
+    ) {
         val profile = profilesByUuid[item.uuid] ?: return
+        if (profile.uuid in mainState.updatingProfileUuids) return
+
+        markProfilesUpdating(listOf(profile.uuid), isBatchAll = false)
         viewModelScope.launch {
-            withProfile { update(profile.uuid) }
+            try {
+                withProfile { update(profile.uuid) }
+            } catch (e: CancellationException) {
+                clearProfileUpdating(profile.uuid)
+                throw e
+            } catch (e: Exception) {
+                clearProfileUpdating(profile.uuid)
+                Log.w("Update profile failed: ${profile.uuid}", e)
+                showToast(
+                    e.message ?: appContext.getString(DesignR.string.error),
+                    ToastDuration.Long,
+                    null,
+                    null,
+                )
+            }
         }
     }
 
-    fun onProfileDelete(item: ProfileCardUiModel) {
+    fun onProfileDelete(
+        item: ProfileCardUiModel,
+        activityContext: Context,
+        showToast: (message: String, duration: ToastDuration, actionLabel: String?, onAction: (() -> Unit)?) -> Unit,
+    ) {
         val profile = profilesByUuid[item.uuid] ?: return
         viewModelScope.launch {
-            withProfile { delete(profile.uuid) }
+            // 永久删除配置前必须二次确认；若当前配置正在使用中额外给出醒目提醒
+            val messageRes = if (profile.active) {
+                DesignR.string.delete_active_profile_message
+            } else {
+                DesignR.string.delete_profile_message
+            }
+            val confirmed = activityContext.showLiquidAlertDialog(
+                title = activityContext.getString(DesignR.string.delete_profile_title),
+                message = activityContext.getString(messageRes, profile.name),
+                positiveText = activityContext.getString(DesignR.string.delete),
+                negativeText = activityContext.getString(DesignR.string.cancel),
+                cancelable = true,
+            ) == AlertDialogAction.Positive
+            if (!confirmed) return@launch
+
+            try {
+                withProfile { delete(profile.uuid) }
+                clearProfileUpdating(profile.uuid)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Delete profile failed: ${profile.uuid}", e)
+                showToast(
+                    e.message ?: appContext.getString(DesignR.string.error),
+                    ToastDuration.Long,
+                    null,
+                    null,
+                )
+            }
         }
     }
 
@@ -836,7 +1120,8 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
         try {
             if (isManual) {
                 settingsState = settingsState.copy(
-                    updateSummary = appContext.getString(DesignR.string.check_update_checking)
+                    isCheckingUpdate = true,
+                    updateSummary = appContext.getString(DesignR.string.check_update_checking),
                 )
             }
 
@@ -898,6 +1183,9 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
             }
         } finally {
             checkingUpdate = false
+            if (settingsState.isCheckingUpdate) {
+                settingsState = settingsState.copy(isCheckingUpdate = false)
+            }
         }
     }
 
@@ -927,9 +1215,11 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
         }
 
         currentTunnelMode = resolvedMode
+        if (!running) {
+            _trafficFlow.value = HomeTrafficSnapshot()
+        }
         mainState = mainState.copy(
             clashRunning = running,
-            forwardedText = if (!running) 0L.trafficTotal() else mainState.forwardedText,
             mode = normalizeMode(resolvedMode),
             providerCount = providersCount.coerceAtLeast(0),
             activeProfile = activeProfile,
@@ -1111,41 +1401,65 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
             proxyState = proxyState.copy(isOfflineMode = !online)
         }
 
-        val needRebind = forceRebind ||
-            !proxyInitialized ||
-            online != proxyOnlineMode ||
-            newGroupNames != proxyGroupNames
+        val groupsChanged = !proxyInitialized || newGroupNames != proxyGroupNames
+        val modeOrOnlineChanged = online != proxyOnlineMode
+        val needResetAndReload = forceRebind || groupsChanged || modeOrOnlineChanged
 
-        if (needRebind) {
+        if (needResetAndReload) {
             proxyGeneration += 1L
             proxyJobs.cancelChildren()
+            proxyUrlTestJobs.clear()
+            testedProxyGroups.clear()
 
             proxyOnlineMode = online
             proxyOverrideMode = newOverrideMode
-            proxyGroupNames = newGroupNames
-            proxyStates = List(newGroupNames.size) { ProxyState("?") }
-            unorderedProxyStates = newGroupNames.indices.associate { idx ->
-                newGroupNames[idx] to proxyStates[idx]
-            }
-            proxyGroupSnapshots = arrayOfNulls(newGroupNames.size)
             proxyInitialized = true
 
-            val initialPosition = if (newGroupNames.isEmpty()) {
-                0
+            if (groupsChanged) {
+                // 仅在策略组名称列表确实变化时才递增 rebindGeneration 重建 Pager，避免无故丢失滚动位置
+                proxyUiRebindGeneration += 1L
+                proxyGroupNames = newGroupNames
+                proxyStates = List(newGroupNames.size) { ProxyState("?") }
+                unorderedProxyStates = newGroupNames.indices.associate { idx ->
+                    newGroupNames[idx] to proxyStates[idx]
+                }
+                proxyGroupSnapshots = arrayOfNulls(newGroupNames.size)
+
+                val initialPosition = if (newGroupNames.isEmpty()) {
+                    0
+                } else {
+                    newGroupNames.indexOf(uiStore.proxyLastGroup).coerceAtLeast(0)
+                }
+                proxyState = proxyState.copy(
+                    isOfflineMode = !online,
+                    overrideMode = newOverrideMode,
+                    groupNames = newGroupNames,
+                    initialGroupIndex = initialPosition,
+                    pages = newGroupNames.map { name -> ProxyGroupPageUiState(groupName = name) },
+                    proxyLine = uiStore.proxyLine.coerceIn(1, 3),
+                    proxySort = uiStore.proxySort,
+                    excludeNotSelectable = uiStore.proxyExcludeNotSelectable,
+                    rebindGeneration = proxyUiRebindGeneration,
+                    testedGroups = emptySet(),
+                )
             } else {
-                newGroupNames.indexOf(uiStore.proxyLastGroup).coerceAtLeast(0)
+                val clearedPages = proxyState.pages.map { page ->
+                    if (page.urlTesting || page.tested) {
+                        page.copy(urlTesting = false, tested = false)
+                    } else {
+                        page
+                    }
+                }
+                proxyState = proxyState.copy(
+                    isOfflineMode = !online,
+                    overrideMode = newOverrideMode,
+                    pages = clearedPages,
+                    proxyLine = uiStore.proxyLine.coerceIn(1, 3),
+                    proxySort = uiStore.proxySort,
+                    excludeNotSelectable = uiStore.proxyExcludeNotSelectable,
+                    testedGroups = emptySet(),
+                )
             }
-            proxyState = proxyState.copy(
-                isOfflineMode = !online,
-                overrideMode = newOverrideMode,
-                groupNames = newGroupNames,
-                initialGroupIndex = initialPosition,
-                pages = newGroupNames.map { name -> ProxyGroupPageUiState(groupName = name) },
-                proxyLine = uiStore.proxyLine.coerceIn(1, 3),
-                proxySort = uiStore.proxySort,
-                excludeNotSelectable = uiStore.proxyExcludeNotSelectable,
-                rebindGeneration = proxyGeneration,
-            )
             reloadAllProxyGroups()
             return
         }
@@ -1219,12 +1533,18 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
             )
         }
         val updatedPages = currentPages.toMutableList()
+        val groupTested = groupName in testedProxyGroups
         updatedPages[index] = updatedPages[index].copy(
             selectable = selectable,
             urlTesting = false,
             nodes = nodes,
+            tested = groupTested,
+            selectedNodeName = group.now.takeIf { it.isNotBlank() },
         )
-        proxyState = proxyState.copy(pages = updatedPages)
+        proxyState = proxyState.copy(
+            pages = updatedPages,
+            testedGroups = testedProxyGroups.toSet(),
+        )
         return true
     }
 
@@ -1237,24 +1557,49 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
         proxyState = proxyState.copy(pages = updatedPages)
     }
 
-    private suspend fun redrawProxyVisible() {
+    /**
+     * 切换单个节点后仅局部重建受影响的策略组（当前组 + 引用该组的父策略组），避免重建全部策略组。
+     */
+    private suspend fun redrawProxyAfterSelection(
+        changedGroupIndex: Int,
+        changedGroupName: String,
+    ) {
         val generationAtStart = proxyGeneration
         val snapshotsCopy = proxyGroupSnapshots.copyOf()
-        val rebuiltNodes = withContext(Dispatchers.Default) {
-            snapshotsCopy.map { snap ->
-                snap?.let { snapshotProxyNodes(it.proxies, it.parent, it.links) }
+        val affectedIndices = ArrayList<Int>(4)
+        for (index in snapshotsCopy.indices) {
+            val snap = snapshotsCopy[index] ?: continue
+            val isChangedGroup = index == changedGroupIndex
+            val referencesChangedGroup = snap.proxies.any { it.isGroup && it.name == changedGroupName }
+            if (isChangedGroup || referencesChangedGroup) {
+                affectedIndices.add(index)
+            }
+        }
+        if (affectedIndices.isEmpty()) return
+
+        val rebuiltByIndex = withContext(Dispatchers.Default) {
+            HashMap<Int, List<ProxyNodeUiModel>>(affectedIndices.size).apply {
+                for (index in affectedIndices) {
+                    val snap = snapshotsCopy[index] ?: continue
+                    put(index, snapshotProxyNodes(snap.proxies, snap.parent, snap.links))
+                }
             }
         }
         if (generationAtStart != proxyGeneration) return
+
         val currentPages = proxyState.pages
         if (currentPages.isEmpty()) return
 
         var changed = false
         val updatedPages = currentPages.toMutableList()
-        for (index in currentPages.indices) {
-            val nodes = rebuiltNodes.getOrNull(index) ?: continue
-            if (updatedPages[index].nodes != nodes) {
-                updatedPages[index] = updatedPages[index].copy(nodes = nodes)
+        for ((index, nodes) in rebuiltByIndex) {
+            if (index !in updatedPages.indices) continue
+            val selectedNow = proxyStates.getOrNull(index)?.now?.takeIf { it.isNotBlank() && it != "?" }
+            if (updatedPages[index].nodes != nodes || updatedPages[index].selectedNodeName != selectedNow) {
+                updatedPages[index] = updatedPages[index].copy(
+                    nodes = nodes,
+                    selectedNodeName = selectedNow,
+                )
                 changed = true
             }
         }
@@ -1295,6 +1640,10 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
     override fun onCleared() {
         trafficTickerJob?.cancel()
         elapsedTickerJob?.cancel()
+        transitionTimeoutJob?.cancel()
+        profileUpdateTimeoutJobs.values.forEach { it.cancel() }
+        profileUpdateTimeoutJobs.clear()
+        proxyUrlTestJobs.clear()
         proxyJobs.cancel()
         super.onCleared()
     }

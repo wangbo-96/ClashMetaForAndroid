@@ -2,10 +2,10 @@ package com.github.kr328.clash.design.compose.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,11 +17,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -35,25 +38,34 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.github.kr328.clash.design.compose.glass.ContinuousCapsuleShape
+import com.github.kr328.clash.design.compose.glass.GlassRenderTier
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpec
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
+import com.github.kr328.clash.design.compose.glass.toClipPath
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
-import com.github.kr328.clash.design.compose.theme.LocalAppBackground
 import com.github.kr328.clash.design.compose.theme.LocalContentBackdrop
+import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
-import com.github.kr328.clash.design.model.AppBackground
 import com.kyant.backdrop.Backdrop
 
 private val SplitTopBarButtonSize = 40.dp
@@ -77,6 +89,7 @@ fun LiquidTopBar(
     floatingCapsule: Boolean = true,
     backdrop: Backdrop = LocalContentBackdrop.current,
     spec: LiquidGlassSpec = LiquidGlassSpecs.FloatingButton,
+    scrimAlpha: Float = 1f,
 ) {
     LiquidTopBar(
         titleContent = {
@@ -111,13 +124,15 @@ fun LiquidTopBar(
         wrapTitleInCapsule = false,
         backdrop = backdrop,
         spec = spec,
+        scrimAlpha = scrimAlpha,
     )
 }
 
 /**
  * 支持自定义标题区域内容的分离式悬浮液态玻璃顶栏重载：
  * - [wrapTitleInCapsule] 为 false（默认）：左独立返回玻璃球 + 浮空标题 + 右独立玻璃操作球/胶囊；
- * - [wrapTitleInCapsule] 为 true（如搜索栏）：左独立返回玻璃球 + 右侧完整液态玻璃输入胶囊。
+ * - [wrapTitleInCapsule] 为 true（如搜索栏）：左独立返回玻璃球 + 右侧完整液态玻璃输入胶囊；
+ * - [scrimAlpha] 支持由外部列表滚动位置平滑驱动顶部渐隐遮罩透明度（0f..1f），默认 1f 保持原有行为。
  */
 @Composable
 fun LiquidTopBar(
@@ -130,34 +145,32 @@ fun LiquidTopBar(
     wrapTitleInCapsule: Boolean = false,
     backdrop: Backdrop = LocalContentBackdrop.current,
     spec: LiquidGlassSpec = LiquidGlassSpecs.FloatingButton,
+    scrimAlpha: Float = 1f,
 ) {
     val colors = ClashLiquidTheme.colors
     val isNight = LocalIsNight.current
-    val background = LocalAppBackground.current
+    val isGlassOff = LocalGlassRenderTier.current == GlassRenderTier.Off
+    val clampedScrimAlpha = scrimAlpha.coerceIn(0f, 1f)
 
-    // 默认背景下取与顶部壁纸光晕无缝一致的底色，做到静置零色带、滚动时平滑遮蔽标题与状态栏背后的撞字；
-    // 相册壁纸模式下适度放轻遮罩，保留顶部照片通透感。
-    val isCustomPhoto = background == AppBackground.CustomImage
-    val topScrimBase = if (isCustomPhoto) {
-        colors.windowBackground
-    } else if (isNight) {
+    // 柔和顶部渐隐遮罩：静置时避免出现厚重实色带，滚动时通过 scrimAlpha 平滑淡入衬托标题与状态栏可读性
+    val topScrimBase = if (isNight) {
         Color(0xFF151B26)
     } else {
         Color(0xFFF1F4F8)
     }
-    val topScrimBrush = remember(topScrimBase, isCustomPhoto) {
-        if (isCustomPhoto) {
+    val topScrimBrush = remember(topScrimBase, isGlassOff) {
+        if (isGlassOff) {
             Brush.verticalGradient(
-                0f to topScrimBase.copy(alpha = 0.80f),
-                0.62f to topScrimBase.copy(alpha = 0.64f),
-                0.86f to topScrimBase.copy(alpha = 0.24f),
+                0f to topScrimBase.copy(alpha = 0.88f),
+                0.62f to topScrimBase.copy(alpha = 0.72f),
+                0.88f to topScrimBase.copy(alpha = 0.24f),
                 1f to Color.Transparent,
             )
         } else {
             Brush.verticalGradient(
-                0f to topScrimBase.copy(alpha = 0.96f),
-                0.66f to topScrimBase.copy(alpha = 0.90f),
-                0.86f to topScrimBase.copy(alpha = 0.48f),
+                0f to topScrimBase.copy(alpha = 0.60f),
+                0.48f to topScrimBase.copy(alpha = 0.38f),
+                0.78f to topScrimBase.copy(alpha = 0.14f),
                 1f to Color.Transparent,
             )
         }
@@ -172,14 +185,18 @@ fun LiquidTopBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(topScrimBrush)
+            .drawBehind {
+                if (clampedScrimAlpha > 0.001f) {
+                    drawRect(brush = topScrimBrush, alpha = clampedScrimAlpha)
+                }
+            }
             .statusBarsPadding()
             .padding(outerPadding),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(SplitTopBarHeight),
+                .heightIn(min = SplitTopBarHeight),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             when {
@@ -202,9 +219,10 @@ fun LiquidTopBar(
                 }
 
                 onBackClick != null -> {
+                    // 视觉球维持 40dp 精致比例，外层自动扩展至 48dp 无障碍触控热区，并补齐返回键读屏语义
                     LiquidIconButton(
                         icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.navigate_up),
                         onClick = onBackClick,
                         size = SplitTopBarButtonSize,
                         iconSize = 20.dp,
@@ -212,7 +230,7 @@ fun LiquidTopBar(
                         backdrop = backdrop,
                         spec = spec,
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                 }
 
                 else -> {
@@ -224,7 +242,7 @@ fun LiquidTopBar(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .height(SplitTopBarButtonSize)
+                        .heightIn(min = SplitTopBarButtonSize)
                         .clashLiquidGlass(
                             shape = ContinuousRoundedCornerShape(50),
                             backdrop = backdrop,
@@ -296,11 +314,18 @@ private fun SplitTopBarActionsGroup(
         }
 
         val minSizePx = SplitTopBarButtonSize.roundToPx()
-        val leadGapPx = 10.dp.roundToPx()
-        val isSingleCircle = contentPlaceable.width <= 44.dp.roundToPx()
+        val leadGapPx = 8.dp.roundToPx()
+        // 单个 48dp 热区图标按钮仍视作单圆球，保持视觉精致度；多项按钮才展开为横向胶囊
+        val isSingleCircle = contentPlaceable.width <= 52.dp.roundToPx()
         val hPadPx = if (isSingleCircle) 0 else 4.dp.roundToPx()
-        val shellW = (contentPlaceable.width + hPadPx * 2).coerceAtLeast(minSizePx)
-        val shellH = contentPlaceable.height.coerceAtLeast(minSizePx)
+        val shellW = if (isSingleCircle) {
+            minSizePx
+        } else {
+            (contentPlaceable.width + hPadPx * 2).coerceAtLeast(minSizePx)
+        }
+        val shellH = minSizePx
+        val totalW = leadGapPx + maxOf(shellW, contentPlaceable.width)
+        val totalH = maxOf(shellH, contentPlaceable.height)
 
         val shellPlaceable = subcompose("actions_shell") {
             Box(
@@ -312,17 +337,19 @@ private fun SplitTopBarActionsGroup(
             )
         }.first().measure(androidx.compose.ui.unit.Constraints.fixed(shellW, shellH))
 
-        layout(leadGapPx + shellW, shellH) {
-            shellPlaceable.place(leadGapPx, 0)
-            val contentX = leadGapPx + (shellW - contentPlaceable.width) / 2
-            val contentY = (shellH - contentPlaceable.height) / 2
+        layout(totalW, totalH) {
+            val shellX = leadGapPx + (maxOf(shellW, contentPlaceable.width) - shellW) / 2
+            val shellY = (totalH - shellH) / 2
+            shellPlaceable.place(shellX, shellY)
+            val contentX = leadGapPx + (maxOf(shellW, contentPlaceable.width) - contentPlaceable.width) / 2
+            val contentY = (totalH - contentPlaceable.height) / 2
             contentPlaceable.place(contentX, contentY)
         }
     }
 }
 
 /**
- * 圆形液态玻璃图标按钮（支持 TV/D-Pad `focusable` 与按压弹性缩放反馈）。
+ * 圆形液态玻璃图标按钮（支持 TV/D-Pad `focusable` 焦点环与按压弹性缩放反馈）。
  */
 @Composable
 fun LiquidIconButton(
@@ -337,9 +364,14 @@ fun LiquidIconButton(
     useGlassBackground: Boolean = true,
     backdrop: Backdrop = LocalContentBackdrop.current,
     spec: LiquidGlassSpec = LiquidGlassSpecs.FloatingButton,
+    tier: GlassRenderTier? = null,
 ) {
+    val colors = ClashLiquidTheme.colors
+    val isNight = LocalIsNight.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val focused by interactionSource.collectIsFocusedAsState()
+    val focusRingColor = colors.primary.copy(alpha = if (isNight) 0.90f else 0.85f)
     val scale by animateFloatAsState(
         targetValue = if (pressed && enabled) 0.92f else 1f,
         animationSpec = spring(dampingRatio = 0.65f, stiffness = 600f),
@@ -350,21 +382,36 @@ fun LiquidIconButton(
         Modifier.clashLiquidGlass(
             shape = CircleShape,
             backdrop = backdrop,
+            tier = tier,
             spec = spec,
         )
     } else {
         Modifier
     }
+    val focusRingModifier = if (focused && enabled) {
+        Modifier.drawWithCache {
+            val outline = CircleShape.createOutline(this.size, layoutDirection, this)
+            val clipBoundary = outline.toClipPath()
+            val focusStroke = Stroke(width = 1.75.dp.toPx() * 2f)
+            onDrawWithContent {
+                drawContent()
+                clipPath(clipBoundary) {
+                    drawOutline(
+                        outline = outline,
+                        color = focusRingColor,
+                        style = focusStroke,
+                    )
+                }
+            }
+        }
+    } else {
+        Modifier
+    }
 
+    // 外层容器保障至少 48dp 最小触控热区，内层保持视觉圆球尺寸不撑胖
     Box(
         modifier = modifier
-            .size(size)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                alpha = if (enabled) 1f else 0.42f
-            }
-            .then(glassModifier)
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .focusable(enabled = enabled, interactionSource = interactionSource)
             .clickable(
                 enabled = enabled,
@@ -375,17 +422,30 @@ fun LiquidIconButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(iconSize),
-        )
+        Box(
+            modifier = Modifier
+                .size(size)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = if (enabled) 1f else 0.42f
+                }
+                .then(glassModifier)
+                .then(focusRingModifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(iconSize),
+            )
+        }
     }
 }
 
 /**
- * 紧凑型液态玻璃胶囊操作按钮（支持图标 + 文案，常用于测速、新建配置、更新全部等操作）。
+ * 紧凑型液态玻璃胶囊操作按钮（支持图标 + 文案，常用于测速、新建配置、更新全部与弹窗操作按钮）。
  */
 @Composable
 fun LiquidCapsuleButton(
@@ -396,41 +456,88 @@ fun LiquidCapsuleButton(
     enabled: Boolean = true,
     emphasized: Boolean = false,
     backdrop: Backdrop = LocalContentBackdrop.current,
+    tier: GlassRenderTier? = null,
 ) {
+    val context = LocalContext.current
     val colors = ClashLiquidTheme.colors
+    val isNight = LocalIsNight.current
+    val effectiveTier = (tier ?: LocalGlassRenderTier.current).resolve(context)
+    val isGlassOff = effectiveTier == GlassRenderTier.Off
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val focused by interactionSource.collectIsFocusedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed && enabled) 0.95f else 1f,
         animationSpec = spring(dampingRatio = 0.7f, stiffness = 550f),
         label = "liquid_capsule_btn_scale",
     )
 
-    val spec = remember(emphasized, colors.primary) {
-        if (emphasized) {
+    // 强调态胶囊采用半透明有色液态玻璃（兼顾光学折射通透感与 onPrimary 文案清晰对比度），关闭玻璃时回落为纯色
+    val emphasizedTintAlpha = when {
+        isGlassOff -> 1f
+        isNight -> 0.62f
+        else -> 0.66f
+    }
+    val spec = remember(emphasized, colors.primary, emphasizedTintAlpha, effectiveTier) {
+        val baseSpec = if (effectiveTier == GlassRenderTier.Lightweight) {
+            // 弹窗内轻量玻璃按钮压低外阴影，与承载它的模态玻璃面板自然融合
             LiquidGlassSpecs.FloatingButton.copy(
-                tintOverlay = colors.primary.copy(alpha = 0.84f),
-                surfaceAlphaScale = 0.32f,
+                shadowRadius = 6.dp,
+                shadowAlpha = 0.05f,
             )
         } else {
             LiquidGlassSpecs.FloatingButton
         }
+        if (emphasized) {
+            baseSpec.copy(
+                tintOverlay = colors.primary.copy(alpha = emphasizedTintAlpha),
+                surfaceAlphaScale = 0.18f,
+            )
+        } else {
+            baseSpec
+        }
     }
     val contentColor = if (emphasized) colors.onPrimary else colors.textPrimary
+    val focusRingColor = if (emphasized) {
+        colors.onPrimary.copy(alpha = 0.92f)
+    } else {
+        colors.primary.copy(alpha = if (isNight) 0.90f else 0.85f)
+    }
+    val focusRingModifier = if (focused && enabled) {
+        Modifier.drawWithCache {
+            val outline = ContinuousCapsuleShape.createOutline(size, layoutDirection, this)
+            val clipBoundary = outline.toClipPath()
+            val focusStroke = Stroke(width = 1.75.dp.toPx() * 2f)
+            onDrawWithContent {
+                drawContent()
+                clipPath(clipBoundary) {
+                    drawOutline(
+                        outline = outline,
+                        color = focusRingColor,
+                        style = focusStroke,
+                    )
+                }
+            }
+        }
+    } else {
+        Modifier
+    }
 
     Row(
         modifier = modifier
-            .defaultMinSize(minHeight = 38.dp)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
                 alpha = if (enabled) 1f else 0.45f
             }
             .clashLiquidGlass(
-                shape = ContinuousRoundedCornerShape(50),
+                shape = ContinuousCapsuleShape,
                 backdrop = backdrop,
+                tier = tier,
                 spec = spec,
             )
+            .then(focusRingModifier)
             .focusable(enabled = enabled, interactionSource = interactionSource)
             .clickable(
                 enabled = enabled,
@@ -439,7 +546,7 @@ fun LiquidCapsuleButton(
                 indication = null,
                 onClick = onClick,
             )
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {

@@ -236,8 +236,9 @@
     <string name="github_issues">Github Issues</string>
     <string name="google_play">Google Play</string>
     <string name="clash_meta_core">Clash Meta Core</string>
-    <string name="clash_wiki_url" translatable="false">https://github.com/Dreamacro/clash/wiki</string>
+    <string name="clash_wiki_url" translatable="false">https://wiki.metacubex.one/</string>
     <string name="meta_github_url" translatable="false">https://github.com/MetaCubeX/ClashMetaForAndroid</string>
+    <string name="meta_github_releases_url" translatable="false">https://github.com/MetaCubeX/ClashMetaForAndroid/releases</string>
     <string name="clash_meta_core_url" translatable="false">https://github.com/MetaCubeX/Clash.Meta</string>
 
     <string name="tips_properties"><![CDATA[Accept Only <strong>Clash Config</strong>(including <strong>Proxy</strong>/<strong>Rules</strong>)]]></string>
@@ -418,21 +419,4 @@
     <string name="update_install_permission_message">Please allow this app to install unknown apps in system settings, then return to continue updating.</string>
     <string name="update_go_settings">Open Settings</string>
     <string name="update_install_permission_denied">Install permission not granted. Update cancelled.</string>
-
-    <string name="background_settings">Background</string>
-    <string name="background_default">Default</string>
-    <string name="background_custom_image">Gallery Photo</string>
-    <string name="background_presets_section">Background</string>
-    <string name="background_preview_running">Running · 128 MB</string>
-    <string name="background_preview_node">Hong Kong · IPLC 01</string>
-    <string name="background_preview_node_sub">Proxy · VLESS</string>
-    <string name="background_pick_new_image">Change Photo</string>
-    <string name="background_tap_to_pick_image">Pick from Gallery</string>
-    <string name="background_image_load_failed">Unable to read the selected image</string>
-    <string name="background_image_save_failed">Failed to save background image</string>
-    <string name="background_applied">Background updated</string>
-    <string name="crop_background">Adjust Background</string>
-    <string name="crop_background_hint">Drag to reposition, pinch to zoom</string>
-    <string name="crop_background_confirm">Apply</string>
-    <string name="crop_background_saving">Applying background…</string>
 </resources>

@@ -22,4 +22,83 @@
     <string name="logcat_empty_file">该日志文件暂无内容</string>
     <string name="crash_copy_logs">复制崩溃日志</string>
     <string name="crash_loading_logs">正在收集崩溃诊断日志…</string>
+    <string name="crash_no_logs">未捕获到可用的崩溃日志</string>
+
+    <!-- 无障碍、空态提示与操作安全确认 -->
+    <string name="navigate_up">返回</string>
+    <string name="retry">重试</string>
+    <string name="empty_list">暂无内容</string>
+    <string name="no_profiles_yet">还没有配置文件</string>
+    <string name="search_no_results">未找到匹配的应用</string>
+    <string name="never_updated">尚未更新</string>
+    <string name="vpn_permission_denied">已取消 VPN 授权，未能启动代理</string>
+    <string name="delete_profile_title">删除配置</string>
+    <string name="delete_profile_message">确定要永久删除配置「%1$s」吗？此操作无法撤销。</string>
+    <string name="delete_active_profile_message">配置「%1$s」当前正在使用中，确定要永久删除吗？此操作无法撤销。</string>
+    <string name="delete_file_title">删除文件</string>
+    <string name="delete_file_message">确定要永久删除文件「%1$s」吗？</string>
+    <string name="delete_directory_message">确定要永久删除目录「%1$s」及其中的全部文件吗？此操作无法撤销。</string>
+    <string name="delete_log_title">删除日志</string>
+    <string name="delete_log_message">确定要永久删除这条历史日志吗？</string>
+    <string name="access_control_import_empty">剪贴板中未找到可匹配的应用包名，已保留当前选择</string>
+    <string name="access_control_import_success">已从剪贴板导入 %1$d 个应用</string>
+    <string name="access_control_export_empty">当前没有已选应用可复制</string>
+    <string name="access_control_export_success">已复制 %1$d 个应用包名到剪贴板</string>
+    <string name="load_failed_message">加载失败：%1$s</string>
+    <string name="modal_dialog_pane">对话框</string>
+    <string name="modal_sheet_pane">底部菜单</string>
+
+    <!-- 液态玻璃预览与实际生效档位 -->
+    <string name="liquid_glass_auto_resolved_note">当前设备实际生效：%1$s</string>
+    <string name="liquid_glass_preview_title">实时材质预览</string>
+    <string name="liquid_glass_preview_subtitle">实时对比通透质感、边缘折射与文字清晰度</string>
+
+    <!-- 首页启停过渡态与空态引导 -->
+    <string name="clash_starting">正在启动…</string>
+    <string name="clash_stopping">正在停止…</string>
+    <string name="clash_starting_hint">正在启动代理服务…</string>
+    <string name="clash_stopping_hint">正在停止代理服务…</string>
+    <string name="tap_to_select_profile">前往导入或选择配置</string>
+
+    <!-- 代理搜索、筛选、测速与节点详情 -->
+    <string name="proxy_search_nodes_hint">搜索节点名称或协议…</string>
+    <string name="proxy_locate_selected">定位当前节点</string>
+    <string name="proxy_selected_node_filtered_out">当前选中节点已被搜索或筛选隐藏</string>
+    <string name="proxy_delay_timeout">超时</string>
+    <string name="proxy_delay_untested">未测速</string>
+    <string name="proxy_cancel_delay_test">取消延迟测试</string>
+    <string name="proxy_delay_test_cancelled">已取消延迟测试</string>
+    <string name="proxy_delay_test_summary">测速完成：%1$d 可用 / %2$d 超时</string>
+    <string name="proxy_group_not_selectable_tip">当前策略组由内核自动选择，不支持手动切换</string>
+    <string name="proxy_hide_unselectable_groups">隐藏不可选组</string>
+    <string name="proxy_hide_timeout_nodes">隐藏超时节点</string>
+    <string name="proxy_all_groups">选择策略组</string>
+    <string name="proxy_groups_count">共 %1$d 个策略组</string>
+    <string name="proxy_node_detail_title">节点详情</string>
+    <string name="proxy_node_detail_message">名称：%1$s\n类型：%2$s\n延迟：%3$s</string>
+    <string name="proxy_copy_node_name">复制名称</string>
+    <string name="proxy_filter_empty">当前筛选条件下无匹配节点</string>
+    <string name="proxy_clear_filters">清除筛选</string>
+    <string name="proxy_go_to_profiles">前往配置</string>
+    <string name="proxy_show_all_groups">显示全部策略组</string>
+
+    <!-- 日志筛选与崩溃页操作 -->
+    <string name="logcat_back_to_latest">回到最新</string>
+    <string name="logcat_clear_filters">清除筛选</string>
+    <string name="logcat_density_comfortable">舒适</string>
+    <string name="logcat_density_compact">紧凑</string>
+    <string name="logcat_empty_filtered">没有符合当前筛选条件的日志</string>
+    <string name="logcat_pause">暂停</string>
+    <string name="logcat_paused_subtitle">已暂停刷新 · 长按任意日志可复制</string>
+    <string name="logcat_resume">继续</string>
+    <string name="logcat_search_hint">搜索日志内容…</string>
+    <string name="crash_restart_app">重启应用</string>
+    <string name="crash_share_logs">分享崩溃日志</string>
+
+    <!-- 通用输入控件与键值编辑器 -->
+    <string name="paste">粘贴</string>
+    <string name="editor_duplicate_key_warning">该键已存在，保存后将替换原有条目</string>
+    <string name="editor_duplicate_key_title">键名重复</string>
+    <string name="editor_duplicate_key_message">键「%1$s」已存在，是否用新值替换原有条目？</string>
+    <string name="editor_replace">替换</string>
 </resources>

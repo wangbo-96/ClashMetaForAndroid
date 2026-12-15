@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_liquid_appearance_title">Внешний вид и отображение</string>
+    <string name="settings_liquid_appearance_subtitle_format">%1$s · %2$s</string>
+    <string name="settings_liquid_mode_light">Светлая тема</string>
+    <string name="settings_liquid_mode_dark">Тёмная тема</string>
+    <string name="settings_liquid_dark_mode_auto">Как в системе</string>
+    <string name="settings_liquid_network_vpn">Режим VPN</string>
+    <string name="settings_liquid_network_proxy">Режим прокси</string>
+    <string name="about_copy_version">Копировать сведения о версии</string>
+    <string name="about_copy_version_hint">Нажмите, чтобы скопировать версию</string>
+    <string name="age_secret_key_hide">Скрыть</string>
+    <string name="age_secret_key_reveal">Показать и изменить</string>
+    <string name="geox_importing_title">Импорт базы Geo</string>
+    <string name="hide_app_icon_confirm_title">Скрыть значок приложения?</string>
+    <string name="hide_app_icon_confirm_message">После скрытия значка наберите *#*#252746382#*#* в приложении «Телефон», чтобы снова открыть Clash Meta. Запомните этот код перед продолжением.</string>
+    <string name="hide_app_icon_confirm_action">Скрыть</string>
+    <string name="hide_system_apps">Скрыть системные приложения</string>
+    <string name="invalid_port_range">Порт должен быть в диапазоне от 0 до 65535</string>
+    <string name="override_section_ports">Порты прокси</string>
+    <string name="override_section_network">Сеть и работа</string>
+    <string name="override_section_external_controller">Внешнее управление</string>
+    <string name="override_section_dns_basic">Настройки DNS</string>
+    <string name="override_section_dns_servers">Серверы DNS</string>
+    <string name="override_section_dns_filter">Fake-IP и резервный фильтр</string>
+</resources>
