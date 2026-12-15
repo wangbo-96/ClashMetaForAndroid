@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,11 +55,8 @@ import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
 import com.github.kr328.clash.design.compose.glass.evaluateCubicBezierY
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
-import com.github.kr328.clash.design.compose.theme.LiquidGlassPalette
-import com.github.kr328.clash.design.compose.theme.LocalAppBackground
 import com.github.kr328.clash.design.compose.theme.LocalContentBackdrop
-import com.github.kr328.clash.design.compose.theme.LocalIsNight
-import com.github.kr328.clash.design.model.AppBackground
+import com.github.kr328.clash.design.compose.theme.LocalLiquidPalette
 import com.github.kr328.clash.design.ui.ToastDuration
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.CancellableContinuation
@@ -276,14 +273,8 @@ fun LiquidToastHost(
 ) {
     val toast = hostState.currentToast ?: return
     val colors = ClashLiquidTheme.colors
-    val isNight = LocalIsNight.current
-    val background = LocalAppBackground.current
-
-    // 默认模式下也使用清透薄荷液态玻璃色板，与底部悬浮导航栏统一
-    val toastPalette = remember(background, isNight) {
-        val effectiveBg = if (background.isCustomVisual) background else AppBackground.MintMist
-        LiquidGlassPalette.from(effectiveBg, isNight)
-    }
+    // 直接复用当前背景主题对应的液态玻璃色板（默认主题自动为无色透明液态玻璃）
+    val toastPalette = LocalLiquidPalette.current
 
     val morphProgress = remember(toast.id) { Animatable(0f) }
     val exitAlpha = remember(toast.id) { Animatable(1f) }
@@ -418,7 +409,7 @@ fun LiquidToastHost(
                 // Child 1: 液态玻璃折射底板（严格按 curW x curH 测量，不裁切外阴影）
                 Box(
                     modifier = Modifier.clashLiquidGlass(
-                        shape = RoundedCornerShape(50),
+                        shape = ContinuousRoundedCornerShape(50),
                         backdrop = backdrop,
                         palette = toastPalette,
                         spec = LiquidGlassSpecs.Toast,

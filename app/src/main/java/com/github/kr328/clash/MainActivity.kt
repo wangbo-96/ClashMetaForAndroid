@@ -233,14 +233,14 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // 密集文字/设置二级页柔光磨砂底膜：叠加在共享静止壁纸之上，零双份壁纸渲染开销
+                // 密集文字/设置二级页中性透明底膜（零模糊）：叠加在共享静止壁纸之上，零双份壁纸渲染开销
                 val textRouteScrim by animateColorAsState(
                     targetValue = when {
                         !isDenseTextRoute -> Color.Transparent
                         background == AppBackground.CustomImage ->
-                            if (isNight) Color(0xA60C1211) else Color(0xA2F6FAF9)
-                        background.isCustomVisual && background != AppBackground.PureMinimal ->
-                            if (isNight) Color(0x2E0A0E0E) else Color(0x38FFFFFF)
+                            if (isNight) Color(0xA60B0E14) else Color(0xA2F4F7FA)
+                        background.isCustomVisual ->
+                            if (isNight) Color(0x2E0B0E14) else Color(0x38FFFFFF)
                         else -> Color.Transparent
                     },
                     animationSpec = tween(durationMillis = 200),

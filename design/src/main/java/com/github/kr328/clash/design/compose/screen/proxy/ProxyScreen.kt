@@ -42,7 +42,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
@@ -77,19 +77,17 @@ import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
 import com.github.kr328.clash.design.compose.theme.LiquidGlassPalette
-import com.github.kr328.clash.design.compose.theme.LocalAppBackground
 import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
 import com.github.kr328.clash.design.compose.theme.LocalLiquidPalette
 import com.github.kr328.clash.design.compose.theme.LocalWallBackdrop
-import com.github.kr328.clash.design.model.AppBackground
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.emptyBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
-private val OfflinePillShape = RoundedCornerShape(10.dp)
+private val OfflinePillShape = ContinuousRoundedCornerShape(10.dp)
 private val HeaderButtonSize = 36.dp
 private val EmbeddedBottomClearance = 96.dp
 private val HeaderToolbarHeight = 56.dp
@@ -110,7 +108,6 @@ fun ProxyScreen(
 ) {
     val colors = ClashLiquidTheme.colors
     val isNight = LocalIsNight.current
-    val background = LocalAppBackground.current
     val themePalette = LocalLiquidPalette.current
     val glassTier = LocalGlassRenderTier.current
     val wallBackdrop = LocalWallBackdrop.current
@@ -124,27 +121,19 @@ fun ProxyScreen(
         emptyBackdrop()
     }
 
-    val chromePalette = remember(background, isNight, themePalette) {
-        if (background.isCustomVisual) {
-            themePalette
-        } else {
-            LiquidGlassPalette.from(AppBackground.PureMinimal, isNight)
-        }
-    }
+    val chromePalette = themePalette
     val headerButtonSpec = remember(isNight) {
         LiquidGlassSpecs.FloatingButton.copy(
-            blurRadius = 18.dp,
-            refractionHeight = 10.dp,
-            refractionAmount = 20.dp,
+            refractionHeight = 11.dp,
+            refractionAmount = 24.dp,
             shadowRadius = 10.dp,
             shadowAlpha = if (isNight) 0.14f else 0.08f,
         )
     }
     val offlinePillSpec = remember(isNight) {
         LiquidGlassSpecs.FloatingButton.copy(
-            blurRadius = 14.dp,
-            refractionHeight = 6.dp,
-            refractionAmount = 12.dp,
+            refractionHeight = 8.dp,
+            refractionAmount = 16.dp,
             shadowRadius = 0.dp,
             shadowAlpha = 0f,
         )

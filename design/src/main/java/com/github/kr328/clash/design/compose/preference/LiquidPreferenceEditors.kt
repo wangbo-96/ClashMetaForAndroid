@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
@@ -80,7 +80,7 @@ suspend fun Context.showLiquidSelectableListDialog(
                 .widthIn(min = 280.dp, max = 420.dp)
                 .fillMaxWidth()
                 .clashLiquidGlass(
-                    shape = RoundedCornerShape(28.dp),
+                    shape = ContinuousRoundedCornerShape(28.dp),
                     backdrop = backdrop,
                     spec = LiquidGlassSpecs.Modal,
                 )
@@ -331,7 +331,7 @@ suspend fun Context.requestLiquidMapEntryInput(
                     onClick = {},
                 )
                 .clashLiquidGlass(
-                    shape = RoundedCornerShape(28.dp),
+                    shape = ContinuousRoundedCornerShape(28.dp),
                     backdrop = backdrop,
                     spec = LiquidGlassSpecs.Modal,
                 )
@@ -351,7 +351,7 @@ suspend fun Context.requestLiquidMapEntryInput(
                 onValueChange = { keyText = it },
                 singleLine = true,
                 label = { Text(text = stringResource(R.string.key)) },
-                shape = RoundedCornerShape(16.dp),
+                shape = ContinuousRoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = colors.primary,
                     unfocusedBorderColor = colors.cardBorder,
@@ -369,7 +369,7 @@ suspend fun Context.requestLiquidMapEntryInput(
                 onValueChange = { valueText = it },
                 singleLine = true,
                 label = { Text(text = stringResource(R.string.value)) },
-                shape = RoundedCornerShape(16.dp),
+                shape = ContinuousRoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = colors.primary,
                     unfocusedBorderColor = colors.cardBorder,
@@ -431,7 +431,7 @@ private fun LiquidEditableListOverlaySurface(
                 onClick = {},
             )
             .clashLiquidGlass(
-                shape = RoundedCornerShape(28.dp),
+                shape = ContinuousRoundedCornerShape(28.dp),
                 backdrop = backdrop,
                 spec = LiquidGlassSpecs.Modal,
             )
@@ -515,7 +515,7 @@ private fun EditableEntryRow(
 ) {
     val colors = ClashLiquidTheme.colors
     LightweightGlassCard(
-        shape = RoundedCornerShape(14.dp),
+        shape = ContinuousRoundedCornerShape(14.dp),
         contentPadding = PaddingValues(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {

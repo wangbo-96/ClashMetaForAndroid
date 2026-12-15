@@ -33,7 +33,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.CircularProgressIndicator
@@ -121,7 +121,7 @@ fun ProvidersScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 LightweightGlassCard(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = ContinuousRoundedCornerShape(18.dp),
                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
                 ) {
                     Text(
@@ -225,7 +225,7 @@ private fun ProviderRowCard(
     }
 
     LightweightGlassCard(
-        shape = RoundedCornerShape(18.dp),
+        shape = ContinuousRoundedCornerShape(18.dp),
         contentPadding = PaddingValues(0.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {

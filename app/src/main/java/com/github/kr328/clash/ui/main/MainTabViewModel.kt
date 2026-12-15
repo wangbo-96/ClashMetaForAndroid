@@ -502,8 +502,6 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
                     refreshProxyTab(forceRebind = false, reloadIfUnchanged = false)
                     refreshHomeNodeSummary()
                 }
-
-                showToast(formatModeSwitchToast(targetMode, online), ToastDuration.Short, null, null)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1278,22 +1276,6 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
             TunnelState.Mode.Global,
             TunnelState.Mode.Rule -> mode
             else -> TunnelState.Mode.Rule
-        }
-    }
-
-    private fun formatModeSwitchToast(targetMode: TunnelState.Mode?, online: Boolean): String {
-        if (targetMode == null) {
-            return appContext.getString(DesignR.string.mode_follow_profile_tips)
-        }
-        val modeLabel = when (targetMode) {
-            TunnelState.Mode.Direct -> appContext.getString(DesignR.string.direct_mode)
-            TunnelState.Mode.Global -> appContext.getString(DesignR.string.global_mode)
-            else -> appContext.getString(DesignR.string.rule_mode)
-        }
-        return if (online) {
-            appContext.getString(DesignR.string.format_mode_switched, modeLabel)
-        } else {
-            appContext.getString(DesignR.string.format_mode_preselected, modeLabel)
         }
     }
 

@@ -64,12 +64,10 @@ import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
 import com.github.kr328.clash.design.compose.theme.LiquidGlassPalette
-import com.github.kr328.clash.design.compose.theme.LocalAppBackground
 import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
 import com.github.kr328.clash.design.compose.theme.LocalLiquidPalette
 import com.github.kr328.clash.design.compose.theme.LocalWallBackdrop
-import com.github.kr328.clash.design.model.AppBackground
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.emptyBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -97,7 +95,6 @@ fun ProfilesScreen(
     val modalHostState = LocalLiquidModalHostState.current
     val colors = ClashLiquidTheme.colors
     val isNight = LocalIsNight.current
-    val background = LocalAppBackground.current
     val themePalette = LocalLiquidPalette.current
     val glassTier = LocalGlassRenderTier.current
     val wallBackdrop = LocalWallBackdrop.current
@@ -111,18 +108,11 @@ fun ProfilesScreen(
         emptyBackdrop()
     }
 
-    val chromePalette = remember(background, isNight, themePalette) {
-        if (background.isCustomVisual) {
-            themePalette
-        } else {
-            LiquidGlassPalette.from(AppBackground.PureMinimal, isNight)
-        }
-    }
+    val chromePalette = themePalette
     val headerButtonSpec = remember(isNight) {
         LiquidGlassSpecs.FloatingButton.copy(
-            blurRadius = 18.dp,
-            refractionHeight = 10.dp,
-            refractionAmount = 20.dp,
+            refractionHeight = 11.dp,
+            refractionAmount = 24.dp,
             shadowRadius = 10.dp,
             shadowAlpha = if (isNight) 0.14f else 0.08f,
         )

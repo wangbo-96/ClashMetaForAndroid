@@ -20,7 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.buildIosContinuousRoundedRectPath
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,8 +68,8 @@ import kotlin.math.max
 import kotlin.math.min
 
 private val ProfileCardCornerRadius = 20.dp
-private val ProfileCardShape = RoundedCornerShape(ProfileCardCornerRadius)
-private val ActivePillShape = RoundedCornerShape(10.dp)
+private val ProfileCardShape = ContinuousRoundedCornerShape(ProfileCardCornerRadius)
+private val ActivePillShape = ContinuousRoundedCornerShape(10.dp)
 
 /**
  * 120Hz 轻量液态玻璃配置卡片（严守零逐项 `drawBackdrop`/AGSL `lens` 红线）：
@@ -130,9 +131,15 @@ fun ProfileCardItem(
                 val w = size.width.coerceAtLeast(1f)
                 val h = size.height.coerceAtLeast(1f)
                 val radiusPx = ProfileCardCornerRadius.toPx()
-                val corner = CornerRadius(radiusPx, radiusPx)
                 val cardClipPath = Path().apply {
-                    addRoundRect(RoundRect(0f, 0f, w, h, corner))
+                    buildIosContinuousRoundedRectPath(
+                        outPath = this,
+                        left = 0f,
+                        top = 0f,
+                        right = w,
+                        bottom = h,
+                        topLeftRadius = radiusPx,
+                    )
                 }
 
                 // 轻量晶透液态玻璃材质缓存（对应原 SoftGlassDrawable + ActiveCardHighlightDrawable）
@@ -147,27 +154,20 @@ fun ProfileCardItem(
                     center = Offset(w * 0.18f, min(h * 0.22f, 28.dp.toPx())),
                     radius = max(w * 0.58f, h * 0.55f).coerceAtLeast(1f),
                 )
-                val domeHeight = min(h * 0.42f, 40.dp.toPx())
+                val domeHeight = min(h * 0.22f, 14.dp.toPx())
                 val domeInsetX = min(6.dp.toPx(), w * 0.08f)
-                val domeTop = 1.2.dp.toPx()
+                val domeTop = 1.dp.toPx()
                 val domeBottom = (domeTop + domeHeight).coerceAtMost(h)
-                val domeCorner = min(domeHeight * 0.5f, 16.dp.toPx())
+                val domeCorner = min(domeHeight * 0.5f, 8.dp.toPx())
                 val domeBrush = Brush.verticalGradient(
                     colors = listOf(
                         palette.domeGlossTop.copy(
-                            alpha = (palette.domeGlossTop.alpha * if (isNight) 0.85f else 0.92f).coerceIn(0f, 1f),
+                            alpha = (palette.domeGlossTop.alpha * if (isNight) 0.50f else 0.36f).coerceIn(0f, 1f),
                         ),
                         Color.Transparent,
                     ),
                     startY = domeTop,
                     endY = domeBottom.coerceAtLeast(domeTop + 1f),
-                )
-                val causticBrush = Brush.linearGradient(
-                    0f to Color.Transparent,
-                    0.62f to palette.causticMid,
-                    1f to palette.causticBottom,
-                    start = Offset.Zero,
-                    end = Offset(w, h),
                 )
                 val baseRimBrush = Brush.linearGradient(
                     0f to palette.rimTop,
@@ -177,45 +177,122 @@ fun ProfileCardItem(
                     end = Offset(w, h),
                 )
 
-                // 激活态主题色聚焦流光与菲涅尔高亮描边
+                // 激活态聚焦流光与菲涅尔高亮描边（默认透明液态模式下使用清透白银亮光，避免灰暗沉闷）
                 val accent = colors.primary
+                val isClearDefault = colors.isClearLiquidDefault
                 val brightAccent = lerp(accent, Color.White, if (isNight) 0.36f else 0.24f)
-                val activeWashBrush = Brush.linearGradient(
-                    0f to brightAccent.copy(alpha = (if (isNight) 38f else 26f) / 255f),
-                    0.52f to accent.copy(alpha = (if (isNight) 18f else 10f) / 255f),
-                    1f to brightAccent.copy(alpha = (if (isNight) 30f else 18f) / 255f),
-                    start = Offset.Zero,
-                    end = Offset(w, h),
-                )
-                val activeSpotBrush = Brush.radialGradient(
-                    colors = listOf(
-                        brightAccent.copy(alpha = (if (isNight) 46f else 28f) / 255f),
-                        Color.Transparent,
-                    ),
-                    center = Offset(w * 0.16f, h * 0.24f),
-                    radius = max(w * 0.52f, h * 0.95f).coerceAtLeast(1f),
-                )
-                val activeInnerGlowColor = brightAccent.copy(alpha = (if (isNight) 52f else 28f) / 255f)
-                val activeOuterRimBrush = Brush.linearGradient(
-                    0f to lerp(accent, Color.White, if (isNight) 0.50f else 0.32f)
-                        .copy(alpha = (if (isNight) 224f else 178f) / 255f),
-                    0.5f to accent.copy(alpha = (if (isNight) 138f else 112f) / 255f),
-                    1f to lerp(accent, Color.White, if (isNight) 0.36f else 0.22f)
-                        .copy(alpha = (if (isNight) 198f else 156f) / 255f),
-                    start = Offset.Zero,
-                    end = Offset(w, h),
-                )
+                val activeWashBrush = if (isClearDefault && !isNight) {
+                    Brush.linearGradient(
+                        0f to Color.White.copy(alpha = 112f / 255f),
+                        0.52f to Color(0xFFE2E8F0).copy(alpha = 46f / 255f),
+                        1f to Color.White.copy(alpha = 88f / 255f),
+                        start = Offset.Zero,
+                        end = Offset(w, h),
+                    )
+                } else {
+                    Brush.linearGradient(
+                        0f to brightAccent.copy(alpha = (if (isNight) 38f else 26f) / 255f),
+                        0.52f to accent.copy(alpha = (if (isNight) 18f else 10f) / 255f),
+                        1f to brightAccent.copy(alpha = (if (isNight) 30f else 18f) / 255f),
+                        start = Offset.Zero,
+                        end = Offset(w, h),
+                    )
+                }
+                val activeSpotBrush = if (isClearDefault && !isNight) {
+                    Brush.radialGradient(
+                        colors = listOf(Color.White.copy(alpha = 128f / 255f), Color.Transparent),
+                        center = Offset(w * 0.16f, h * 0.24f),
+                        radius = max(w * 0.52f, h * 0.95f).coerceAtLeast(1f),
+                    )
+                } else {
+                    Brush.radialGradient(
+                        colors = listOf(
+                            brightAccent.copy(alpha = (if (isNight) 46f else 28f) / 255f),
+                            Color.Transparent,
+                        ),
+                        center = Offset(w * 0.16f, h * 0.24f),
+                        radius = max(w * 0.52f, h * 0.95f).coerceAtLeast(1f),
+                    )
+                }
+                val activeInnerGlowColor = if (isClearDefault && !isNight) {
+                    Color.White.copy(alpha = 72f / 255f)
+                } else {
+                    brightAccent.copy(alpha = (if (isNight) 38f else 22f) / 255f)
+                }
+                val activeOuterRimBrush = if (isClearDefault && !isNight) {
+                    Brush.linearGradient(
+                        0f to Color.White.copy(alpha = 160f / 255f),
+                        0.5f to Color(0xFF475569).copy(alpha = 84f / 255f),
+                        1f to Color.White.copy(alpha = 132f / 255f),
+                        start = Offset.Zero,
+                        end = Offset(w, h),
+                    )
+                } else {
+                    Brush.linearGradient(
+                        0f to lerp(accent, Color.White, if (isNight) 0.50f else 0.32f)
+                            .copy(alpha = (if (isNight) 150f else 132f) / 255f),
+                        0.5f to accent.copy(alpha = (if (isNight) 96f else 82f) / 255f),
+                        1f to lerp(accent, Color.White, if (isNight) 0.36f else 0.22f)
+                            .copy(alpha = (if (isNight) 128f else 112f) / 255f),
+                        start = Offset.Zero,
+                        end = Offset(w, h),
+                    )
+                }
 
                 // 默认/纯简/关闭玻璃模式下的克制现代卡片配色
                 val defaultActiveFill = lerp(colors.surface, accent, if (isNight) 0.11f else 0.05f)
                 val defaultActiveBorder = if (isNight) lerp(accent, Color.White, 0.18f) else accent
 
-                val strokeBasePx = 1.dp.toPx()
-                val strokeActivePx = 1.45.dp.toPx()
-                val innerGlowInsetPx = 1.9.dp.toPx()
-                val innerGlowStrokePx = 3.2.dp.toPx()
-                val causticStrokePx = 2.0.dp.toPx()
+                val strokeBasePx = 0.65.dp.toPx()
+                val strokeActivePx = 0.85.dp.toPx()
+                val innerGlowInsetPx = 1.2.dp.toPx()
+                val innerGlowStrokePx = 1.2.dp.toPx()
                 val focusStrokePx = 2.dp.toPx()
+
+                // 预构建 iOS 连续曲率描边路径，确保底框、激活高亮边与焦点框与卡片裁剪完全贴合
+                val innerGlowPath = Path().apply {
+                    buildIosContinuousRoundedRectPath(
+                        outPath = this,
+                        left = innerGlowInsetPx,
+                        top = innerGlowInsetPx,
+                        right = (w - innerGlowInsetPx).coerceAtLeast(innerGlowInsetPx + 1f),
+                        bottom = (h - innerGlowInsetPx).coerceAtLeast(innerGlowInsetPx + 1f),
+                        topLeftRadius = (radiusPx - innerGlowInsetPx).coerceAtLeast(2f),
+                    )
+                }
+                val baseRimPath = Path().apply {
+                    val half = strokeBasePx * 0.5f
+                    buildIosContinuousRoundedRectPath(
+                        outPath = this,
+                        left = half,
+                        top = half,
+                        right = (w - half).coerceAtLeast(half + 1f),
+                        bottom = (h - half).coerceAtLeast(half + 1f),
+                        topLeftRadius = (radiusPx - half).coerceAtLeast(2f),
+                    )
+                }
+                val activeRimPath = Path().apply {
+                    val half = strokeActivePx * 0.5f
+                    buildIosContinuousRoundedRectPath(
+                        outPath = this,
+                        left = half,
+                        top = half,
+                        right = (w - half).coerceAtLeast(half + 1f),
+                        bottom = (h - half).coerceAtLeast(half + 1f),
+                        topLeftRadius = (radiusPx - half).coerceAtLeast(2f),
+                    )
+                }
+                val focusRimPath = Path().apply {
+                    val half = focusStrokePx * 0.5f
+                    buildIosContinuousRoundedRectPath(
+                        outPath = this,
+                        left = half,
+                        top = half,
+                        right = (w - half).coerceAtLeast(half + 1f),
+                        bottom = (h - half).coerceAtLeast(half + 1f),
+                        topLeftRadius = (radiusPx - half).coerceAtLeast(2f),
+                    )
+                }
 
                 onDrawBehind {
                     val t = activeProgress.coerceIn(0f, 1f)
@@ -232,49 +309,29 @@ fun ProfileCardItem(
                                     cornerRadius = CornerRadius(domeCorner, domeCorner),
                                 )
                             }
-                            drawRoundRect(
-                                brush = causticBrush,
-                                cornerRadius = corner,
-                                style = Stroke(width = causticStrokePx),
-                            )
 
                             if (t > 0.001f) {
                                 drawRect(brush = activeWashBrush, alpha = t)
                                 drawRect(brush = activeSpotBrush, alpha = t)
-                                val innerRadius = (radiusPx - innerGlowInsetPx).coerceAtLeast(2f)
-                                drawRoundRect(
+                                drawPath(
+                                    path = innerGlowPath,
                                     color = activeInnerGlowColor,
-                                    topLeft = Offset(innerGlowInsetPx, innerGlowInsetPx),
-                                    size = Size(
-                                        (w - innerGlowInsetPx * 2f).coerceAtLeast(1f),
-                                        (h - innerGlowInsetPx * 2f).coerceAtLeast(1f),
-                                    ),
-                                    cornerRadius = CornerRadius(innerRadius, innerRadius),
                                     alpha = t,
                                     style = Stroke(width = innerGlowStrokePx),
                                 )
                             }
                         }
 
-                        val baseHalf = strokeBasePx * 0.5f
-                        drawRoundRect(
+                        drawPath(
+                            path = baseRimPath,
                             brush = baseRimBrush,
-                            topLeft = Offset(baseHalf, baseHalf),
-                            size = Size((w - strokeBasePx).coerceAtLeast(1f), (h - strokeBasePx).coerceAtLeast(1f)),
-                            cornerRadius = corner,
                             alpha = (1f - t * 0.55f).coerceIn(0f, 1f),
                             style = Stroke(width = strokeBasePx),
                         )
                         if (t > 0.001f) {
-                            val activeHalf = strokeActivePx * 0.5f
-                            drawRoundRect(
+                            drawPath(
+                                path = activeRimPath,
                                 brush = activeOuterRimBrush,
-                                topLeft = Offset(activeHalf, activeHalf),
-                                size = Size(
-                                    (w - strokeActivePx).coerceAtLeast(1f),
-                                    (h - strokeActivePx).coerceAtLeast(1f),
-                                ),
-                                cornerRadius = corner,
                                 alpha = t,
                                 style = Stroke(width = strokeActivePx),
                             )
@@ -283,34 +340,22 @@ fun ProfileCardItem(
                         val fillColor = lerp(colors.surface, defaultActiveFill, t)
                         val borderColor = lerp(colors.cardBorder, defaultActiveBorder, t)
                         val borderWidth = strokeBasePx + (strokeActivePx - strokeBasePx) * t
-                        val half = borderWidth * 0.5f
 
-                        drawRoundRect(
+                        drawPath(
+                            path = cardClipPath,
                             color = fillColor,
-                            cornerRadius = corner,
                         )
-                        drawRoundRect(
+                        drawPath(
+                            path = if (t >= 0.5f) activeRimPath else baseRimPath,
                             color = borderColor,
-                            topLeft = Offset(half, half),
-                            size = Size(
-                                (w - borderWidth).coerceAtLeast(1f),
-                                (h - borderWidth).coerceAtLeast(1f),
-                            ),
-                            cornerRadius = corner,
                             style = Stroke(width = borderWidth),
                         )
                     }
 
                     if (focused) {
-                        val halfFocus = focusStrokePx * 0.5f
-                        drawRoundRect(
+                        drawPath(
+                            path = focusRimPath,
                             color = accent.copy(alpha = 0.72f),
-                            topLeft = Offset(halfFocus, halfFocus),
-                            size = Size(
-                                (w - focusStrokePx).coerceAtLeast(1f),
-                                (h - focusStrokePx).coerceAtLeast(1f),
-                            ),
-                            cornerRadius = corner,
                             style = Stroke(width = focusStrokePx),
                         )
                     }
@@ -406,6 +451,8 @@ private fun ProfileStatusSquircleBadge(active: Boolean) {
 
     val colors = ClashLiquidTheme.colors
     val isNight = LocalIsNight.current
+    val isClearHighlight = ClashLiquidTheme.isClearGlassHighlight
+    val checkmarkTint = if (isClearHighlight && !isNight) colors.textPrimary else colors.onHero
 
     Box(
         modifier = Modifier
@@ -432,12 +479,29 @@ private fun ProfileStatusSquircleBadge(active: Boolean) {
                     )
                 }
 
-                val topTint = lerp(colors.heroStart, Color.White, if (isNight) 0.14f else 0.08f)
-                val bodyBrush = Brush.linearGradient(
-                    colors = listOf(topTint, colors.heroEnd),
-                    start = Offset.Zero,
-                    end = Offset(w, h),
-                )
+                val bodyBrush = if (isClearHighlight) {
+                    // 默认透明液态主题：激活态勾选徽章使用高通透银白冰晶玻璃，与整页无色液态统一
+                    if (isNight) {
+                        Brush.verticalGradient(
+                            0f to Color(0xFFF1F5F9).copy(alpha = 0.36f),
+                            0.55f to Color(0xFF94A3B8).copy(alpha = 0.22f),
+                            1f to Color(0xFFE2E8F0).copy(alpha = 0.30f),
+                        )
+                    } else {
+                        Brush.verticalGradient(
+                            0f to Color.White.copy(alpha = 0.92f),
+                            0.55f to Color(0xFFDDE5F0).copy(alpha = 0.76f),
+                            1f to Color.White.copy(alpha = 0.86f),
+                        )
+                    }
+                } else {
+                    val topTint = lerp(colors.heroStart, Color.White, if (isNight) 0.14f else 0.08f)
+                    Brush.linearGradient(
+                        colors = listOf(topTint, colors.heroEnd),
+                        start = Offset.Zero,
+                        end = Offset(w, h),
+                    )
+                }
                 val spotBrush = Brush.radialGradient(
                     colors = listOf(
                         Color.White.copy(alpha = (if (isNight) 68f else 88f) / 255f),
@@ -457,13 +521,23 @@ private fun ProfileStatusSquircleBadge(active: Boolean) {
                     startY = domeTop,
                     endY = domeBottom.coerceAtLeast(domeTop + 1f),
                 )
-                val rimBrush = Brush.linearGradient(
-                    0f to Color.White.copy(alpha = 215f / 255f),
-                    0.52f to Color.White.copy(alpha = 70f / 255f),
-                    1f to Color.White.copy(alpha = 156f / 255f),
-                    start = Offset.Zero,
-                    end = Offset(w, h),
-                )
+                val rimBrush = if (isClearHighlight && !isNight) {
+                    Brush.linearGradient(
+                        0f to Color.White.copy(alpha = 250f / 255f),
+                        0.52f to Color(0xFF475569).copy(alpha = 96f / 255f),
+                        1f to Color.White.copy(alpha = 230f / 255f),
+                        start = Offset.Zero,
+                        end = Offset(w, h),
+                    )
+                } else {
+                    Brush.linearGradient(
+                        0f to Color.White.copy(alpha = 215f / 255f),
+                        0.52f to Color.White.copy(alpha = 70f / 255f),
+                        1f to Color.White.copy(alpha = 156f / 255f),
+                        start = Offset.Zero,
+                        end = Offset(w, h),
+                    )
+                }
 
                 onDrawBehind {
                     clipPath(badgePath) {
@@ -491,7 +565,7 @@ private fun ProfileStatusSquircleBadge(active: Boolean) {
         Icon(
             painter = painterResource(R.drawable.ic_ios_checkmark),
             contentDescription = null,
-            tint = colors.onPrimary,
+            tint = checkmarkTint,
             modifier = Modifier.size(18.dp),
         )
     }
@@ -504,9 +578,19 @@ private fun ProfileStatusSquircleBadge(active: Boolean) {
 private fun ProfileActivePill() {
     val colors = ClashLiquidTheme.colors
     val isNight = LocalIsNight.current
-    val pillTint = if (isNight) lerp(colors.primary, Color.White, 0.14f) else colors.primary
-    val fillColor = pillTint.copy(alpha = (if (isNight) 62f else 36f) / 255f)
-    val borderColor = pillTint.copy(alpha = (if (isNight) 120f else 72f) / 255f)
+    val isClearHighlight = ClashLiquidTheme.isClearGlassHighlight
+    val fillColor = if (isClearHighlight) {
+        if (isNight) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.72f)
+    } else {
+        val pillTint = if (isNight) lerp(colors.primary, Color.White, 0.14f) else colors.primary
+        pillTint.copy(alpha = (if (isNight) 62f else 36f) / 255f)
+    }
+    val borderColor = if (isClearHighlight) {
+        if (isNight) Color.White.copy(alpha = 0.36f) else Color(0xFF475569).copy(alpha = 0.28f)
+    } else {
+        val pillTint = if (isNight) lerp(colors.primary, Color.White, 0.14f) else colors.primary
+        pillTint.copy(alpha = (if (isNight) 120f else 72f) / 255f)
+    }
 
     Box(
         modifier = Modifier
@@ -600,7 +684,7 @@ private fun ProfileCardMenuButton(
                         val bottomColor = if (active) {
                             lerp(Color.White, accent, 0.12f).copy(alpha = 124f / 255f)
                         } else {
-                            Color(0xFFF4F8F7).copy(alpha = 114f / 255f)
+                            Color(0xFFF3F6FA).copy(alpha = 114f / 255f)
                         }
                         Brush.verticalGradient(
                             colors = listOf(Color.White.copy(alpha = 176f / 255f), bottomColor),

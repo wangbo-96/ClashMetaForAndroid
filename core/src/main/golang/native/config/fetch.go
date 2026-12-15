@@ -2,13 +2,16 @@ package config
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	U "net/url"
 	"os"
 	P "path"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -31,11 +34,14 @@ type Status struct {
 	SubTotal          *int64   `json:"subTotal,omitempty"`
 	SubExpire         *int64   `json:"subExpire,omitempty"`
 	SubUpdateInterval *int64   `json:"subUpdateInterval,omitempty"`
+	SubName           *string  `json:"subName,omitempty"`
 }
 
 type fetchHeader struct {
 	SubscriptionUserInfo  string
 	ProfileUpdateInterval string
+	ProfileTitle          string
+	ContentDisposition    string
 }
 
 func openUrl(ctx context.Context, url string) (io.ReadCloser, fetchHeader, error) {
@@ -48,6 +54,8 @@ func openUrl(ctx context.Context, url string) (io.ReadCloser, fetchHeader, error
 	return response.Body, fetchHeader{
 		SubscriptionUserInfo:  response.Header.Get("subscription-userinfo"),
 		ProfileUpdateInterval: response.Header.Get("profile-update-interval"),
+		ProfileTitle:          response.Header.Get("profile-title"),
+		ContentDisposition:    response.Header.Get("content-disposition"),
 	}, nil
 }
 
@@ -117,10 +125,112 @@ func parseProfileUpdateInterval(value string) (int64, bool) {
 	return int64(interval / time.Millisecond), true
 }
 
-func reportSubscriptionInfo(header fetchHeader, reportStatus func(string)) {
+// sanitizeSubscriptionName 清理订阅名称中的空白与换行，并限制最大长度
+func sanitizeSubscriptionName(raw string) string {
+	cleaned := strings.TrimSpace(raw)
+	cleaned = strings.ReplaceAll(cleaned, "\r", " ")
+	cleaned = strings.ReplaceAll(cleaned, "\n", " ")
+	cleaned = strings.TrimSpace(cleaned)
+	if cleaned == "" {
+		return ""
+	}
+
+	runes := []rune(cleaned)
+	if len(runes) > 100 {
+		return strings.TrimSpace(string(runes[:100]))
+	}
+	return cleaned
+}
+
+// decodeProfileTitle 解析 profile-title 响应头（支持 base64: 前缀及 URL 编码）
+func decodeProfileTitle(value string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return ""
+	}
+
+	if len(trimmed) >= 7 && strings.EqualFold(trimmed[:7], "base64:") {
+		encoded := strings.TrimSpace(trimmed[7:])
+		decoded, err := base64.StdEncoding.DecodeString(encoded)
+		if err != nil {
+			decoded, err = base64.RawStdEncoding.DecodeString(encoded)
+		}
+		if err == nil {
+			return sanitizeSubscriptionName(string(decoded))
+		}
+	}
+
+	if strings.Contains(trimmed, "%") {
+		if unescaped, err := U.QueryUnescape(trimmed); err == nil {
+			return sanitizeSubscriptionName(unescaped)
+		}
+	}
+
+	return sanitizeSubscriptionName(trimmed)
+}
+
+// extractNameFromContentDisposition 从 Content-Disposition 响应头提取并清理文件名
+func extractNameFromContentDisposition(value string) string {
+	if strings.TrimSpace(value) == "" {
+		return ""
+	}
+
+	_, params, err := mime.ParseMediaType(value)
+	if err != nil {
+		return ""
+	}
+
+	filename := strings.TrimSpace(params["filename"])
+	if filename == "" {
+		return ""
+	}
+
+	base := filepath.Base(filename)
+	ext := filepath.Ext(base)
+	switch strings.ToLower(ext) {
+	case ".yaml", ".yml", ".txt", ".conf", ".json":
+		base = strings.TrimSuffix(base, ext)
+	}
+
+	name := sanitizeSubscriptionName(base)
+	switch strings.ToLower(name) {
+	case "", "config", "clash", "profile", "sub", "subscription", "download":
+		return ""
+	default:
+		return name
+	}
+}
+
+// extractSubscriptionName 按优先级从响应头与订阅 URL 中提取机场名称
+func extractSubscriptionName(header fetchHeader, rawURL *U.URL) string {
+	if name := decodeProfileTitle(header.ProfileTitle); name != "" {
+		return name
+	}
+
+	if name := extractNameFromContentDisposition(header.ContentDisposition); name != "" {
+		return name
+	}
+
+	if rawURL != nil {
+		if name := sanitizeSubscriptionName(rawURL.Fragment); name != "" {
+			return name
+		}
+		query := rawURL.Query()
+		for _, key := range []string{"remarks", "remark", "name", "title"} {
+			if name := sanitizeSubscriptionName(query.Get(key)); name != "" {
+				return name
+			}
+		}
+	}
+
+	return ""
+}
+
+func reportSubscriptionInfo(header fetchHeader, rawURL *U.URL, reportStatus func(string)) {
 	userinfo := header.SubscriptionUserInfo
 	updateIntervalHeader := header.ProfileUpdateInterval
-	if userinfo == "" && updateIntervalHeader == "" {
+	subName := extractSubscriptionName(header, rawURL)
+	if userinfo == "" && updateIntervalHeader == "" && subName == "" {
 		return
 	}
 
@@ -142,6 +252,10 @@ func reportSubscriptionInfo(header fetchHeader, reportStatus func(string)) {
 
 	if interval, ok := parseProfileUpdateInterval(updateIntervalHeader); ok {
 		status.SubUpdateInterval = &interval
+	}
+
+	if subName != "" {
+		status.SubName = &subName
 	}
 
 	bytes, _ := json.Marshal(&status)
@@ -176,7 +290,7 @@ func FetchAndValid(
 			return err
 		}
 
-		reportSubscriptionInfo(header, reportStatus)
+		reportSubscriptionInfo(header, url, reportStatus)
 	}
 
 	defer runtime.GC()

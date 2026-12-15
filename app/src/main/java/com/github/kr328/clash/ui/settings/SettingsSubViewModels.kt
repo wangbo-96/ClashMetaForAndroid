@@ -30,7 +30,6 @@ import com.github.kr328.clash.design.compose.screen.background.BackgroundSetting
 import com.github.kr328.clash.design.compose.screen.background.ImageCropState
 import com.github.kr328.clash.design.compose.screen.preference.MetaFeatureGeoImportType
 import com.github.kr328.clash.design.compose.screen.preference.requestResetOverrideConfirm
-import com.github.kr328.clash.design.model.AppAccent
 import com.github.kr328.clash.design.model.AppBackground
 import com.github.kr328.clash.design.model.AppInfo
 import com.github.kr328.clash.design.model.AppInfoSort
@@ -376,15 +375,6 @@ class BackgroundSettingsViewModel(application: Application) : AndroidViewModel(a
         refreshState()
     }
 
-    fun selectCustomAccent(accent: AppAccent) {
-        if (AppBackgroundManager.getEffectiveBackground(appContext, uiStore) != AppBackground.CustomImage) {
-            return
-        }
-        uiStore.customImageAccent = accent
-        AppBackgroundManager.selectBackground(appContext, AppBackground.CustomImage)
-        refreshState()
-    }
-
     fun selectGlassTier(tier: GlassRenderTier) {
         uiStore.liquidGlassTier = tier
         AppBackgroundManager.notifyAppearanceChanged()
@@ -394,7 +384,6 @@ class BackgroundSettingsViewModel(application: Application) : AndroidViewModel(a
     private fun captureState(): BackgroundSettingsUiState {
         return BackgroundSettingsUiState(
             activeBackground = AppBackgroundManager.getEffectiveBackground(appContext, uiStore),
-            effectiveAccent = AppBackgroundManager.getEffectiveAccent(appContext, uiStore),
             hasCustomImage = AppBackgroundManager.hasCustomImage(appContext),
             backgroundVersion = uiStore.appBackgroundVersion,
             selectedGlassTier = uiStore.liquidGlassTier,

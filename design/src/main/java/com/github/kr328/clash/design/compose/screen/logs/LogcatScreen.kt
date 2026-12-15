@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -144,7 +144,7 @@ fun LogcatScreen(
             if (entries.isEmpty()) {
                 item(key = "logcat_empty") {
                     LightweightGlassCard(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = ContinuousRoundedCornerShape(18.dp),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 24.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -221,7 +221,7 @@ private fun LogcatMessageCard(
 ) {
     val context = LocalContext.current
     val colors = ClashLiquidTheme.colors
-    val cardShape = RoundedCornerShape(16.dp)
+    val cardShape = ContinuousRoundedCornerShape(16.dp)
     val levelColor = resolveLogLevelColor(entry.message.level)
     val formattedTime = remember(entry.sequenceId, entry.message.time) {
         entry.message.time.format(context, includeDate = false, includeTime = true)
@@ -248,7 +248,7 @@ private fun LogcatMessageCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(ContinuousRoundedCornerShape(6.dp))
                         .background(levelColor.copy(alpha = 0.14f))
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {

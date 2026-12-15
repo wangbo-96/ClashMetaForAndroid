@@ -7,7 +7,6 @@ import com.github.kr328.clash.common.store.Store
 import com.github.kr328.clash.common.store.asStoreProvider
 import com.github.kr328.clash.core.model.ProxySort
 import com.github.kr328.clash.design.compose.glass.GlassRenderTier
-import com.github.kr328.clash.design.model.AppAccent
 import com.github.kr328.clash.design.model.AppBackground
 import com.github.kr328.clash.design.model.AppInfoSort
 import com.github.kr328.clash.design.model.DarkMode
@@ -99,7 +98,7 @@ class UiStore(context: Context) {
         defaultValue = 0,
     )
 
-    // 全局背景预设类型（默认 / 内置预设 / 相册图片）
+    // 全局背景类型（默认 / 相册图片）
     var appBackground: AppBackground by store.enum(
         key = "app_background",
         defaultValue = AppBackground.Default,
@@ -112,14 +111,7 @@ class UiStore(context: Context) {
         defaultValue = 0L,
     )
 
-    // 从自定义相册照片自动提取的莫奈联动主题强调色
-    var customImageAccent: AppAccent by store.enum(
-        key = "custom_image_accent",
-        defaultValue = AppAccent.Mint,
-        values = AppAccent.values(),
-    )
-
-    // 液态玻璃渲染档位（自动 / 完整折射 / 轻量模糊 / 柔光磨砂 / 关闭）
+    // 液态玻璃渲染档位（自动 / 完整折射 / 轻量透明 / 关闭）
     var liquidGlassTier: GlassRenderTier by store.enum(
         key = "liquid_glass_tier",
         defaultValue = GlassRenderTier.Auto,

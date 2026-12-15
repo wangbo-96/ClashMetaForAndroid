@@ -931,7 +931,6 @@ fun ClashNavHost(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                     )
                 },
-                onSelectCustomAccent = vm::selectCustomAccent,
                 onSelectGlassTier = vm::selectGlassTier,
             )
         }

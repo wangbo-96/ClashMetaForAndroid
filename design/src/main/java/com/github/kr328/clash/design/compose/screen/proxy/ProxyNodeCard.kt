@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -55,7 +55,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.kr328.clash.design.compose.glass.GlassRenderTier
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
-import com.github.kr328.clash.design.compose.theme.LiquidGlassPalette
 import com.github.kr328.clash.design.compose.theme.LocalAppBackground
 import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
@@ -112,38 +111,12 @@ private val MetricsGrid3 = ProxyCardMetrics(
     minHeight = 44.dp,
 )
 
-private val ProxyCardShape = RoundedCornerShape(14.dp)
-private val DelayPillShape = RoundedCornerShape(50)
-
-private val DefaultUnselectedLightPalette = LiquidGlassPalette(
-    fillTop = Color(0xF2FFFFFF),
-    fillMid = Color(0xE8F8FCFB),
-    fillBottom = Color(0xF0FDFFFE),
-    domeGlossTop = Color(0xBEFFFFFF),
-    ambientSpot = Color(0x5FFFFFFF),
-    causticMid = Color(0x2894C4BC),
-    causticBottom = Color(0x96FFFFFF),
-    rimTop = Color(0xFFFFFFFF),
-    rimMid = Color(0xB0D0DEDB),
-    rimBottom = Color(0xE1FFFFFF),
-)
-
-private val DefaultUnselectedDarkPalette = LiquidGlassPalette(
-    fillTop = Color(0xE41C2A28),
-    fillMid = Color(0xE0141F1D),
-    fillBottom = Color(0xE8182422),
-    domeGlossTop = Color(0x28FFFFFF),
-    ambientSpot = Color(0x1A5EEAD4),
-    causticMid = Color(0x205EEAD4),
-    causticBottom = Color(0x34FFFFFF),
-    rimTop = Color(0x6CFFFFFF),
-    rimMid = Color(0x2E5EA098),
-    rimBottom = Color(0x4EFFFFFF),
-)
+private val ProxyCardShape = ContinuousRoundedCornerShape(14.dp)
+private val DelayPillShape = ContinuousRoundedCornerShape(50)
 
 /**
  * 120Hz 高性能代理节点卡片（Liquid Glass 8×2 极细小字号紧凑布局）：
- * - **严禁使用 `drawBackdrop` / AGSL `lens` / 离屏 `RenderNode`**，纯 `drawWithCache` 绘制清透玻璃与选中态宝石光泽；
+ * - **严禁使用 `drawBackdrop` / AGSL `lens` / 离屏 `RenderNode`**，纯 `drawWithCache` 绘制清透玻璃与选中态高亮光泽；
  * - 第一行全宽单行节点名，第二行左下协议类型 + 右下语义延迟胶囊，永不重叠；
  * - 支持 180ms 选中态平滑过渡、按压微缩反馈与 Android TV D-Pad `focusable()`。
  */
@@ -160,6 +133,7 @@ internal fun ProxyNodeCard(
     val background = LocalAppBackground.current
     val glassTier = LocalGlassRenderTier.current
     val themePalette = LocalLiquidPalette.current
+    val isClearHighlight = ClashLiquidTheme.isClearGlassHighlight
 
     val metrics = when (proxyLine) {
         1 -> MetricsGrid1
@@ -168,11 +142,7 @@ internal fun ProxyNodeCard(
     }
 
     val useGlassLook = glassTier != GlassRenderTier.Off && !colors.isAmoledPureBlack
-    val unselectedPalette = when {
-        background.isCustomVisual -> themePalette
-        isNight -> DefaultUnselectedDarkPalette
-        else -> DefaultUnselectedLightPalette
-    }
+    val unselectedPalette = themePalette
 
     val selectedProgress by animateFloatAsState(
         targetValue = if (node.selected) 1f else 0f,
@@ -189,8 +159,18 @@ internal fun ProxyNodeCard(
         label = "proxy_node_press_scale",
     )
 
-    val titleColor = lerp(colors.textPrimary, colors.onPrimary, selectedProgress)
-    val subtitleColor = lerp(colors.textSecondary, colors.onPrimary.copy(alpha = 0.855f), selectedProgress)
+    val selectedTitleColor = when {
+        isClearHighlight && !isNight -> colors.textPrimary
+        isClearHighlight -> Color.White
+        else -> colors.onHero
+    }
+    val selectedSubtitleColor = when {
+        isClearHighlight && !isNight -> lerp(colors.textSecondary, colors.textPrimary, 0.35f)
+        isClearHighlight -> Color.White.copy(alpha = 0.86f)
+        else -> colors.onHero.copy(alpha = 0.855f)
+    }
+    val titleColor = lerp(colors.textPrimary, selectedTitleColor, selectedProgress)
+    val subtitleColor = lerp(colors.textSecondary, selectedSubtitleColor, selectedProgress)
 
     val hasDelay = node.delayMs in 1..Short.MAX_VALUE
     val delayTextColor: Color
@@ -210,10 +190,21 @@ internal fun ProxyNodeCard(
         val unselectedDelayBg = semanticBase.copy(alpha = if (isNight) 46f / 255f else 34f / 255f)
         val unselectedDelayBorder = semanticBase.copy(alpha = if (isNight) 72f / 255f else 48f / 255f)
 
-        val selectedDelayBg = Color.White.copy(alpha = if (isNight) 62f / 255f else 68f / 255f)
-        val selectedDelayBorder = Color.White.copy(alpha = if (isNight) 104f / 255f else 118f / 255f)
+        val selectedDelayText = when {
+            isClearHighlight && !isNight -> unselectedDelayText
+            isClearHighlight -> Color.White
+            else -> colors.onHero
+        }
+        val selectedDelayBg = when {
+            isClearHighlight && !isNight -> Color.White.copy(alpha = 0.78f)
+            else -> Color.White.copy(alpha = if (isNight) 62f / 255f else 68f / 255f)
+        }
+        val selectedDelayBorder = when {
+            isClearHighlight && !isNight -> semanticBase.copy(alpha = 0.36f)
+            else -> Color.White.copy(alpha = if (isNight) 104f / 255f else 118f / 255f)
+        }
 
-        delayTextColor = lerp(unselectedDelayText, colors.onPrimary, selectedProgress)
+        delayTextColor = lerp(unselectedDelayText, selectedDelayText, selectedProgress)
         delayPillBg = lerp(unselectedDelayBg, selectedDelayBg, selectedProgress)
         delayPillBorder = lerp(unselectedDelayBorder, selectedDelayBorder, selectedProgress)
     } else {
@@ -268,18 +259,14 @@ internal fun ProxyNodeCard(
 
                 val domeInsetX = min(5.dp.toPx(), w * 0.1f)
                 val domeTop = 1.dp.toPx()
-                val domeHeight = (h * 0.46f - domeTop).coerceAtLeast(1f)
+                val domeHeight = min(h * 0.24f, 12.dp.toPx()).coerceAtLeast(1f)
                 val glassDomeBrush = Brush.verticalGradient(
-                    colors = listOf(unselectedPalette.domeGlossTop, Color.Transparent),
+                    colors = listOf(
+                        unselectedPalette.domeGlossTop.copy(alpha = unselectedPalette.domeGlossTop.alpha * 0.45f),
+                        Color.Transparent,
+                    ),
                     startY = domeTop,
                     endY = domeTop + domeHeight,
-                )
-                val glassCausticBrush = Brush.linearGradient(
-                    0f to Color.Transparent,
-                    0.62f to unselectedPalette.causticMid,
-                    1f to unselectedPalette.causticBottom,
-                    start = Offset.Zero,
-                    end = Offset(w, h),
                 )
                 val glassRimBrush = Brush.linearGradient(
                     0f to unselectedPalette.rimTop,
@@ -289,17 +276,41 @@ internal fun ProxyNodeCard(
                     end = Offset(w, h),
                 )
 
-                val jewelStart = lerp(heroStart, Color.White, if (isNight) 0.10f else 0.14f)
-                    .copy(alpha = (if (isCustomVisual) 228f else 242f) / 255f)
-                val jewelEnd = heroEnd.copy(alpha = (if (isCustomVisual) 220f else 236f) / 255f)
-                val selectedFillBrush = Brush.linearGradient(
-                    colors = listOf(jewelStart, jewelEnd),
-                    start = Offset.Zero,
-                    end = Offset(w, h),
-                )
+                val selectedFillBrush = if (isClearHighlight) {
+                    // 高通透无色液态玻璃选中态：轻盈提亮冰晶 + 锐利亮边，保持通透层次
+                    if (isNight) {
+                        Brush.verticalGradient(
+                            0f to Color(0xFFF1F5F9).copy(alpha = 0.24f),
+                            0.52f to Color(0xFF94A3B8).copy(alpha = 0.13f),
+                            1f to Color(0xFFE2E8F0).copy(alpha = 0.20f),
+                        )
+                    } else {
+                        Brush.verticalGradient(
+                            0f to Color.White.copy(alpha = 0.72f),
+                            0.52f to Color(0xFFDCE4F0).copy(alpha = 0.50f),
+                            1f to Color(0xFFF3F6FB).copy(alpha = 0.66f),
+                        )
+                    }
+                } else {
+                    val jewelStart = lerp(heroStart, Color.White, if (isNight) 0.10f else 0.14f)
+                        .copy(alpha = (if (isCustomVisual) 228f else 242f) / 255f)
+                    val jewelEnd = heroEnd.copy(alpha = (if (isCustomVisual) 220f else 236f) / 255f)
+                    Brush.linearGradient(
+                        colors = listOf(jewelStart, jewelEnd),
+                        start = Offset.Zero,
+                        end = Offset(w, h),
+                    )
+                }
                 val selectedSpotBrush = Brush.radialGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = (if (isNight) 58f else 82f) / 255f),
+                        Color.White.copy(
+                            alpha = when {
+                                isClearHighlight && isNight -> 76f / 255f
+                                isClearHighlight -> 150f / 255f
+                                isNight -> 58f / 255f
+                                else -> 82f / 255f
+                            }
+                        ),
                         Color.Transparent,
                     ),
                     center = Offset(w * 0.22f, h * 0.18f),
@@ -307,24 +318,50 @@ internal fun ProxyNodeCard(
                 )
                 val selectedDomeBrush = Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = (if (isNight) 68f else 102f) / 255f),
+                        Color.White.copy(
+                            alpha = when {
+                                isClearHighlight && isNight -> 88f / 255f
+                                isClearHighlight -> 190f / 255f
+                                isNight -> 68f / 255f
+                                else -> 102f / 255f
+                            }
+                        ),
                         Color.Transparent,
                     ),
                     startY = domeTop,
                     endY = domeTop + domeHeight,
                 )
-                val selectedRimBrush = Brush.linearGradient(
-                    0f to Color.White.copy(alpha = 215f / 255f),
-                    0.5f to Color.White.copy(alpha = 78f / 255f),
-                    1f to Color.White.copy(alpha = 175f / 255f),
-                    start = Offset.Zero,
-                    end = Offset(w, h),
-                )
-                val causticStrokeW = 1.7.dp.toPx()
-                val rimStrokeW = 2.1.dp.toPx()
-                val selectedRimStrokeW = 2.3.dp.toPx()
-                val solidBorderStrokeW = 2.dp.toPx()
-                val focusBorderStrokeW = 3.dp.toPx()
+                val selectedRimBrush = if (isClearHighlight) {
+                    if (isNight) {
+                        Brush.linearGradient(
+                            0f to Color.White.copy(alpha = 138f / 255f),
+                            0.5f to Color(0xFFCBD5E1).copy(alpha = 72f / 255f),
+                            1f to Color.White.copy(alpha = 104f / 255f),
+                            start = Offset.Zero,
+                            end = Offset(w, h),
+                        )
+                    } else {
+                        Brush.linearGradient(
+                            0f to Color.White.copy(alpha = 164f / 255f),
+                            0.5f to Color(0xFF334155).copy(alpha = 88f / 255f),
+                            1f to Color.White.copy(alpha = 132f / 255f),
+                            start = Offset.Zero,
+                            end = Offset(w, h),
+                        )
+                    }
+                } else {
+                    Brush.linearGradient(
+                        0f to Color.White.copy(alpha = 156f / 255f),
+                        0.5f to Color.White.copy(alpha = 60f / 255f),
+                        1f to Color.White.copy(alpha = 124f / 255f),
+                        start = Offset.Zero,
+                        end = Offset(w, h),
+                    )
+                }
+                val rimStrokeW = 1.2.dp.toPx()
+                val selectedRimStrokeW = 1.4.dp.toPx()
+                val solidBorderStrokeW = 1.6.dp.toPx()
+                val focusBorderStrokeW = 2.5.dp.toPx()
 
                 onDrawWithContent {
                     val sel = selectedProgress.coerceIn(0f, 1f)
@@ -363,12 +400,7 @@ internal fun ProxyNodeCard(
                         if (sel < 0.999f) {
                             val unselectedAlpha = 1f - sel
                             if (useGlassLook) {
-                                drawOutline(
-                                    outline = outline,
-                                    brush = glassCausticBrush,
-                                    alpha = unselectedAlpha,
-                                    style = Stroke(width = causticStrokeW),
-                                )
+                                // 单层 0.6dp 细锐玻璃边（clipPath 裁掉外半边），避免双层叠成厚白框
                                 drawOutline(
                                     outline = outline,
                                     brush = glassRimBrush,
@@ -420,7 +452,7 @@ internal fun ProxyNodeCard(
                 color = titleColor,
                 style = TextStyle(
                     fontSize = metrics.titleSize,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = if (isClearHighlight && node.selected) FontWeight.SemiBold else FontWeight.Medium,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                 ),
                 maxLines = 1,

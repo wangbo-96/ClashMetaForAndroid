@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,24 +45,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.github.kr328.clash.design.compose.glass.ContinuousCapsuleShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.LiquidDropletContactShadow
 import com.github.kr328.clash.design.compose.glass.LiquidDropletIndicator
 import com.github.kr328.clash.design.compose.glass.LiquidDropletState
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
 import com.github.kr328.clash.design.compose.glass.rememberLiquidDropletState
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
-import com.github.kr328.clash.design.compose.theme.LiquidGlassPalette
-import com.github.kr328.clash.design.compose.theme.LocalAppBackground
 import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
 import com.github.kr328.clash.design.compose.theme.LocalLiquidPalette
-import com.github.kr328.clash.design.model.AppBackground
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.emptyBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
@@ -70,7 +70,7 @@ import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private val GroupTabBarShape = RoundedCornerShape(50)
+private val GroupTabBarShape = ContinuousCapsuleShape
 
 /**
  * 悬浮液态玻璃分段策略组标签栏（1:1 移植 `LiquidGlassTabBar.kt` 并升级为 iOS 26 光学折射）：
@@ -91,7 +91,6 @@ internal fun LiquidGlassGroupTabBar(
 
     val colors = ClashLiquidTheme.colors
     val isNight = LocalIsNight.current
-    val background = LocalAppBackground.current
     val themePalette = LocalLiquidPalette.current
     val glassTier = LocalGlassRenderTier.current
     val densityObj = LocalDensity.current
@@ -100,19 +99,11 @@ internal fun LiquidGlassGroupTabBar(
     val textMeasurer = rememberTextMeasurer()
     val coroutineScope = rememberCoroutineScope()
 
-    val trackPalette = remember(background, isNight, themePalette) {
-        if (background.isCustomVisual) {
-            themePalette
-        } else {
-            LiquidGlassPalette.from(AppBackground.PureMinimal, isNight)
-        }
-    }
+    val trackPalette = themePalette
     val trackSpec = remember(isNight) {
-        LiquidGlassSpecs.ChromeBar.copy(
-            blurRadius = 22.dp,
-            refractionHeight = 10.dp,
-            refractionAmount = 22.dp,
-            chromaticAberration = false,
+        LiquidGlassSpecs.ClearLiquidBar.copy(
+            refractionHeight = 11.dp,
+            refractionAmount = 24.dp,
             shadowRadius = 10.dp,
             shadowAlpha = if (isNight) 0.14f else 0.06f,
         )
@@ -122,24 +113,30 @@ internal fun LiquidGlassGroupTabBar(
         if (isNight) {
             lerp(Color.White, colors.onPrimaryContainer, 0.28f)
         } else {
-            colors.primary
+            colors.textPrimary
         }
     }
-    val inactiveTextColor = colors.textSecondary
+    val inactiveTextColor = colors.textSecondary.copy(alpha = if (isNight) 0.68f else 0.64f)
 
     val containerPadPx = with(densityObj) { 4.dp.toPx() }
     val tabPadHPx = with(densityObj) { 12.dp.toPx() }
+    val tabMeasureBufferPx = with(densityObj) { 4.dp.toPx() }
     val minTabWidthPx = with(densityObj) { 56.dp.toPx() }
     val maxTabWidthPx = with(densityObj) { 180.dp.toPx() }
     val barHeightDp = 38.dp
     val barHeightPx = with(densityObj) { barHeightDp.toPx() }
 
-    val measureStyle = remember {
+    // 统一合并 LocalTextStyle 并显式归零 letterSpacing，确保 TextMeasurer 测量宽度与 Material3 Text 实际排版 100% 一致，
+    // 彻底避免 GLOBAL / PROXY 等全大写英文标签被误截断成 GLOB... / PRO...
+    val baseTabTextStyle = LocalTextStyle.current.merge(
         TextStyle(
             fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.sp,
             platformStyle = PlatformTextStyle(includeFontPadding = false),
         )
+    )
+    val measureStyle = remember(baseTabTextStyle) {
+        baseTabTextStyle.copy(fontWeight = FontWeight.Bold)
     }
 
     val scrollState = rememberScrollState()
@@ -164,14 +161,15 @@ internal fun LiquidGlassGroupTabBar(
     ) {
         val barWidthPx = with(densityObj) { maxWidth.toPx() }.coerceAtLeast(1f)
 
-        val naturalWidthsPx = remember(titles, density, fontScale) {
+        val naturalWidthsPx = remember(titles, density, fontScale, measureStyle) {
             FloatArray(titles.size) { idx ->
                 val measuredW = textMeasurer.measure(
                     text = titles[idx],
                     style = measureStyle,
                     maxLines = 1,
+                    softWrap = false,
                 ).size.width.toFloat()
-                ceil(measuredW + tabPadHPx * 2f).coerceIn(minTabWidthPx, maxTabWidthPx)
+                ceil(measuredW + tabPadHPx * 2f + tabMeasureBufferPx).coerceIn(minTabWidthPx, maxTabWidthPx)
             }
         }
 
@@ -284,8 +282,14 @@ internal fun LiquidGlassGroupTabBar(
             }
         }
 
-        val useNestedLens = glassTier.usesLensRefraction
-        val nestedItemsBackdrop = if (useNestedLens) rememberLayerBackdrop() else null
+        val useDropletLens = glassTier.usesLensRefraction
+        val itemsOnlyBackdrop = if (useDropletLens) rememberLayerBackdrop() else null
+        val dropletLensBackdrop: Backdrop = when {
+            itemsOnlyBackdrop != null && backdrop !== emptyBackdrop() ->
+                rememberCombinedBackdrop(backdrop, itemsOnlyBackdrop)
+            itemsOnlyBackdrop != null -> itemsOnlyBackdrop
+            else -> emptyBackdrop()
+        }
 
         Box(
             modifier = Modifier
@@ -297,86 +301,91 @@ internal fun LiquidGlassGroupTabBar(
                     .width(totalTrackWidthDp)
                     .fillMaxHeight(),
             ) {
-                // 内层：液滴主体 + 分组标签文案，录制至嵌套 Backdrop 供上方光学透镜实时折射
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(
-                            if (nestedItemsBackdrop != null) {
-                                Modifier.layerBackdrop(nestedItemsBackdrop)
-                            } else {
-                                Modifier
-                            }
-                        ),
-                ) {
+                // 非 AGSL 透镜档位：水滴绘制在文字底层；开启透镜时先画柔和底影托起浮雕层次
+                if (!useDropletLens) {
                     LiquidDropletIndicator(
                         state = dropletState,
                         emphasized = false,
+                        overlayOnLens = false,
                     )
+                } else {
+                    LiquidDropletContactShadow(state = dropletState)
+                }
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        for (index in titles.indices) {
-                            val tabWidthDp = with(densityObj) { finalWidthsPx[index].toDp() }
-                            val proximity = if (dropletState.initialized) {
-                                dropletState.proximityForSlot(slotLeftsPx[index], slotRightsPx[index])
-                            } else if (index == pagerState.currentPage) {
-                                1f
+                // 分组文案层：开启透镜时单独录制进纯透明底 itemsOnlyBackdrop，保持 100% 透亮玻璃折射
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (itemsOnlyBackdrop != null) {
+                                Modifier.layerBackdrop(itemsOnlyBackdrop)
                             } else {
-                                0f
+                                Modifier
                             }
-                            val textColor = lerp(inactiveTextColor, activeTextColor, proximity)
-                            val textScale = 1f + proximity * (0.02f + 0.04f * dropletState.beadFactor)
-                            val isSelected = index == pagerState.currentPage
-                            val interactionSource = remember(index) { MutableInteractionSource() }
+                        )
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    for (index in titles.indices) {
+                        val tabWidthDp = with(densityObj) { finalWidthsPx[index].toDp() }
+                        val proximity = if (dropletState.initialized) {
+                            dropletState.proximityForSlot(slotLeftsPx[index], slotRightsPx[index])
+                        } else if (index == pagerState.currentPage) {
+                            1f
+                        } else {
+                            0f
+                        }
+                        val textColor = lerp(inactiveTextColor, activeTextColor, proximity)
+                        val textScale = 1f + proximity * (0.02f + 0.04f * dropletState.beadFactor)
+                        val isSelected = index == pagerState.currentPage
+                        val interactionSource = remember(index) { MutableInteractionSource() }
 
-                            Box(
-                                modifier = Modifier
-                                    .width(tabWidthDp)
-                                    .fillMaxHeight()
-                                    .clickable(
-                                        role = Role.Tab,
-                                        interactionSource = interactionSource,
-                                        indication = null,
-                                        onClick = { handleTabClick(index) },
-                                    )
-                                    .semantics {
-                                        selected = isSelected
-                                    }
-                                    .padding(horizontal = 12.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = titles[index],
-                                    color = textColor,
-                                    style = TextStyle(
-                                        fontSize = 12.sp,
-                                        fontWeight = if (proximity >= 0.5f) FontWeight.Bold else FontWeight.Medium,
-                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.graphicsLayer {
-                                        scaleX = textScale
-                                        scaleY = textScale
-                                    },
+                        Box(
+                            modifier = Modifier
+                                .width(tabWidthDp)
+                                .fillMaxHeight()
+                                .clickable(
+                                    role = Role.Tab,
+                                    interactionSource = interactionSource,
+                                    indication = null,
+                                    onClick = { handleTabClick(index) },
                                 )
-                            }
+                                .semantics {
+                                    selected = isSelected
+                                }
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = titles[index],
+                                color = textColor,
+                                style = baseTabTextStyle.copy(
+                                    fontWeight = if (proximity >= 0.5f) FontWeight.Bold else FontWeight.Medium,
+                                ),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.graphicsLayer {
+                                    scaleX = textScale
+                                    scaleY = textScale
+                                },
+                            )
                         }
                     }
                 }
 
-                // Android 13+ 顶层液滴透镜折光覆盖层（完全对齐内部滚动轨道坐标）
-                if (nestedItemsBackdrop != null && dropletState.initialized && dropletState.currentWidth > 2f) {
-                    GroupTabDropletLensOverlay(
+                // Android 13+ 顶层液滴透镜 + 极清澈水滴细边：同时对分组文字与底层节点列表产生折射与彩虹色散
+                if (useDropletLens && dropletState.initialized && dropletState.currentWidth > 2f) {
+                    GroupTabDropletBackdropLens(
                         state = dropletState,
                         trackWidthPx = totalTrackWidthPx,
                         trackHeightPx = barHeightPx,
-                        itemsBackdrop = nestedItemsBackdrop,
+                        backdrop = dropletLensBackdrop,
+                    )
+                    LiquidDropletIndicator(
+                        state = dropletState,
+                        emphasized = false,
+                        overlayOnLens = true,
                     )
                 }
             }
@@ -385,13 +394,13 @@ internal fun LiquidGlassGroupTabBar(
 }
 
 @Composable
-private fun GroupTabDropletLensOverlay(
+private fun GroupTabDropletBackdropLens(
     state: LiquidDropletState,
     trackWidthPx: Float,
     trackHeightPx: Float,
-    itemsBackdrop: Backdrop,
+    backdrop: Backdrop,
 ) {
-    if (itemsBackdrop === emptyBackdrop() || trackHeightPx <= 0f) return
+    if (backdrop === emptyBackdrop() || trackHeightPx <= 0f) return
     val densityObj = LocalDensity.current
     val density = densityObj.density
     val bead = state.beadFactor
@@ -420,18 +429,15 @@ private fun GroupTabDropletLensOverlay(
             .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
             .size(width = widthDp, height = heightDp)
             .drawBackdrop(
-                backdrop = itemsBackdrop,
-                shape = { RoundedCornerShape(cornerDp) },
+                backdrop = backdrop,
+                shape = { ContinuousRoundedCornerShape(cornerDp) },
                 effects = {
-                    val dynamicBlur = (0.3f + 1.2f * bead) * density
-                    if (dynamicBlur > 0.5f) {
-                        blur(radius = dynamicBlur)
-                    }
+                    // 纯透亮无模糊液滴透镜：直接对底层节点列表执行光学边缘折射与微色散，由单层 LiquidDropletIndicator 描边
                     lens(
-                        refractionHeight = (6.5f + 4.5f * bead) * density,
-                        refractionAmount = (12f + 12f * bead) * density,
+                        refractionHeight = (7.5f + 5f * bead) * density,
+                        refractionAmount = (14f + 14f * bead) * density,
                         depthEffect = true,
-                        chromaticAberration = bead > 0.12f,
+                        chromaticAberration = true,
                     )
                 },
                 highlight = null,

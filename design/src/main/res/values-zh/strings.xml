@@ -330,12 +330,6 @@
 
     <string name="background_settings">背景设置</string>
     <string name="background_default">默认</string>
-    <string name="background_mint_mist">薄荷晨雾</string>
-    <string name="background_ocean_breeze">海风蓝</string>
-    <string name="background_twilight_lavender">暮色紫</string>
-    <string name="background_warm_peach">暖阳桃</string>
-    <string name="background_soft_paper">护眼柔纸</string>
-    <string name="background_pure_minimal">纯粹极简</string>
     <string name="background_custom_image">相册图片</string>
     <string name="background_presets_section">选择背景</string>
     <string name="background_preview_running">运行中 · 已转发 128 MB</string>

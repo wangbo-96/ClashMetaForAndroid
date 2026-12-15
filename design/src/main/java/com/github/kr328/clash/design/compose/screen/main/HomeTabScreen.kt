@@ -30,13 +30,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,8 +60,10 @@ import com.github.kr328.clash.design.compose.components.LiquidGlassCard
 import com.github.kr328.clash.design.compose.components.LiquidIconBadge
 import com.github.kr328.clash.design.compose.components.LiquidJewelCard
 import com.github.kr328.clash.design.compose.glass.LiquidDropletTrack
+import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.glass.rememberLiquidDropletState
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
+import com.github.kr328.clash.design.compose.theme.LocalIsNight
 import com.github.kr328.clash.design.util.elapsedIntervalString
 import com.github.kr328.clash.design.util.format
 import com.github.kr328.clash.design.util.toBytesString
@@ -196,6 +199,14 @@ private fun HomeHeroStatusCard(
     onClick: () -> Unit,
 ) {
     val colors = ClashLiquidTheme.colors
+    val isNight = LocalIsNight.current
+    val isClearHighlight = ClashLiquidTheme.isClearGlassHighlight
+    val runningTitleColor = if (isClearHighlight && !isNight) colors.textPrimary else colors.onHero
+    val runningSubtitleColor = if (isClearHighlight && !isNight) {
+        colors.textSecondary
+    } else {
+        colors.onHero.copy(alpha = 220f / 255f)
+    }
     val statusLabel = if (clashRunning) {
         val runningLabel = stringResource(R.string.running)
         val trafficLabel = stringResource(R.string.format_traffic_forwarded, forwardedText)
@@ -215,11 +226,7 @@ private fun HomeHeroStatusCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = statusLabel,
-                    color = if (clashRunning) {
-                        colors.onPrimary.copy(alpha = 220f / 255f)
-                    } else {
-                        colors.textSecondary
-                    },
+                    color = if (clashRunning) runningSubtitleColor else colors.textSecondary,
                     fontSize = 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -227,7 +234,7 @@ private fun HomeHeroStatusCard(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = actionLabel,
-                    color = if (clashRunning) colors.onPrimary else colors.textPrimary,
+                    color = if (clashRunning) runningTitleColor else colors.textPrimary,
                     fontSize = 21.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -257,7 +264,7 @@ private fun HomeHeroStatusCard(
             modifier = Modifier.fillMaxWidth(),
             startColor = colors.heroStart,
             endColor = colors.heroEnd,
-            shape = RoundedCornerShape(26.dp),
+            shape = ContinuousRoundedCornerShape(26.dp),
             contentPadding = PaddingValues(20.dp),
             onClick = onClick,
         ) {
@@ -266,7 +273,7 @@ private fun HomeHeroStatusCard(
     } else {
         LiquidGlassCard(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(26.dp),
+            shape = ContinuousRoundedCornerShape(26.dp),
             contentPadding = PaddingValues(20.dp),
             onClick = onClick,
         ) {
@@ -282,6 +289,8 @@ private fun HomeModeSwitcherCard(
     onSelectMode: (MainHomeRequest) -> Unit,
 ) {
     val colors = ClashLiquidTheme.colors
+    val isNight = LocalIsNight.current
+    val isClearHighlight = ClashLiquidTheme.isClearGlassHighlight
     val modeLabels = listOf(
         stringResource(R.string.mode_rule_short),
         stringResource(R.string.mode_global_short),
@@ -293,8 +302,8 @@ private fun HomeModeSwitcherCard(
         else -> 0
     }
     val dropletState = rememberLiquidDropletState(
-        restInsetVertical = 5.dp,
-        maxCornerRadius = 13.dp,
+        restInsetVertical = 4.dp,
+        maxCornerRadius = 20.dp,
     )
 
     fun indexToRequest(index: Int): MainHomeRequest {
@@ -305,9 +314,21 @@ private fun HomeModeSwitcherCard(
         }
     }
 
+    // 外层分段轨道保持纯透亮液态玻璃，仅叠加一丝极淡的冷光透底以衬托全透明立体水滴胶囊
+    val switcherTrackSpec = remember(isNight) {
+        LiquidGlassSpecs.ClearLiquidControl.copy(
+            tintOverlay = if (isNight) {
+                Color(0xFF090D14).copy(alpha = 0.08f)
+            } else {
+                Color(0xFF64748B).copy(alpha = 0.045f)
+            },
+        )
+    }
+
     LiquidGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = ContinuousRoundedCornerShape(22.dp),
+        spec = switcherTrackSpec,
         contentPadding = PaddingValues(0.dp),
     ) {
         LiquidDropletTrack(
@@ -320,12 +341,19 @@ private fun HomeModeSwitcherCard(
                 .height(48.dp),
             state = dropletState,
             emphasized = clashRunning,
-            horizontalPadding = 5.dp,
+            horizontalPadding = 4.dp,
+            slotHorizontalInset = 2.dp,
+            backdrop = ClashLiquidTheme.wallBackdrop,
             enableNestedLensRefraction = true,
             itemContentDescriptions = { idx -> modeLabels[idx] },
         ) { index, proximity, swell ->
-            val activeColor = if (clashRunning) colors.onPrimary else colors.primary
-            val textColor = lerp(colors.textSecondary, activeColor, proximity)
+            val activeColor = when {
+                clashRunning && isClearHighlight -> if (isNight) Color.White else colors.textPrimary
+                clashRunning -> colors.onPrimary
+                else -> colors.textPrimary
+            }
+            val inactiveColor = colors.textSecondary.copy(alpha = if (isNight) 0.62f else 0.56f)
+            val textColor = lerp(inactiveColor, activeColor, proximity)
             val textScale = 1f + proximity * (0.02f + 0.05f * swell)
 
             Text(
@@ -409,7 +437,7 @@ private fun HomeCurrentNodeCard(
 
     LiquidGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = ContinuousRoundedCornerShape(20.dp),
         contentPadding = PaddingValues(16.dp),
         onClick = onClick,
     ) {
@@ -451,7 +479,7 @@ private fun HomeCurrentNodeCard(
             if (badgeText != null) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(ContinuousRoundedCornerShape(10.dp))
                         .background(badgeBackground)
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                     contentAlignment = Alignment.Center,
@@ -522,7 +550,7 @@ private fun HomeActiveProfileCard(
 
     LiquidGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = ContinuousRoundedCornerShape(20.dp),
         contentPadding = PaddingValues(16.dp),
         onClick = onClick,
     ) {
@@ -623,7 +651,7 @@ private fun HomeActiveProfileCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
+                            .clip(ContinuousRoundedCornerShape(3.dp))
                             .background(colors.surfaceVariant),
                     ) {
                         if (animatedProgress > 0f) {
@@ -631,7 +659,7 @@ private fun HomeActiveProfileCard(
                                 modifier = Modifier
                                     .fillMaxHeight()
                                     .fillMaxWidth(animatedProgress)
-                                    .clip(RoundedCornerShape(3.dp))
+                                    .clip(ContinuousRoundedCornerShape(3.dp))
                                     .background(colors.primary),
                             )
                         }
@@ -656,7 +684,7 @@ private fun HomeProvidersCard(
 
     LiquidGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = ContinuousRoundedCornerShape(20.dp),
         contentPadding = PaddingValues(16.dp),
         onClick = onClick,
     ) {
@@ -723,7 +751,7 @@ private fun HomeLogsCard(
 
     LiquidGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = ContinuousRoundedCornerShape(20.dp),
         contentPadding = PaddingValues(16.dp),
         onClick = onClick,
     ) {
@@ -765,7 +793,7 @@ private fun HomeLogsCard(
             if (summary.isRecording) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(ContinuousRoundedCornerShape(10.dp))
                         .background(colors.primaryContainer)
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                     contentAlignment = Alignment.Center,

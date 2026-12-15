@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -63,10 +63,11 @@ import com.github.kr328.clash.design.compose.components.LiquidBadgeTone
 import com.github.kr328.clash.design.compose.components.LiquidCapsuleButton
 import com.github.kr328.clash.design.compose.components.LiquidIconBadge
 import com.github.kr328.clash.design.compose.components.LiquidModalHostState
+import com.github.kr328.clash.design.compose.glass.GlassRenderTier
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
-import com.github.kr328.clash.design.compose.theme.LocalAppBackground
+import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
 import com.kyant.backdrop.Backdrop
 import com.google.zxing.BarcodeFormat
@@ -75,9 +76,9 @@ import com.google.zxing.WriterException
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlin.math.min
 
-private val ActionRowShape = RoundedCornerShape(14.dp)
-private val QrModalShape = RoundedCornerShape(28.dp)
-private val QrCardShape = RoundedCornerShape(16.dp)
+private val ActionRowShape = ContinuousRoundedCornerShape(14.dp)
+private val QrModalShape = ContinuousRoundedCornerShape(28.dp)
+private val QrCardShape = ContinuousRoundedCornerShape(16.dp)
 
 /**
  * 通过全局树内 [LiquidModalHostState] 弹出配置项操作底部抽屉（Layer 3，实时折射页面 Backdrop）：
@@ -111,10 +112,10 @@ private fun ProfileActionSheetBody(
 ) {
     val colors = ClashLiquidTheme.colors
     val isNight = LocalIsNight.current
-    val background = LocalAppBackground.current
+    val glassTier = LocalGlassRenderTier.current
 
     val dividerColor = when {
-        !background.isCustomVisual -> colors.cardBorder
+        glassTier == GlassRenderTier.Off -> colors.cardBorder
         isNight -> Color.White.copy(alpha = 30f / 255f)
         else -> Color.Black.copy(alpha = 24f / 255f)
     }

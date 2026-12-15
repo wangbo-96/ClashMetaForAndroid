@@ -56,10 +56,7 @@ func (s *sortableProxyList) Swap(i, j int) {
 func QueryProxyGroupNames(excludeNotSelectable bool) []string {
 	mode := tunnel.Mode()
 
-	if mode == tunnel.Direct {
-		return []string{}
-	}
-
+	// Direct 模式下也允许查询并展示代理策略组，方便用户查看或预选节点（实际流量仍保持直连）
 	global := tunnel.Proxies()["GLOBAL"].Adapter().(outboundgroup.ProxyGroup)
 	proxies := global.Providers()[0].Proxies()
 	result := make([]string, 0, len(proxies)+1)

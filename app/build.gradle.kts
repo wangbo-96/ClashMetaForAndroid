@@ -46,24 +46,22 @@ tasks.getByName("clean", type = Delete::class) {
 
 val geoFilesDownloadDir = "src/main/assets"
 
-val geoFilesUrls = mapOf(
-    "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb" to "geoip.metadb",
-    "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat" to "geosite.dat",
-    // "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/country.mmdb" to "country.mmdb",
-    "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb" to "ASN.mmdb",
-    "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/BundleMRS.7z" to "BundleMRS.7z",
-)
-
-val geoFilesDir = file(geoFilesDownloadDir)
-// 默认本地已有完整规则文件时跳过下载；需要刷新规则文件时可传 -PforceDownloadGeoFiles=true
-val forceDownloadGeoFiles = (rootProject.findProperty("forceDownloadGeoFiles") as? String)
-    ?.equals("true", ignoreCase = true) == true
-
 tasks.register("downloadGeoFiles") {
-    val targetDir = geoFilesDir
-    val urls = geoFilesUrls.toMap()
-    val forceDownload = forceDownloadGeoFiles
-    val targetFiles = urls.values.map { File(targetDir, it) }
+    // 将路径、地址映射与开关定义在任务配置块内部作为局部变量，
+    // 避免 onlyIf/doLast 闭包捕获 Gradle 脚本对象，从而兼容 Gradle Configuration Cache
+    val targetDir = layout.projectDirectory.dir(geoFilesDownloadDir).asFile
+    val downloadMap = mapOf(
+        "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb" to "geoip.metadb",
+        "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat" to "geosite.dat",
+        // "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/country.mmdb" to "country.mmdb",
+        "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb" to "ASN.mmdb",
+        "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/BundleMRS.7z" to "BundleMRS.7z",
+    )
+    // 默认本地已有完整规则文件时跳过下载；需要刷新规则文件时可传 -PforceDownloadGeoFiles=true
+    val forceDownload = providers.gradleProperty("forceDownloadGeoFiles")
+        .map { it.equals("true", ignoreCase = true) }
+        .getOrElse(false)
+    val targetFiles = downloadMap.values.map { File(targetDir, it) }
 
     // 本地全部规则文件均已存在且非空时直接跳过，避免每次打包重复下载约 31MB
     onlyIf {
@@ -76,7 +74,7 @@ tasks.register("downloadGeoFiles") {
     doLast {
         targetDir.mkdirs()
 
-        urls.forEach { (downloadUrl, outputFileName) ->
+        downloadMap.forEach { (downloadUrl, outputFileName) ->
             val outputPath = File(targetDir, outputFileName)
             if (!forceDownload && outputPath.exists() && outputPath.length() > 0L) {
                 return@forEach

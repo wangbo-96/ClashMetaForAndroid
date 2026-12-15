@@ -40,7 +40,8 @@ class Picker(private val context: Context) {
         if (path.uuid == null) {
             return VirtualDocument(
                 "",
-                context.getString(R.string.clash_meta_for_android),
+                // 统一使用应用显示名称，避免与 design 模块的上游项目名资源冲突
+                context.getString(R.string.application_name),
                 DocumentsContract.Document.MIME_TYPE_DIR,
                 0,
                 0,

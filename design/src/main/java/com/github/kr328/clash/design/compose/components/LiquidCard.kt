@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CornerBasedShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -40,6 +40,7 @@ import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
 import com.github.kr328.clash.design.compose.glass.scaleAlpha
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
+import com.github.kr328.clash.design.compose.theme.LiquidGlassPalette
 import com.github.kr328.clash.design.compose.theme.LocalAppBackground
 import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
@@ -52,16 +53,15 @@ import kotlin.math.min
 /**
  * 完整光学折射液态玻璃卡片（仅用于首页少量固定大卡或 Chrome 级核心卡，单屏建议 ≤ 5 张）：
  * - 默认采样 [LocalWallBackdrop] 全局壁纸层，折射通透且不与邻近卡片相互干扰；
- * - 当背景为 `AppBackground.Default` 且 [useGlassOnDefaultBackground] 为 false 时，自动回落为干净的
- *   Material 3 实体圆角描边卡，保持默认模式与自定义/相册背景模式的视觉分层一致。
+ * - 默认主题与全部预设/自定义背景均默认启用透明液态玻璃，仅在 `GlassRenderTier.Off` 时回落为实体圆角描边卡。
  */
 @Composable
 fun LiquidGlassCard(
     modifier: Modifier = Modifier,
-    shape: CornerBasedShape = RoundedCornerShape(22.dp),
+    shape: CornerBasedShape = ContinuousRoundedCornerShape(22.dp),
     backdrop: Backdrop = LocalWallBackdrop.current,
     spec: LiquidGlassSpec = LiquidGlassSpecs.Card,
-    useGlassOnDefaultBackground: Boolean = false,
+    useGlassOnDefaultBackground: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
@@ -125,15 +125,17 @@ fun LiquidGlassCard(
 }
 
 /**
- * 宝石着色液态玻璃大卡（忠实移植自 `SoftGlassDrawable.JewelGlassDrawable`）：
- * 专用于首页服务运行中的核心状态卡片与背景设置预览大卡。
+ * 运行中核心状态大卡（宝石透光 / 默认纯净透明高亮液态玻璃）：
+ * - 默认主题开启玻璃时呈现提亮无色冰晶液态玻璃（真实 `drawBackdrop` 折射 + 亮边高光），彻底摆脱薄荷绿染底；
+ * - 其余彩色预设背景继续保留宝石渐变液态玻璃，`GlassRenderTier.Off` 回落为高对比实体色块。
  */
 @Composable
 fun LiquidJewelCard(
     modifier: Modifier = Modifier,
     startColor: Color = ClashLiquidTheme.colors.heroStart,
     endColor: Color = ClashLiquidTheme.colors.heroEnd,
-    shape: CornerBasedShape = RoundedCornerShape(24.dp),
+    shape: CornerBasedShape = ContinuousRoundedCornerShape(24.dp),
+    backdrop: Backdrop = LocalWallBackdrop.current,
     contentPadding: PaddingValues = PaddingValues(18.dp),
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
@@ -142,6 +144,7 @@ fun LiquidJewelCard(
     val isNight = LocalIsNight.current
     val background = LocalAppBackground.current
     val glassTier = LocalGlassRenderTier.current
+    val isClearHighlight = ClashLiquidTheme.isClearGlassHighlight
     val isGlassStyle = background.isCustomVisual && glassTier != GlassRenderTier.Off
 
     val interactionSource = remember { MutableInteractionSource() }
@@ -164,6 +167,40 @@ fun LiquidJewelCard(
             )
     } else {
         Modifier
+    }
+
+    if (isClearHighlight) {
+        val highlightPalette = remember(isNight) { LiquidGlassPalette.clearHighlight(isNight) }
+        val highlightSpec = remember(isNight) {
+            LiquidGlassSpecs.Card.copy(
+                refractionHeight = 16.dp,
+                refractionAmount = 34.dp,
+                chromaticAberration = true,
+                surfaceAlphaScale = if (isNight) 0.48f else 0.42f,
+                highlightWidth = 0.85.dp,
+                highlightAlpha = 0.68f,
+                shadowRadius = 18.dp,
+                shadowAlpha = if (isNight) 0.16f else 0.12f,
+            )
+        }
+
+        Box(
+            modifier = modifier
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .clashLiquidGlass(
+                    shape = shape,
+                    backdrop = backdrop,
+                    palette = highlightPalette,
+                    spec = highlightSpec,
+                )
+                .then(clickModifier)
+                .padding(contentPadding),
+            content = content,
+        )
+        return
     }
 
     Box(
@@ -280,10 +317,10 @@ fun LiquidJewelCard(
 @Composable
 fun LightweightGlassCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(18.dp),
+    shape: Shape = ContinuousRoundedCornerShape(18.dp),
     selected: Boolean = false,
     forceSolidSurface: Boolean = false,
-    borderWidth: Dp = 1.dp,
+    borderWidth: Dp = 0.6.dp,
     contentPadding: PaddingValues = PaddingValues(14.dp),
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
@@ -336,24 +373,37 @@ fun LightweightGlassCard(
                 val strokePx = borderWidth.toPx()
 
                 val fillBrush = if (useGlassLook) {
-                    val alphaBoost = if (colors.isAmoledPureBlack) 0.96f else 0.92f
-                    val top = if (selected) {
-                        lerp(palette.fillTop, colors.primaryContainer, if (isNight) 0.42f else 0.36f)
+                    val alphaBoost = if (colors.isAmoledPureBlack) 0.96f else 0.72f
+                    val useClearSelected = selected && colors.isClearLiquidDefault
+                    val top = when {
+                        useClearSelected -> if (isNight) {
+                            Color(0xFFF1F5F9).copy(alpha = 0.22f)
+                        } else {
+                            Color.White.copy(alpha = 0.66f)
+                        }
+                        selected -> lerp(palette.fillTop, colors.primaryContainer, if (isNight) 0.42f else 0.36f)
                             .scaleAlpha(alphaBoost)
-                    } else {
-                        palette.fillTop.scaleAlpha(alphaBoost)
+                        else -> palette.fillTop.scaleAlpha(alphaBoost)
                     }
-                    val mid = if (selected) {
-                        lerp(palette.fillMid, colors.primaryContainer, if (isNight) 0.36f else 0.30f)
+                    val mid = when {
+                        useClearSelected -> if (isNight) {
+                            Color(0xFF94A3B8).copy(alpha = 0.12f)
+                        } else {
+                            Color(0xFFE6ECF5).copy(alpha = 0.44f)
+                        }
+                        selected -> lerp(palette.fillMid, colors.primaryContainer, if (isNight) 0.36f else 0.30f)
                             .scaleAlpha(alphaBoost * 0.95f)
-                    } else {
-                        palette.fillMid.scaleAlpha(alphaBoost * 0.95f)
+                        else -> palette.fillMid.scaleAlpha(alphaBoost * 0.95f)
                     }
-                    val bottom = if (selected) {
-                        lerp(palette.fillBottom, colors.primaryContainer, if (isNight) 0.40f else 0.34f)
+                    val bottom = when {
+                        useClearSelected -> if (isNight) {
+                            Color(0xFFE2E8F0).copy(alpha = 0.18f)
+                        } else {
+                            Color(0xFFF8FAFC).copy(alpha = 0.60f)
+                        }
+                        selected -> lerp(palette.fillBottom, colors.primaryContainer, if (isNight) 0.40f else 0.34f)
                             .scaleAlpha(alphaBoost)
-                    } else {
-                        palette.fillBottom.scaleAlpha(alphaBoost)
+                        else -> palette.fillBottom.scaleAlpha(alphaBoost)
                     }
                     Brush.verticalGradient(
                         0f to top,
@@ -370,12 +420,36 @@ fun LightweightGlassCard(
                 }
 
                 val borderBrush = if (selected) {
-                    val accentBorder = colors.primary.copy(alpha = if (isNight) 0.72f else 0.65f)
-                    Brush.linearGradient(
-                        colors = listOf(accentBorder, accentBorder.copy(alpha = 0.42f), accentBorder),
-                        start = Offset.Zero,
-                        end = Offset(w, h),
-                    )
+                    if (useGlassLook && colors.isClearLiquidDefault) {
+                        if (isNight) {
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.86f),
+                                    Color(0xFFCBD5E1).copy(alpha = 0.46f),
+                                    Color.White.copy(alpha = 0.72f),
+                                ),
+                                start = Offset.Zero,
+                                end = Offset(w, h),
+                            )
+                        } else {
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    Color(0xFF1E293B).copy(alpha = 0.52f),
+                                    Color(0xFF64748B).copy(alpha = 0.32f),
+                                    Color(0xFF1E293B).copy(alpha = 0.46f),
+                                ),
+                                start = Offset.Zero,
+                                end = Offset(w, h),
+                            )
+                        }
+                    } else {
+                        val accentBorder = colors.primary.copy(alpha = if (isNight) 0.72f else 0.65f)
+                        Brush.linearGradient(
+                            colors = listOf(accentBorder, accentBorder.copy(alpha = 0.42f), accentBorder),
+                            start = Offset.Zero,
+                            end = Offset(w, h),
+                        )
+                    }
                 } else if (useGlassLook) {
                     Brush.linearGradient(
                         0f to palette.rimTop,
@@ -388,11 +462,11 @@ fun LightweightGlassCard(
                     Brush.linearGradient(listOf(colors.cardBorder, colors.cardBorder))
                 }
 
-                val domeHeight = min(h * 0.36f, 26.dp.toPx())
+                val domeHeight = min(h * 0.22f, 14.dp.toPx())
                 val domeBrush = if (useGlassLook) {
                     Brush.verticalGradient(
                         colors = listOf(
-                            palette.domeGlossTop.scaleAlpha(if (isNight) 0.45f else 0.55f),
+                            palette.domeGlossTop.scaleAlpha(if (isNight) 0.42f else 0.34f),
                             Color.Transparent,
                         ),
                         startY = 0f,

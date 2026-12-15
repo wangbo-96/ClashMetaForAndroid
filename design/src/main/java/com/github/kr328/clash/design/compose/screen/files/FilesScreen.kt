@@ -29,7 +29,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.MoreVert
@@ -188,7 +188,7 @@ fun FilesScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 LightweightGlassCard(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = ContinuousRoundedCornerShape(18.dp),
                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
                 ) {
                     Text(
@@ -277,7 +277,7 @@ private fun FileRowCard(
     }
 
     LightweightGlassCard(
-        shape = RoundedCornerShape(18.dp),
+        shape = ContinuousRoundedCornerShape(18.dp),
         contentPadding = PaddingValues(0.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -394,7 +394,7 @@ private fun FileActionSheetRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 54.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(ContinuousRoundedCornerShape(14.dp))
             .focusable()
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 10.dp),

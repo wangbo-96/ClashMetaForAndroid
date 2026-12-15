@@ -1,8 +1,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="PluralsCandidate">
-    <string name="launch_name_meta">Clash Meta MintFlow</string>
-    <string name="launch_name_alpha">Clash Meta MintFlow Alpha</string>
-    <string name="application_name_meta">Clash Meta MintFlow</string>
-    <string name="application_name_alpha">Clash Meta MintFlow Alpha</string>
+    <string name="launch_name_meta">Clash Meta Liquid</string>
+    <string name="launch_name_alpha">Clash Meta Liquid Alpha</string>
+    <string name="application_name_meta">Clash Meta Liquid</string>
+    <string name="application_name_alpha">Clash Meta Liquid Alpha</string>
 
     <string name="stopped">Stopped</string>
     <string name="tap_to_start">Tap to start</string>
@@ -421,14 +421,8 @@
 
     <string name="background_settings">Background</string>
     <string name="background_default">Default</string>
-    <string name="background_mint_mist">Mint Mist</string>
-    <string name="background_ocean_breeze">Ocean Breeze</string>
-    <string name="background_twilight_lavender">Twilight Lavender</string>
-    <string name="background_warm_peach">Warm Peach</string>
-    <string name="background_soft_paper">Soft Paper</string>
-    <string name="background_pure_minimal">Pure Minimal</string>
     <string name="background_custom_image">Gallery Photo</string>
-    <string name="background_presets_section">Presets</string>
+    <string name="background_presets_section">Background</string>
     <string name="background_preview_running">Running · 128 MB</string>
     <string name="background_preview_node">Hong Kong · IPLC 01</string>
     <string name="background_preview_node_sub">Proxy · VLESS</string>

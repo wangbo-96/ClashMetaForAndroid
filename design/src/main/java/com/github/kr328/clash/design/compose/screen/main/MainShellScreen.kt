@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -181,8 +181,8 @@ fun MainShellScreen(
 
 /**
  * 底部常驻悬浮液态玻璃胶囊导航栏（4 页签：首页 / 代理 / 配置 / 设置）：
- * - 外壳通过 `clashLiquidGlass(backdrop = backdrop, spec = LiquidGlassSpecs.ChromeBar)`
- *   实时折射底层 4 页签页面内容与壁纸；
+ * - 外壳通过 `clashLiquidGlass(backdrop = backdrop, spec = LiquidGlassSpecs.ClearLiquidBar)`
+ *   呈现无模糊纯透亮液态玻璃，实时光学折射底层 4 页签页面内容与壁纸；
  * - 内部挂载 [LiquidDropletTrack] 提供三段三次贝塞尔液滴滚滑、按住横向拖拽切页、嵌套透镜放大折射、
  *   以及线框/实心双态 iOS 图标与主题色平滑插值。
  */
@@ -236,9 +236,9 @@ fun LiquidFloatingBottomNavBar(
                 .fillMaxWidth()
                 .height(64.dp)
                 .clashLiquidGlass(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = ContinuousRoundedCornerShape(24.dp),
                     backdrop = backdrop,
-                    spec = LiquidGlassSpecs.ChromeBar,
+                    spec = LiquidGlassSpecs.ClearLiquidBar,
                 ),
         ) {
             LiquidDropletTrack(
@@ -254,11 +254,13 @@ fun LiquidFloatingBottomNavBar(
                 state = dropletState,
                 emphasized = false,
                 horizontalPadding = 6.dp,
+                backdrop = backdrop,
                 enableNestedLensRefraction = true,
                 itemContentDescriptions = { idx -> labels[idx] },
             ) { index, proximity, swell ->
                 val filled = proximity >= 0.5f
-                val itemColor = lerp(colors.textSecondary, colors.primary, proximity)
+                val inactiveItemColor = colors.textSecondary.copy(alpha = 0.68f)
+                val itemColor = lerp(inactiveItemColor, colors.textPrimary, proximity)
                 val iconScale = 1f + proximity * (0.06f + 0.08f * swell)
 
                 Column(

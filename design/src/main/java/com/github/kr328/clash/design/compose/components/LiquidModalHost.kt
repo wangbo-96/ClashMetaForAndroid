@@ -27,7 +27,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -63,8 +63,12 @@ import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
 import com.github.kr328.clash.design.compose.theme.LocalContentBackdrop
+import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -376,7 +380,20 @@ fun LiquidModalHost(
 ) {
     val activeModal = hostState.currentModal
     val isNight = LocalIsNight.current
-    val scrimColor = if (isNight) Color.Black.copy(alpha = 0.56f) else Color(0xFF0F172A).copy(alpha = 0.28f)
+    val usesRealtimeBackdrop = LocalGlassRenderTier.current.usesRealtimeBackdrop
+    // 全应用零模糊高通透弹窗：加深背景遮罩并纳入采样源，既保留液态边缘折射又稳稳压住底层文字；
+    // 暗黑模式用深黑压暗遮罩衬托浅色文字，浅色模式用高覆盖冷银遮罩淡化底层杂色并确保深色文字清晰可读
+    val scrimColor = if (isNight) {
+        Color(0xFF04070D).copy(alpha = 0.84f)
+    } else {
+        Color(0xFFDCE3EE).copy(alpha = 0.86f)
+    }
+    val scrimLayerBackdrop = if (usesRealtimeBackdrop) rememberLayerBackdrop() else null
+    val modalBackdrop = if (scrimLayerBackdrop != null) {
+        rememberCombinedBackdrop(backdrop, scrimLayerBackdrop)
+    } else {
+        backdrop
+    }
 
     // 缓存最后一个非空弹窗实例，保证 AnimatedVisibility 退场淡出/缩放/下滑动画完整渲染
     var lastRenderedModal by remember { mutableStateOf<LiquidModalRequest?>(null) }
@@ -422,18 +439,31 @@ fun LiquidModalHost(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(scrimColor)
-                .clickable(
-                    enabled = isInteractive,
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                ) {
-                    if (topModal.dismissOnClickOutside) {
-                        hostState.dismiss()
-                    }
-                }
                 .imePadding(),
         ) {
+            // 底层独立遮罩兄弟节点：录制到 scrimLayerBackdrop，避免与弹窗自身产生自采样递归
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (scrimLayerBackdrop != null) {
+                            Modifier.layerBackdrop(scrimLayerBackdrop)
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .background(scrimColor)
+                    .clickable(
+                        enabled = isInteractive,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        if (topModal.dismissOnClickOutside) {
+                            hostState.dismiss()
+                        }
+                    },
+            )
+
             visibleModals.forEachIndexed { index, modal ->
                 val isTop = index == visibleModals.lastIndex
                 val modalInteractive = isInteractive && isTop
@@ -501,7 +531,7 @@ fun LiquidModalHost(
                                     onDismiss = { if (modalInteractive) modal.onResult(LiquidAlertResult.Dismissed) },
                                     onNeutral = { if (modalInteractive) modal.onResult(LiquidAlertResult.Neutral) },
                                     modifier = panelModifier,
-                                    backdrop = backdrop,
+                                    backdrop = modalBackdrop,
                                 )
                             }
 
@@ -527,7 +557,7 @@ fun LiquidModalHost(
                                         if (modalInteractive) modal.onResult(LiquidTextInputResult.Dismissed)
                                     },
                                     modifier = panelModifier,
-                                    backdrop = backdrop,
+                                    backdrop = modalBackdrop,
                                 )
                             }
 
@@ -543,7 +573,7 @@ fun LiquidModalHost(
                                         }
                                     },
                                     modifier = panelModifier,
-                                    backdrop = backdrop,
+                                    backdrop = modalBackdrop,
                                 )
                             }
 
@@ -552,7 +582,7 @@ fun LiquidModalHost(
                                     title = modal.title,
                                     subtitle = modal.subtitle,
                                     modifier = panelModifier,
-                                    backdrop = backdrop,
+                                    backdrop = modalBackdrop,
                                     content = {
                                         modal.content(this) {
                                             if (modalInteractive) modal.onDismissed()
@@ -569,7 +599,7 @@ fun LiquidModalHost(
                                         onClick = {},
                                     )
                                 ) {
-                                    modal.content(backdrop) {
+                                    modal.content(modalBackdrop) {
                                         if (modalInteractive) modal.onDismissed()
                                     }
                                 }
@@ -610,7 +640,7 @@ fun LiquidAlertDialogSurface(
                 onClick = {},
             )
             .clashLiquidGlass(
-                shape = RoundedCornerShape(28.dp),
+                shape = ContinuousRoundedCornerShape(28.dp),
                 backdrop = backdrop,
                 spec = LiquidGlassSpecs.Modal,
             )
@@ -709,7 +739,7 @@ fun LiquidTextInputDialogSurface(
                 onClick = {},
             )
             .clashLiquidGlass(
-                shape = RoundedCornerShape(28.dp),
+                shape = ContinuousRoundedCornerShape(28.dp),
                 backdrop = backdrop,
                 spec = LiquidGlassSpecs.Modal,
             )
@@ -739,7 +769,7 @@ fun LiquidTextInputDialogSurface(
                     )
                 }
             },
-            shape = RoundedCornerShape(16.dp),
+            shape = ContinuousRoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = colors.primary,
                 unfocusedBorderColor = colors.cardBorder,
@@ -800,7 +830,7 @@ fun LiquidProgressDialogSurface(
                 onClick = {},
             )
             .clashLiquidGlass(
-                shape = RoundedCornerShape(28.dp),
+                shape = ContinuousRoundedCornerShape(28.dp),
                 backdrop = backdrop,
                 spec = LiquidGlassSpecs.Modal,
             )
@@ -835,7 +865,7 @@ fun LiquidProgressDialogSurface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp)
-                    .clip(RoundedCornerShape(50)),
+                    .clip(ContinuousRoundedCornerShape(50)),
             )
         } else {
             LinearProgressIndicator(
@@ -845,7 +875,7 @@ fun LiquidProgressDialogSurface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp)
-                    .clip(RoundedCornerShape(50)),
+                    .clip(ContinuousRoundedCornerShape(50)),
             )
         }
         if (!state.cancelLabel.isNullOrBlank() && onCancel != null) {
@@ -878,7 +908,7 @@ fun LiquidBottomSheetSurface(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = ClashLiquidTheme.colors
-    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val sheetShape = ContinuousRoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
     Column(
         modifier = modifier
@@ -903,7 +933,7 @@ fun LiquidBottomSheetSurface(
                 .align(Alignment.CenterHorizontally)
                 .width(38.dp)
                 .height(4.dp)
-                .clip(RoundedCornerShape(50))
+                .clip(ContinuousRoundedCornerShape(50))
                 .background(colors.textSecondary.copy(alpha = 0.35f))
         )
 

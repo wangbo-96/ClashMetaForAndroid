@@ -43,51 +43,41 @@ import kotlinx.coroutines.withContext
 import kotlin.math.max
 
 /**
- * 内存级相册壁纸 `ImageBitmap` LRU 缓存（最多保留 4 组 `(version, frosted, isNight, maxEdge)` 条目），
- * 避免主页（`frosted=false`）与二级纯文字页（`frosted=true`）互驱逐缓存，同时在版本升级后清理旧图。
+ * 内存级相册壁纸 `ImageBitmap` LRU 缓存（最多保留 2 组 `(version, maxEdgePx)` 清晰原图条目），
+ * 全应用零模糊，直接使用清晰原图并在版本升级后自动清理旧图。
  */
 private object WallpaperBitmapCache {
-    private const val MAX_ENTRIES = 4
+    private const val MAX_ENTRIES = 2
 
     private data class CacheKey(
         val version: Long,
-        val frosted: Boolean,
-        val isNight: Boolean,
         val maxEdgePx: Int,
     )
 
     private val lock = Any()
-    private val cache = object : LinkedHashMap<CacheKey, ImageBitmap>(6, 0.75f, true) {
+    private val cache = object : LinkedHashMap<CacheKey, ImageBitmap>(4, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CacheKey, ImageBitmap>?): Boolean {
             return size > MAX_ENTRIES
         }
     }
 
-    fun peek(version: Long, frosted: Boolean, isNight: Boolean, maxEdgePx: Int): ImageBitmap? {
+    fun peek(version: Long, maxEdgePx: Int): ImageBitmap? {
         synchronized(lock) {
-            return cache[CacheKey(version, frosted, isNight, maxEdgePx)]
+            return cache[CacheKey(version, maxEdgePx)]
         }
     }
 
     fun load(
         context: Context,
         version: Long,
-        frosted: Boolean,
-        isNight: Boolean,
         maxEdgePx: Int,
     ): ImageBitmap? {
-        val key = CacheKey(version, frosted, isNight, maxEdgePx)
+        val key = CacheKey(version, maxEdgePx)
         synchronized(lock) {
             cache[key]?.let { return it }
         }
 
-        val decodedBitmap: Bitmap? = if (frosted) {
-            AppBackgroundManager.getSoftGlassBitmap(context, isNight, version)
-                ?: decodeScreenAwareRawBitmap(context, maxEdgePx)
-        } else {
-            decodeScreenAwareRawBitmap(context, maxEdgePx)
-        }
-
+        val decodedBitmap = decodeScreenAwareRawBitmap(context, version, maxEdgePx)
         val imageBitmap = decodedBitmap?.asImageBitmap()
         synchronized(lock) {
             // 新裁剪版本号落地时主动淘汰旧版本条目，防止过期大图滞留内存
@@ -104,7 +94,11 @@ private object WallpaperBitmapCache {
         return imageBitmap
     }
 
-    private fun decodeScreenAwareRawBitmap(context: Context, maxEdgePx: Int): Bitmap? {
+    private fun decodeScreenAwareRawBitmap(
+        context: Context,
+        version: Long,
+        maxEdgePx: Int,
+    ): Bitmap? {
         val file = AppBackgroundManager.getCustomImageFile(context)
         if (!file.isFile || file.length() <= 0L) return null
 
@@ -121,7 +115,7 @@ private object WallpaperBitmapCache {
             }
 
             if (sampleSize == 1) {
-                AppBackgroundManager.getRawCustomBitmap(context)
+                AppBackgroundManager.getRawCustomBitmap(context, version)
             } else {
                 BitmapFactory.decodeFile(
                     file.absolutePath,
@@ -132,15 +126,15 @@ private object WallpaperBitmapCache {
                 )
             }
         } catch (_: Throwable) {
-            AppBackgroundManager.getRawCustomBitmap(context)
+            AppBackgroundManager.getRawCustomBitmap(context, version)
         }
     }
 }
 
 /**
  * 全屏全局壁纸层（Layer 0）：
- * - 完整还原全部内置渐变预设（含对角渐变与柔和环境光晕）、护眼柔纸、AMOLED 纯黑极简与相册自定义图片；
- * - 若传入 [wallBackdrop]，自动挂载 `Modifier.layerBackdrop(wallBackdrop)` 供上层卡片折射采样。
+ * - 支持默认纯净无色液态背景（中性渐变与柔和环境光晕）及相册自定义清晰原图；
+ * - 若传入 [wallBackdrop]，自动挂载 `Modifier.layerBackdrop(wallBackdrop)` 供上层卡片光学折射采样。
  */
 @Composable
 fun LiquidWallpaperLayer(
@@ -162,18 +156,6 @@ fun LiquidWallpaperLayer(
         modifier = backdropModifier.background(windowBgColor)
     ) {
         when (background) {
-            AppBackground.Default -> {
-                // 使用主题默认窗口底色，保持与原版默认模式完全一致
-            }
-
-            AppBackground.PureMinimal -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(if (isNight) Color.Black else Color.White)
-                )
-            }
-
             AppBackground.CustomImage -> {
                 CustomPhotoWallpaper(
                     isNight = isNight,
@@ -182,9 +164,8 @@ fun LiquidWallpaperLayer(
                 )
             }
 
-            else -> {
-                PresetGradientWallpaper(
-                    background = background,
+            AppBackground.Default -> {
+                DefaultLiquidWallpaper(
                     isNight = isNight,
                     frostedForTextPage = frostedForTextPage,
                 )
@@ -209,17 +190,15 @@ private fun CustomPhotoWallpaper(
         }
     }
 
-    val initialCached = remember(backgroundVersion, frostedForTextPage, isNight, screenMaxEdgePx) {
-        WallpaperBitmapCache.peek(backgroundVersion, frostedForTextPage, isNight, screenMaxEdgePx)
+    val initialCached = remember(backgroundVersion, screenMaxEdgePx) {
+        WallpaperBitmapCache.peek(backgroundVersion, screenMaxEdgePx)
     }
     val imageBitmap by produceState(
         initialValue = initialCached,
-        keys = arrayOf<Any>(backgroundVersion, frostedForTextPage, isNight, screenMaxEdgePx),
+        keys = arrayOf<Any>(backgroundVersion, screenMaxEdgePx),
     ) {
         val cached = WallpaperBitmapCache.peek(
             version = backgroundVersion,
-            frosted = frostedForTextPage,
-            isNight = isNight,
             maxEdgePx = screenMaxEdgePx,
         )
         if (cached != null) {
@@ -229,20 +208,19 @@ private fun CustomPhotoWallpaper(
                 WallpaperBitmapCache.load(
                     context = context.applicationContext,
                     version = backgroundVersion,
-                    frosted = frostedForTextPage,
-                    isNight = isNight,
                     maxEdgePx = screenMaxEdgePx,
                 )
             }
         }
     }
 
+    // 中性透明日夜薄纱（零模糊）：既保留原图清晰细节，又让前景文字在浅/深模式下自然可读
     val veilColor = remember(frostedForTextPage, isNight) {
         when {
-            frostedForTextPage && isNight -> Color(0xB60C1211)
-            frostedForTextPage && !isNight -> Color(0xB0F6FAF9)
-            isNight -> Color(0x5C0A100F)
-            else -> Color(0x3AFAFCFB)
+            frostedForTextPage && isNight -> Color(0xB40B0E14)
+            frostedForTextPage && !isNight -> Color(0xA6F4F7FA)
+            isNight -> Color(0x5C0B0E14)
+            else -> Color(0x34F4F7FA)
         }
     }
 
@@ -262,38 +240,25 @@ private fun CustomPhotoWallpaper(
 }
 
 @Composable
-private fun PresetGradientWallpaper(
-    background: AppBackground,
+private fun DefaultLiquidWallpaper(
     isNight: Boolean,
     frostedForTextPage: Boolean,
 ) {
-    val paletteColors = remember(background, isNight) {
-        background.paletteColors(isNight).map { Color(it) }
+    val paletteColors = remember(isNight) {
+        AppBackground.Default.paletteColors(isNight).map { Color(it) }
     }
     if (paletteColors.isEmpty()) return
 
-    val needsAmbientBloom = background != AppBackground.PureMinimal &&
-        background != AppBackground.SoftPaper
-
-    val topGlowColor = remember(background, isNight) {
-        when (background) {
-            AppBackground.MintMist -> if (isNight) Color(0x3414B8A6) else Color(0x78FFFFFF)
-            AppBackground.OceanBreeze -> if (isNight) Color(0x3838BDF8) else Color(0x78FFFFFF)
-            AppBackground.TwilightLavender -> if (isNight) Color(0x3CA78BFA) else Color(0x73FFFFFF)
-            AppBackground.WarmPeach -> if (isNight) Color(0x36FB923C) else Color(0x78FFFFFF)
-            else -> Color.Transparent
-        }
+    val topGlowColor = remember(isNight) {
+        if (isNight) Color(0x36CBD5E1) else Color(0xB8FFFFFF)
     }
-    val bottomGlowColor = remember(background, isNight) {
-        when (background) {
-            AppBackground.MintMist -> if (isNight) Color(0x2C10B981) else Color(0x486EE7B7)
-            AppBackground.OceanBreeze -> if (isNight) Color(0x306366F1) else Color(0x447DD3FC)
-            AppBackground.TwilightLavender -> if (isNight) Color(0x2EE879F9) else Color(0x44C4B5FD)
-            AppBackground.WarmPeach -> if (isNight) Color(0x2EF472B6) else Color(0x46FDBA74)
-            else -> Color.Transparent
-        }
+    val midAccentGlowColor = remember(isNight) {
+        if (isNight) Color(0x1EE2E8F0) else Color(0x4CFFFFFF)
     }
-    val textVeilColor = if (isNight) Color(0x2E0A0E0E) else Color(0x38FFFFFF)
+    val bottomGlowColor = remember(isNight) {
+        if (isNight) Color(0x2A94A3B8) else Color(0x52C8D3E4)
+    }
+    val textVeilColor = if (isNight) Color(0x2E0B0E14) else Color(0x38FFFFFF)
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val w = size.width
@@ -308,29 +273,30 @@ private fun PresetGradientWallpaper(
             )
         )
 
-        if (needsAmbientBloom) {
-            val radius = max(w, h) * 0.62f
-            if (topGlowColor != Color.Transparent) {
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(topGlowColor, Color.Transparent),
-                        center = Offset(w * 0.18f, h * 0.14f),
-                        radius = radius,
-                    )
-                )
-            }
-            if (bottomGlowColor != Color.Transparent) {
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(bottomGlowColor, Color.Transparent),
-                        center = Offset(w * 0.85f, h * 0.82f),
-                        radius = radius,
-                    )
-                )
-            }
-        }
+        val radius = max(w, h) * 0.62f
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(topGlowColor, Color.Transparent),
+                center = Offset(w * 0.18f, h * 0.14f),
+                radius = radius,
+            )
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(midAccentGlowColor, Color.Transparent),
+                center = Offset(w * 0.78f, h * 0.28f),
+                radius = radius * 0.78f,
+            )
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(bottomGlowColor, Color.Transparent),
+                center = Offset(w * 0.85f, h * 0.82f),
+                radius = radius,
+            )
+        )
 
-        if (frostedForTextPage && background != AppBackground.PureMinimal) {
+        if (frostedForTextPage) {
             drawRect(color = textVeilColor)
         }
     }
@@ -339,7 +305,7 @@ private fun PresetGradientWallpaper(
 /**
  * 标准三层 Backdrop 液态玻璃根容器：
  * - Layer 0：全局壁纸层（挂载 `wallBackdrop`，供首页/卡片独立采样壁纸）；
- * - Layer 1：页面导航内容层（与壁纸共同包裹进 `contentBackdrop`，供上层悬浮 Chrome 与浮层实时模糊折射）；
+ * - Layer 1：页面导航内容层（与壁纸共同包裹进 `contentBackdrop`，供上层悬浮 Chrome 与浮层实时光学折射）；
  * - Layer 2/3：[overlay] 浮层插槽（顶栏、底部液态导航栏、Toast、模态弹窗），直接通过
  *   [LocalWallBackdrop] 与 [LocalContentBackdrop] 读取采样源，彻底杜绝自采样递归。
  */
@@ -358,7 +324,7 @@ fun LiquidBackdropContainer(
     val providedContentBackdrop = contentLayerBackdrop ?: emptyBackdrop()
 
     Box(modifier = modifier.fillMaxSize()) {
-        // Layer 0 + Layer 1：仅在启用实时模糊档位（API 31+ 且非 FrostedFallback/Off）时录制 Backdrop；
+        // Layer 0 + Layer 1：仅在启用完整实时光学折射档位（API 33+）时录制 Backdrop；
         // content() 位于 contentLayerBackdrop 录制子树内部，因此将其 LocalContentBackdrop 安全收敛为
         // 已录制完成的 wallBackdrop，彻底杜绝内容页内的 LiquidTopBar / clashLiquidGlass 触发自采样递归。
         CompositionLocalProvider(

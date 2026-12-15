@@ -134,11 +134,7 @@ class ClashManager(private val context: Context) : IClashManager,
         return runBlocking(Dispatchers.IO) {
             val active = resolveActiveOfflineProfile() ?: return@runBlocking emptyList()
 
-            // 离线直连模式与在线模式保持一致，不展示代理策略组
-            if (resolveOfflineMode(active) == TunnelState.Mode.Direct) {
-                return@runBlocking emptyList()
-            }
-
+            // Direct 模式下也允许离线查看代理策略组，与在线模式保持一致
             Clash.queryOfflineGroupNames(
                 active.profileDir,
                 excludeNotSelectable,

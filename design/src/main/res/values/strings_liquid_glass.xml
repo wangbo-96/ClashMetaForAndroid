@@ -1,30 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Monet Accent Palette Row -->
-    <string name="monet_accent_section_title">Monet Accent</string>
-    <string name="monet_accent_custom_hint">Tap a swatch to override the photo theme accent</string>
-    <string name="monet_accent_preset_hint">Automatically matched to the selected background preset</string>
-    <string name="monet_accent_mint">Mint</string>
-    <string name="monet_accent_ocean">Ocean</string>
-    <string name="monet_accent_lavender">Lavender</string>
-    <string name="monet_accent_peach">Peach</string>
-    <string name="monet_accent_rose">Rose</string>
-    <string name="monet_accent_sage">Sage</string>
-    <string name="monet_accent_slate">Slate</string>
-
-    <!-- Liquid Glass Render Tier Selector -->
+    <!-- Liquid Glass Render Tier Selector (Zero Blur) -->
     <string name="liquid_glass_tier_section_title">Liquid Glass Rendering</string>
-    <string name="liquid_glass_capability_api33">Device capability: API 33+ AGSL full refraction</string>
-    <string name="liquid_glass_capability_api31">Device capability: API 31–32 RenderEffect blur</string>
-    <string name="liquid_glass_capability_api24">Device capability: API 24–30 frosted fallback</string>
+    <string name="liquid_glass_capability_api33">Device capability: API 33+ AGSL clear real-time refraction</string>
+    <string name="liquid_glass_capability_api24">Device capability: API 24–32 lightweight clear glass</string>
     <string name="liquid_glass_tier_auto">Auto</string>
-    <string name="liquid_glass_tier_auto_desc">Choose the optimal rendering path for this Android version</string>
+    <string name="liquid_glass_tier_auto_desc">Choose the optimal zero-blur rendering path for this Android version</string>
     <string name="liquid_glass_tier_full">Full Refraction</string>
-    <string name="liquid_glass_tier_full_desc">AGSL lens refraction, vibrancy and specular rim (API 33+)</string>
-    <string name="liquid_glass_tier_light">Light Blur</string>
-    <string name="liquid_glass_tier_light_desc">Hardware blur and Fresnel rim without AGSL lens (API 31+)</string>
-    <string name="liquid_glass_tier_frosted">Frosted Fallback</string>
-    <string name="liquid_glass_tier_frosted_desc">Zero offscreen blur for lower power usage and 120Hz fluidity</string>
+    <string name="liquid_glass_tier_full_desc">High-transparency AGSL lens refraction, chromatic edge &amp; specular rim (API 33+)</string>
+    <string name="liquid_glass_tier_lightweight">Lightweight Clear</string>
+    <string name="liquid_glass_tier_lightweight_desc">Zero offscreen overhead clear liquid glass for lower power &amp; 120Hz fluidity</string>
     <string name="liquid_glass_tier_off">Off</string>
     <string name="liquid_glass_tier_off_desc">Solid high-contrast cards with crisp borders</string>
     <string name="liquid_glass_tier_fallback_note">Auto-downgraded to %1$s on API %2$d</string>

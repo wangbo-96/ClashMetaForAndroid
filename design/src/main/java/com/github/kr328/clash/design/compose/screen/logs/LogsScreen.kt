@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
@@ -93,7 +93,7 @@ fun LogsScreen(
         ) {
             item(key = "start_logcat") {
                 LiquidGlassCard(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = ContinuousRoundedCornerShape(22.dp),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                     onClick = onStartLogcat,
                     modifier = Modifier.fillMaxWidth(),
@@ -157,7 +157,7 @@ fun LogsScreen(
             if (logs.isEmpty()) {
                 item(key = "logs_empty") {
                     LightweightGlassCard(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = ContinuousRoundedCornerShape(18.dp),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 22.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -182,7 +182,7 @@ fun LogsScreen(
                         file.date.format(context)
                     }
                     LightweightGlassCard(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = ContinuousRoundedCornerShape(18.dp),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                         onClick = { onOpenFile(file) },
                         modifier = Modifier.fillMaxWidth(),

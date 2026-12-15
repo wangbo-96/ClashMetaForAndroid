@@ -1,30 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 莫奈主题强调色板 -->
-    <string name="monet_accent_section_title">莫奈主题色</string>
-    <string name="monet_accent_custom_hint">点击色块可手动覆盖相册图片提取的主题强调色</string>
-    <string name="monet_accent_preset_hint">已随当前预设背景自动联动配色</string>
-    <string name="monet_accent_mint">薄荷青</string>
-    <string name="monet_accent_ocean">晴海蓝</string>
-    <string name="monet_accent_lavender">暮色紫</string>
-    <string name="monet_accent_peach">暖阳桃</string>
-    <string name="monet_accent_rose">绯樱粉</string>
-    <string name="monet_accent_sage">温润棕</string>
-    <string name="monet_accent_slate">极简灰</string>
-
-    <!-- 液态玻璃渲染档位 -->
+    <!-- 液态玻璃渲染档位（全档位零模糊） -->
     <string name="liquid_glass_tier_section_title">液态玻璃渲染档位</string>
-    <string name="liquid_glass_capability_api33">设备能力：支持 API 33+ AGSL 完整实时折射</string>
-    <string name="liquid_glass_capability_api31">设备能力：支持 API 31–32 RenderEffect 硬件模糊</string>
-    <string name="liquid_glass_capability_api24">设备能力：API 24–30 柔光磨砂兼容模式</string>
+    <string name="liquid_glass_capability_api33">设备能力：支持 API 33+ AGSL 高通透实时折射</string>
+    <string name="liquid_glass_capability_api24">设备能力：API 24–32 轻量高通透玻璃模式</string>
     <string name="liquid_glass_tier_auto">自动</string>
-    <string name="liquid_glass_tier_auto_desc">依据当前设备 Android 版本自动匹配最优渲染档位</string>
+    <string name="liquid_glass_tier_auto_desc">依据当前设备 Android 版本自动匹配最优零模糊高通透档位</string>
     <string name="liquid_glass_tier_full">完整折射</string>
-    <string name="liquid_glass_tier_full_desc">启用 AGSL 透镜折射、色彩增艳与镜面高光（需 Android 13+）</string>
-    <string name="liquid_glass_tier_light">轻量模糊</string>
-    <string name="liquid_glass_tier_light_desc">硬件实时模糊与菲涅尔描边，关闭透镜折射（需 Android 12+）</string>
-    <string name="liquid_glass_tier_frosted">柔光磨砂</string>
-    <string name="liquid_glass_tier_frosted_desc">零离屏模糊开销，兼顾通透质感、省电与 120Hz 流畅度</string>
+    <string name="liquid_glass_tier_full_desc">启用高通透 AGSL 透镜折射、微色散与镜面高光，零模糊（需 Android 13+）</string>
+    <string name="liquid_glass_tier_lightweight">轻量透明</string>
+    <string name="liquid_glass_tier_lightweight_desc">零离屏开销的纯绘制高通透液态玻璃，兼顾省电与 120Hz 流畅度</string>
     <string name="liquid_glass_tier_off">关闭</string>
     <string name="liquid_glass_tier_off_desc">关闭透明折射，使用纯色高对比卡片与清晰描边</string>
     <string name="liquid_glass_tier_fallback_note">当前为 API %2$d，运行期自动降级为「%1$s」</string>

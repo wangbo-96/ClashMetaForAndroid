@@ -38,7 +38,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -293,7 +293,7 @@ fun AccessControlScreen(
                     .padding(horizontal = 32.dp)
                     .fillMaxWidth()
                     .height(3.dp)
-                    .clip(RoundedCornerShape(50)),
+                    .clip(ContinuousRoundedCornerShape(50)),
             )
         }
 
@@ -413,6 +413,7 @@ private fun SearchLiquidTopBar(
                 )
             }
         },
+        wrapTitleInCapsule = true,
         modifier = modifier,
     )
 }
@@ -438,7 +439,7 @@ private fun MainAppListContent(
                 contentAlignment = Alignment.Center,
             ) {
                 LightweightGlassCard(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = ContinuousRoundedCornerShape(20.dp),
                     contentPadding = PaddingValues(horizontal = 22.dp, vertical = 14.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -466,7 +467,7 @@ private fun MainAppListContent(
                 contentAlignment = Alignment.Center,
             ) {
                 LightweightGlassCard(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = ContinuousRoundedCornerShape(18.dp),
                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
                 ) {
                     Text(
@@ -523,7 +524,7 @@ private fun SearchResultsContent(
                 contentAlignment = Alignment.Center,
             ) {
                 LightweightGlassCard(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = ContinuousRoundedCornerShape(20.dp),
                     contentPadding = PaddingValues(horizontal = 22.dp, vertical = 14.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -567,7 +568,7 @@ private fun SearchResultsContent(
                 contentAlignment = Alignment.Center,
             ) {
                 LightweightGlassCard(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = ContinuousRoundedCornerShape(18.dp),
                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
                 ) {
                     Text(
@@ -612,7 +613,7 @@ private fun AppRowCard(
     val colors = ClashLiquidTheme.colors
 
     LightweightGlassCard(
-        shape = RoundedCornerShape(18.dp),
+        shape = ContinuousRoundedCornerShape(18.dp),
         selected = isSelected,
         contentPadding = PaddingValues(0.dp),
         modifier = Modifier.fillMaxWidth(),
@@ -791,7 +792,7 @@ private fun AccessControlMenuSurface(
                 onClick = {},
             )
             .clashLiquidGlass(
-                shape = RoundedCornerShape(26.dp),
+                shape = ContinuousRoundedCornerShape(26.dp),
                 backdrop = backdrop,
                 spec = LiquidGlassSpecs.Modal,
             )

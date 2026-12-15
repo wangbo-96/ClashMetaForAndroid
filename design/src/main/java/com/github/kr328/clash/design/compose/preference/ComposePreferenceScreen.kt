@@ -32,7 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -339,7 +339,7 @@ private fun PreferenceTipsBanner(node: TipsNode) {
     val annotated = remember(text) { text.toComposeAnnotatedString() }
 
     LightweightGlassCard(
-        shape = RoundedCornerShape(18.dp),
+        shape = ContinuousRoundedCornerShape(18.dp),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -420,7 +420,7 @@ private fun PreferenceGroupCard(
 
         if (useLightweightCards) {
             LightweightGlassCard(
-                shape = RoundedCornerShape(22.dp),
+                shape = ContinuousRoundedCornerShape(22.dp),
                 contentPadding = PaddingValues(0.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -428,7 +428,7 @@ private fun PreferenceGroupCard(
             }
         } else {
             LiquidGlassCard(
-                shape = RoundedCornerShape(22.dp),
+                shape = ContinuousRoundedCornerShape(22.dp),
                 contentPadding = PaddingValues(0.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -576,7 +576,7 @@ private fun PreferenceSwitchRow(node: SwitchNode) {
             onCheckedChange = null,
             enabled = enabled,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
+                checkedThumbColor = colors.onPrimary,
                 checkedTrackColor = colors.primary,
                 uncheckedThumbColor = colors.textSecondary,
                 uncheckedTrackColor = colors.surfaceVariant,

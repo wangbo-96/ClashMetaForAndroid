@@ -26,7 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,15 +54,16 @@ import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
-import com.github.kr328.clash.design.compose.theme.LiquidGlassPalette
-import com.github.kr328.clash.design.compose.theme.LocalAppBackground
+import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
 import com.github.kr328.clash.design.compose.theme.LocalLiquidPalette
-import com.github.kr328.clash.design.model.AppBackground
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
-private val ProxyMenuShape = RoundedCornerShape(20.dp)
-private val ProxyMenuRowShape = RoundedCornerShape(10.dp)
+private val ProxyMenuShape = ContinuousRoundedCornerShape(20.dp)
+private val ProxyMenuRowShape = ContinuousRoundedCornerShape(10.dp)
 
 /**
  * 代理页右上角树内悬浮液态玻璃菜单（替代旧 `PopupWindow` 版 `ProxyMenu`）：
@@ -90,34 +91,51 @@ internal fun ProxyMenuOverlay(
 
     val colors = ClashLiquidTheme.colors
     val isNight = LocalIsNight.current
-    val background = LocalAppBackground.current
     val themePalette = LocalLiquidPalette.current
+    val usesRealtimeBackdrop = LocalGlassRenderTier.current.usesRealtimeBackdrop
 
-    val menuPalette = remember(background, isNight, themePalette) {
-        if (background.isCustomVisual && background != AppBackground.CustomImage) {
-            themePalette
-        } else {
-            LiquidGlassPalette.from(AppBackground.PureMinimal, isNight)
-        }
+    val scrimColor = if (isNight) {
+        Color(0xFF04070D).copy(alpha = 0.84f)
+    } else {
+        Color(0xFFDCE3EE).copy(alpha = 0.86f)
     }
+    val scrimLayerBackdrop = if (usesRealtimeBackdrop) rememberLayerBackdrop() else null
+    val menuBackdrop = if (scrimLayerBackdrop != null) {
+        rememberCombinedBackdrop(backdrop, scrimLayerBackdrop)
+    } else {
+        backdrop
+    }
+
     val menuSpec = remember(isNight) {
         LiquidGlassSpecs.Modal.copy(
-            blurRadius = 26.dp,
             refractionHeight = 14.dp,
-            refractionAmount = 26.dp,
-            surfaceAlphaScale = if (isNight) 0.88f else 0.86f,
+            refractionAmount = 30.dp,
+            surfaceAlphaScale = 0.26f,
             shadowRadius = 20.dp,
-            shadowAlpha = if (isNight) 0.24f else 0.14f,
+            shadowAlpha = if (isNight) 0.24f else 0.16f,
         )
     }
     val accentColor = if (isNight) colors.onPrimaryContainer else colors.primary
-    val dividerColor = if (isNight) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.09f)
+    val dividerColor = if (isNight) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f)
 
     Box(modifier = modifier.fillMaxSize()) {
-        if (expanded) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn(tween(140)),
+            exit = fadeOut(tween(110)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(
+                        if (scrimLayerBackdrop != null) {
+                            Modifier.layerBackdrop(scrimLayerBackdrop)
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .background(scrimColor)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -154,8 +172,8 @@ internal fun ProxyMenuOverlay(
                     )
                     .clashLiquidGlass(
                         shape = ProxyMenuShape,
-                        backdrop = backdrop,
-                        palette = menuPalette,
+                        backdrop = menuBackdrop,
+                        palette = themePalette,
                         spec = menuSpec,
                     )
                     .verticalScroll(rememberScrollState())

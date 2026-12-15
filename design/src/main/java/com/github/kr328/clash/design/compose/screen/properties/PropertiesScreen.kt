@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
@@ -119,7 +119,7 @@ fun PropertiesScreen(
             ) {
                 // HTML 提示横幅
                 LightweightGlassCard(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = ContinuousRoundedCornerShape(18.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -147,7 +147,7 @@ fun PropertiesScreen(
 
                 // 4 项配置属性卡片
                 LightweightGlassCard(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = ContinuousRoundedCornerShape(22.dp),
                     contentPadding = PaddingValues(0.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -196,7 +196,7 @@ fun PropertiesScreen(
 
                 // 浏览配置文件入口卡片
                 LightweightGlassCard(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = ContinuousRoundedCornerShape(22.dp),
                     contentPadding = PaddingValues(0.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {

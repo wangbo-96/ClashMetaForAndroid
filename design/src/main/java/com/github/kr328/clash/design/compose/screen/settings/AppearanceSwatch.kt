@@ -7,7 +7,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.buildIosContinuousRoundedRectPath
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -21,6 +22,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
@@ -63,7 +65,6 @@ private object AppearanceSwatchCache {
 
         val bitmap: Bitmap? = decodeDownsampledSwatch(context)
             ?: AppBackgroundManager.getRawCustomBitmap(context, version)
-            ?: AppBackgroundManager.getSoftGlassBitmap(context, isNight, version)
 
         val imageBitmap = bitmap?.asImageBitmap()
         synchronized(lock) {
@@ -123,7 +124,7 @@ fun AppearanceSwatch(
 ) {
     val context = LocalContext.current
     val colors = ClashLiquidTheme.colors
-    val shape = RoundedCornerShape(cornerRadius)
+    val shape = ContinuousRoundedCornerShape(cornerRadius)
 
     val initialPhoto = remember(background, backgroundVersion, isNight) {
         if (background == AppBackground.CustomImage) {
@@ -162,9 +163,9 @@ fun AppearanceSwatch(
                 val h = size.height.coerceAtLeast(1f)
                 val minSide = min(w, h)
                 val cornerPx = cornerRadius.toPx()
-                val rimWidthPx = 1.15.dp.toPx()
+                val rimWidthPx = 0.65.dp.toPx()
                 val halfRim = rimWidthPx * 0.5f
-                val outerDefWidthPx = 0.7.dp.toPx()
+                val outerDefWidthPx = 0.55.dp.toPx()
 
                 val domeInsetX = minSide * 0.10f
                 val domeTop = 0.9.dp.toPx()
@@ -185,30 +186,36 @@ fun AppearanceSwatch(
                     colors.cardBorder.copy(alpha = 175f / 255f)
                 }
 
-                val rimMidAlpha = when {
-                    isNight -> 90f / 255f
-                    background == AppBackground.PureMinimal -> 36f / 255f
-                    else -> 64f / 255f
-                }
+                val rimMidAlpha = if (isNight) 64f / 255f else 52f / 255f
                 val rimBrush = if (isNight) {
                     Brush.linearGradient(
-                        0f to Color.White.copy(alpha = 178f / 255f),
+                        0f to Color.White.copy(alpha = 114f / 255f),
                         0.5f to colors.primary.copy(alpha = rimMidAlpha),
-                        1f to Color.White.copy(alpha = 118f / 255f),
+                        1f to Color.White.copy(alpha = 82f / 255f),
                         start = Offset.Zero,
                         end = Offset(w, h),
                     )
                 } else {
                     Brush.linearGradient(
-                        0f to Color.White.copy(alpha = 245f / 255f),
+                        0f to Color.White.copy(alpha = 148f / 255f),
                         0.5f to colors.primary.copy(alpha = rimMidAlpha),
-                        1f to Color.White.copy(alpha = 215f / 255f),
+                        1f to Color.White.copy(alpha = 116f / 255f),
                         start = Offset.Zero,
                         end = Offset(w, h),
                     )
                 }
 
                 val rimRadius = (cornerPx - halfRim).coerceAtLeast(2f)
+                val rimPath = Path().apply {
+                    buildIosContinuousRoundedRectPath(
+                        outPath = this,
+                        left = halfRim,
+                        top = halfRim,
+                        right = (w - halfRim).coerceAtLeast(halfRim + 1f),
+                        bottom = (h - halfRim).coerceAtLeast(halfRim + 1f),
+                        topLeftRadius = rimRadius,
+                    )
+                }
 
                 onDrawWithContent {
                     drawContent()
@@ -223,21 +230,14 @@ fun AppearanceSwatch(
                         )
                     }
 
-                    val rimTopLeft = Offset(halfRim, halfRim)
-                    val rimSize = Size((w - rimWidthPx).coerceAtLeast(1f), (h - rimWidthPx).coerceAtLeast(1f))
-                    val rimCorner = CornerRadius(rimRadius, rimRadius)
-                    drawRoundRect(
+                    drawPath(
+                        path = rimPath,
                         color = outerDefColor,
-                        topLeft = rimTopLeft,
-                        size = rimSize,
-                        cornerRadius = rimCorner,
                         style = Stroke(width = outerDefWidthPx),
                     )
-                    drawRoundRect(
+                    drawPath(
+                        path = rimPath,
                         brush = rimBrush,
-                        topLeft = rimTopLeft,
-                        size = rimSize,
-                        cornerRadius = rimCorner,
                         style = Stroke(width = rimWidthPx),
                     )
                 }
@@ -285,21 +285,8 @@ private fun SwatchGradientBody(
                 )
             )
             if (isNight) {
-                val (coreColor, midColor) = when (background) {
-                    AppBackground.MintMist ->
-                        Color(0xB05EEAD4) to Color(0x5214B8A6)
-                    AppBackground.OceanBreeze ->
-                        Color(0xAC7DD3FC) to Color(0x520284C7)
-                    AppBackground.TwilightLavender ->
-                        Color(0xA8DDD6FE) to Color(0x547C3AED)
-                    AppBackground.WarmPeach ->
-                        Color(0xA8FDBFA3) to Color(0x52DF6232)
-                    AppBackground.SoftPaper ->
-                        Color(0x84E7D5BC) to Color(0x3A8E724D)
-                    AppBackground.PureMinimal ->
-                        Color(0x6ECBD5E1) to Color(0x2E475569)
-                    else -> Color.Transparent to Color.Transparent
-                }
+                val coreColor = Color(0xB8F8FAFC)
+                val midColor = Color(0x4894A3B8)
                 drawRect(
                     brush = Brush.radialGradient(
                         0f to coreColor,
@@ -317,21 +304,8 @@ private fun SwatchGradientBody(
                     )
                 )
             } else {
-                val (washCore, washMid) = when (background) {
-                    AppBackground.MintMist ->
-                        Color(0x7E2DD4BF) to Color(0x366EE7B7)
-                    AppBackground.OceanBreeze ->
-                        Color(0x7A38BDF8) to Color(0x347DD3FC)
-                    AppBackground.TwilightLavender ->
-                        Color(0x76A78BFA) to Color(0x34C4B5FD)
-                    AppBackground.WarmPeach ->
-                        Color(0x72FB923C) to Color(0x32FDBA74)
-                    AppBackground.SoftPaper ->
-                        Color(0x4EC8AC85) to Color(0x24D6C6AA)
-                    AppBackground.PureMinimal ->
-                        Color(0x48CBD5E1) to Color(0x1EE2E8F0)
-                    else -> Color.Transparent to Color.Transparent
-                }
+                val washCore = Color(0x6ACBD5E1)
+                val washMid = Color(0x30E2E8F0)
                 drawRect(
                     brush = Brush.radialGradient(
                         0f to washCore,
@@ -350,10 +324,10 @@ private fun SwatchGradientBody(
                 )
             }
         } else {
-            // Default 背景或自定义图缺失回退：渲染主题色柔和光球
+            // 相册自定义图缺失回退：渲染主题色柔和光球
             if (isNight) {
-                val baseStart = lerp(Color(0xFF0C1A18), colors.primaryContainer, 0.50f)
-                val baseEnd = Color(0xFF081211)
+                val baseStart = lerp(Color(0xFF10151E), colors.primaryContainer, 0.50f)
+                val baseEnd = Color(0xFF0B0E14)
                 drawRect(
                     brush = Brush.linearGradient(
                         colors = listOf(baseStart, baseEnd),

@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Replay
@@ -399,7 +399,7 @@ fun AgeKeyHelperDialogSurface(
                 onClick = {},
             )
             .clashLiquidGlass(
-                shape = RoundedCornerShape(28.dp),
+                shape = ContinuousRoundedCornerShape(28.dp),
                 backdrop = backdrop,
                 spec = LiquidGlassSpecs.Modal,
             )
@@ -427,7 +427,7 @@ fun AgeKeyHelperDialogSurface(
             } else {
                 null
             },
-            shape = RoundedCornerShape(16.dp),
+            shape = ContinuousRoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = colors.primary,
                 unfocusedBorderColor = colors.cardBorder,
@@ -480,7 +480,7 @@ fun AgeKeyHelperDialogSurface(
             } else {
                 null
             },
-            shape = RoundedCornerShape(16.dp),
+            shape = ContinuousRoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = colors.primary,
                 unfocusedBorderColor = colors.cardBorder,

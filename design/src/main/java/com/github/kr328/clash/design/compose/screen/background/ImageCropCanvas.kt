@@ -33,6 +33,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.github.kr328.clash.design.compose.glass.buildIosContinuousRoundedRectPath
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -321,24 +322,22 @@ fun ImageCropCanvas(
         if (rect.isEmpty) return@Canvas
 
         val cornerRadiusPx = 22.dp.toPx()
-        val cropRoundRect = RoundRect(
+
+        // iOS 连续曲率取景框路径（同时用于外部奇偶暗色蒙版、三分线裁剪与白边绘制）
+        buildIosContinuousRoundedRectPath(
+            outPath = framePath,
             left = rect.left,
             top = rect.top,
             right = rect.right,
             bottom = rect.bottom,
-            cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx),
+            topLeftRadius = cornerRadiusPx,
         )
 
-        // 裁剪框外铺暗色奇偶蒙版
         maskPath.reset()
         maskPath.fillType = PathFillType.EvenOdd
         maskPath.addRect(Rect(0f, 0f, size.width, size.height))
-        maskPath.addRoundRect(cropRoundRect)
+        maskPath.addPath(framePath)
         drawPath(path = maskPath, color = CropScrimColor)
-
-        // 圆角取景框路径（同时用于三分线裁剪与白边绘制）
-        framePath.reset()
-        framePath.addRoundRect(cropRoundRect)
 
         clipPath(framePath) {
             val thirdW = rect.width() / 3f

@@ -56,12 +56,18 @@ object ProfileProcessor {
                         context.processingDir.copyRecursively(context.importedDir.resolve(snapshot.uuid.toString()))
 
                         val old = ImportedDao().queryByUUID(snapshot.uuid)
+                        val resolvedName = resolveImportedName(
+                            context,
+                            snapshot.name,
+                            subscriptionInfo?.subName,
+                            old,
+                        )
                         val updateInterval = subscriptionInfo?.subUpdateInterval
                             ?.takeIf { old == null && snapshot.interval == 0L }
                             ?: snapshot.interval
                         val new = Imported(
                             snapshot.uuid,
-                            snapshot.name,
+                            resolvedName,
                             snapshot.type,
                             snapshot.source,
                             updateInterval,
@@ -76,6 +82,9 @@ object ProfileProcessor {
                             ImportedDao().update(new)
                         } else {
                             ImportedDao().insert(new)
+                            if (ImportedDao().queryAllUUIDs().singleOrNull() == snapshot.uuid) {
+                                ServiceStore(context).activeProfile = snapshot.uuid
+                            }
                         }
 
                         PendingDao().remove(snapshot.uuid)
@@ -199,6 +208,28 @@ object ProfileProcessor {
                     context.sendProfileChanged(uuid)
                 }
             }
+        }
+    }
+
+    // 仅在首次导入且用户未修改默认名称时，自动填入从订阅中解析出的机场名称
+    private fun resolveImportedName(
+        context: Context,
+        currentName: String,
+        subName: String?,
+        old: Imported?,
+    ): String {
+        if (old != null) {
+            return currentName
+        }
+
+        val extracted = subName?.trim()?.takeIf { it.isNotEmpty() } ?: return currentName
+        val defaultNameResId = context.resources.getIdentifier("new_profile", "string", context.packageName)
+        val defaultName = if (defaultNameResId != 0) context.getString(defaultNameResId) else null
+
+        return if (currentName.isBlank() || (defaultName != null && currentName == defaultName)) {
+            extracted
+        } else {
+            currentName
         }
     }
 

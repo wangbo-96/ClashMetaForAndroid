@@ -1,7 +1,7 @@
 package com.github.kr328.clash.design.compose.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -25,7 +25,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.github.kr328.clash.design.compose.glass.GlassRenderTier
-import com.github.kr328.clash.design.model.AppAccent
 import com.github.kr328.clash.design.model.AppBackground
 import com.github.kr328.clash.design.model.DarkMode
 import com.github.kr328.clash.design.store.UiStore
@@ -34,7 +33,7 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.emptyBackdrop
 
 /**
- * Compose 不可变 iOS 26 液态玻璃色板（清透水晶内体 + 弧面镜面高光 + 双面菲涅尔反光边）。
+ * Compose 不可变高通透液态玻璃色板（清透水晶内体 + 弧面镜面高光 + 双面菲涅尔反光边）。
  */
 @Immutable
 data class LiquidGlassPalette(
@@ -53,217 +52,96 @@ data class LiquidGlassPalette(
         private fun argb(alpha: Int, red: Int, green: Int, blue: Int): Color =
             Color(red = red, green = green, blue = blue, alpha = alpha)
 
-        fun from(background: AppBackground, isNight: Boolean): LiquidGlassPalette {
-            return when (background) {
-                AppBackground.PureMinimal -> if (isNight) {
-                    // 纯黑 AMOLED 暗夜烟熏液态玻璃：保真纯黑 OLED 观感 + 细腻银白玻璃高光边缘
-                    LiquidGlassPalette(
-                        fillTop = argb(232, 22, 29, 28),
-                        fillMid = argb(238, 14, 19, 19),
-                        fillBottom = argb(242, 18, 25, 24),
-                        domeGlossTop = argb(38, 255, 255, 255),
-                        ambientSpot = argb(28, 255, 255, 255),
-                        causticMid = argb(22, 160, 210, 200),
-                        causticBottom = argb(46, 255, 255, 255),
-                        rimTop = argb(112, 255, 255, 255),
-                        rimMid = argb(32, 180, 210, 205),
-                        rimBottom = argb(82, 255, 255, 255),
-                    )
-                } else {
-                    LiquidGlassPalette(
-                        fillTop = argb(226, 250, 253, 252),
-                        fillMid = argb(214, 242, 247, 246),
-                        fillBottom = argb(228, 248, 251, 250),
-                        domeGlossTop = argb(180, 255, 255, 255),
-                        ambientSpot = argb(95, 255, 255, 255),
-                        causticMid = argb(42, 160, 195, 190),
-                        causticBottom = argb(140, 255, 255, 255),
-                        rimTop = argb(255, 255, 255, 255),
-                        rimMid = argb(126, 198, 214, 210),
-                        rimBottom = argb(220, 255, 255, 255),
-                    )
-                }
-                AppBackground.WarmPeach -> if (isNight) {
-                    LiquidGlassPalette(
-                        fillTop = argb(136, 62, 38, 29),
-                        fillMid = argb(104, 42, 25, 20),
-                        fillBottom = argb(132, 54, 33, 25),
-                        domeGlossTop = argb(60, 255, 244, 236),
-                        ambientSpot = argb(42, 255, 210, 184),
-                        causticMid = argb(48, 244, 146, 101),
-                        causticBottom = argb(66, 255, 238, 228),
-                        rimTop = argb(150, 255, 244, 236),
-                        rimMid = argb(44, 244, 146, 101),
-                        rimBottom = argb(114, 255, 230, 216),
-                    )
-                } else {
-                    LiquidGlassPalette(
-                        fillTop = argb(154, 255, 251, 247),
-                        fillMid = argb(112, 255, 242, 233),
-                        fillBottom = argb(144, 255, 248, 242),
-                        domeGlossTop = argb(188, 255, 255, 255),
-                        ambientSpot = argb(118, 255, 255, 255),
-                        causticMid = argb(48, 223, 98, 50),
-                        causticBottom = argb(165, 255, 255, 255),
-                        rimTop = argb(255, 255, 255, 255),
-                        rimMid = argb(62, 236, 146, 104),
-                        rimBottom = argb(228, 255, 252, 248),
-                    )
-                }
-                AppBackground.OceanBreeze -> if (isNight) {
-                    LiquidGlassPalette(
-                        fillTop = argb(136, 25, 48, 72),
-                        fillMid = argb(104, 16, 32, 50),
-                        fillBottom = argb(132, 22, 42, 64),
-                        domeGlossTop = argb(60, 236, 248, 255),
-                        ambientSpot = argb(42, 125, 211, 252),
-                        causticMid = argb(50, 56, 189, 248),
-                        causticBottom = argb(66, 224, 242, 254),
-                        rimTop = argb(150, 240, 249, 255),
-                        rimMid = argb(44, 56, 189, 248),
-                        rimBottom = argb(114, 210, 238, 255),
-                    )
-                } else {
-                    LiquidGlassPalette(
-                        fillTop = argb(154, 250, 254, 255),
-                        fillMid = argb(112, 236, 247, 255),
-                        fillBottom = argb(144, 246, 252, 255),
-                        domeGlossTop = argb(188, 255, 255, 255),
-                        ambientSpot = argb(118, 255, 255, 255),
-                        causticMid = argb(48, 2, 132, 199),
-                        causticBottom = argb(165, 255, 255, 255),
-                        rimTop = argb(255, 255, 255, 255),
-                        rimMid = argb(62, 56, 172, 235),
-                        rimBottom = argb(228, 248, 253, 255),
-                    )
-                }
-                AppBackground.TwilightLavender -> if (isNight) {
-                    LiquidGlassPalette(
-                        fillTop = argb(136, 48, 35, 76),
-                        fillMid = argb(104, 31, 22, 52),
-                        fillBottom = argb(132, 42, 30, 66),
-                        domeGlossTop = argb(60, 245, 240, 255),
-                        ambientSpot = argb(42, 196, 181, 253),
-                        causticMid = argb(52, 167, 139, 250),
-                        causticBottom = argb(66, 237, 233, 254),
-                        rimTop = argb(150, 248, 244, 255),
-                        rimMid = argb(46, 167, 139, 250),
-                        rimBottom = argb(114, 230, 220, 255),
-                    )
-                } else {
-                    LiquidGlassPalette(
-                        fillTop = argb(154, 253, 250, 255),
-                        fillMid = argb(112, 244, 238, 255),
-                        fillBottom = argb(144, 250, 247, 255),
-                        domeGlossTop = argb(188, 255, 255, 255),
-                        ambientSpot = argb(118, 255, 255, 255),
-                        causticMid = argb(48, 124, 58, 237),
-                        causticBottom = argb(165, 255, 255, 255),
-                        rimTop = argb(255, 255, 255, 255),
-                        rimMid = argb(62, 162, 128, 244),
-                        rimBottom = argb(228, 252, 249, 255),
-                    )
-                }
-                AppBackground.SoftPaper -> if (isNight) {
-                    LiquidGlassPalette(
-                        fillTop = argb(150, 44, 39, 32),
-                        fillMid = argb(122, 31, 28, 23),
-                        fillBottom = argb(146, 39, 35, 29),
-                        domeGlossTop = argb(52, 255, 250, 240),
-                        ambientSpot = argb(34, 224, 202, 170),
-                        causticMid = argb(42, 200, 172, 133),
-                        causticBottom = argb(58, 255, 248, 236),
-                        rimTop = argb(136, 255, 250, 240),
-                        rimMid = argb(38, 200, 172, 133),
-                        rimBottom = argb(98, 245, 236, 220),
-                    )
-                } else {
-                    LiquidGlassPalette(
-                        fillTop = argb(164, 255, 253, 248),
-                        fillMid = argb(128, 250, 245, 235),
-                        fillBottom = argb(156, 254, 250, 243),
-                        domeGlossTop = argb(182, 255, 255, 255),
-                        ambientSpot = argb(104, 255, 255, 255),
-                        causticMid = argb(44, 125, 100, 67),
-                        causticBottom = argb(156, 255, 255, 255),
-                        rimTop = argb(255, 255, 255, 255),
-                        rimMid = argb(66, 198, 180, 154),
-                        rimBottom = argb(220, 255, 252, 246),
-                    )
-                }
-                AppBackground.CustomImage -> if (isNight) {
-                    LiquidGlassPalette(
-                        fillTop = argb(132, 32, 42, 41),
-                        fillMid = argb(98, 18, 26, 26),
-                        fillBottom = argb(126, 26, 35, 34),
-                        domeGlossTop = argb(66, 255, 255, 255),
-                        ambientSpot = argb(46, 255, 255, 255),
-                        causticMid = argb(46, 255, 255, 255),
-                        causticBottom = argb(74, 255, 255, 255),
-                        rimTop = argb(164, 255, 255, 255),
-                        rimMid = argb(46, 255, 255, 255),
-                        rimBottom = argb(124, 255, 255, 255),
-                    )
-                } else {
-                    LiquidGlassPalette(
-                        fillTop = argb(156, 255, 255, 255),
-                        fillMid = argb(114, 246, 250, 249),
-                        fillBottom = argb(146, 253, 255, 254),
-                        domeGlossTop = argb(196, 255, 255, 255),
-                        ambientSpot = argb(124, 255, 255, 255),
-                        causticMid = argb(42, 255, 255, 255),
-                        causticBottom = argb(176, 255, 255, 255),
-                        rimTop = argb(255, 255, 255, 255),
-                        rimMid = argb(64, 255, 255, 255),
-                        rimBottom = argb(236, 255, 255, 255),
-                    )
-                }
-                else -> if (isNight) {
-                    // 薄荷晨雾暗夜液态玻璃
-                    LiquidGlassPalette(
-                        fillTop = argb(136, 24, 52, 48),
-                        fillMid = argb(104, 15, 35, 33),
-                        fillBottom = argb(132, 20, 45, 42),
-                        domeGlossTop = argb(60, 232, 255, 250),
-                        ambientSpot = argb(42, 94, 234, 212),
-                        causticMid = argb(50, 20, 184, 166),
-                        causticBottom = argb(66, 204, 251, 241),
-                        rimTop = argb(150, 236, 255, 250),
-                        rimMid = argb(44, 20, 184, 166),
-                        rimBottom = argb(114, 198, 248, 240),
-                    )
-                } else {
-                    // 薄荷晨雾浅色液态玻璃
-                    LiquidGlassPalette(
-                        fillTop = argb(154, 250, 255, 253),
-                        fillMid = argb(112, 235, 252, 247),
-                        fillBottom = argb(144, 246, 254, 251),
-                        domeGlossTop = argb(188, 255, 255, 255),
-                        ambientSpot = argb(118, 255, 255, 255),
-                        causticMid = argb(48, 13, 148, 136),
-                        causticBottom = argb(165, 255, 255, 255),
-                        rimTop = argb(255, 255, 255, 255),
-                        rimMid = argb(62, 56, 192, 174),
-                        rimBottom = argb(228, 248, 255, 253),
-                    )
-                }
+        /**
+         * 默认纯净无色高通透液态玻璃色板（浅色/暗夜自适应，不再按彩色主题染底）。
+         */
+        fun default(isNight: Boolean): LiquidGlassPalette {
+            return if (isNight) {
+                // 暗夜高通透暗晶玻璃：极低雾感 + 细腻冷银高光 + 极克制发丝级细边
+                LiquidGlassPalette(
+                    fillTop = argb(66, 46, 54, 68),
+                    fillMid = argb(34, 22, 27, 36),
+                    fillBottom = argb(58, 36, 43, 55),
+                    domeGlossTop = argb(40, 255, 255, 255),
+                    ambientSpot = argb(24, 241, 245, 249),
+                    causticMid = argb(20, 203, 213, 225),
+                    causticBottom = argb(36, 255, 255, 255),
+                    rimTop = argb(92, 255, 255, 255),
+                    rimMid = argb(38, 203, 213, 225),
+                    rimBottom = argb(68, 241, 245, 249),
+                )
+            } else {
+                // 浅色高通透冰晶玻璃：克制极细的半透明银白玻璃边，彻底告别显眼粗白框
+                LiquidGlassPalette(
+                    fillTop = argb(76, 255, 255, 255),
+                    fillMid = argb(34, 248, 250, 253),
+                    fillBottom = argb(64, 252, 254, 255),
+                    domeGlossTop = argb(64, 255, 255, 255),
+                    ambientSpot = argb(34, 255, 255, 255),
+                    causticMid = argb(20, 148, 163, 184),
+                    causticBottom = argb(44, 255, 255, 255),
+                    rimTop = argb(128, 255, 255, 255),
+                    rimMid = argb(56, 148, 163, 184),
+                    rimBottom = argb(98, 255, 255, 255),
+                )
+            }
+        }
+
+        /**
+         * 兼容旧签名入口：统一返回默认纯净无色高通透液态玻璃色板。
+         */
+        fun from(
+            @Suppress("UNUSED_PARAMETER") background: AppBackground,
+            isNight: Boolean,
+        ): LiquidGlassPalette = default(isNight)
+
+        /**
+         * 用于“运行中大卡”等高亮激活态的提亮冰晶玻璃色板（无彩色染底，靠通透明暗层次与细腻亮边区分状态）。
+         */
+        fun clearHighlight(isNight: Boolean): LiquidGlassPalette {
+            return if (isNight) {
+                LiquidGlassPalette(
+                    fillTop = argb(82, 241, 245, 249),
+                    fillMid = argb(46, 148, 163, 184),
+                    fillBottom = argb(70, 226, 232, 240),
+                    domeGlossTop = argb(64, 255, 255, 255),
+                    ambientSpot = argb(46, 255, 255, 255),
+                    causticMid = argb(36, 226, 232, 240),
+                    causticBottom = argb(62, 255, 255, 255),
+                    rimTop = argb(128, 255, 255, 255),
+                    rimMid = argb(58, 203, 213, 225),
+                    rimBottom = argb(96, 255, 255, 255),
+                )
+            } else {
+                LiquidGlassPalette(
+                    fillTop = argb(168, 255, 255, 255),
+                    fillMid = argb(104, 232, 239, 249),
+                    fillBottom = argb(148, 250, 252, 255),
+                    domeGlossTop = argb(96, 255, 255, 255),
+                    ambientSpot = argb(64, 255, 255, 255),
+                    causticMid = argb(34, 100, 116, 139),
+                    causticBottom = argb(78, 255, 255, 255),
+                    rimTop = argb(156, 255, 255, 255),
+                    rimMid = argb(76, 100, 116, 139),
+                    rimBottom = argb(126, 255, 255, 255),
+                )
             }
         }
     }
 }
 
 /**
- * ClashMetaForAndroid 扩展语义配色（完整对应原 XML `themes.xml` 与 `colors.xml` 中的全部主题色及状态色）。
+ * ClashMetaForAndroid 统一默认中性语义配色（全应用仅使用纯净默认配色，不再支持彩色主题或莫奈变色）。
  */
 @Immutable
 data class ClashExtendedColors(
-    val accent: AppAccent,
     val primary: Color,
     val onPrimary: Color,
     val primaryContainer: Color,
     val onPrimaryContainer: Color,
     val heroStart: Color,
     val heroEnd: Color,
+    val onHero: Color,
     val windowBackground: Color,
     val surface: Color,
     val surfaceVariant: Color,
@@ -284,239 +162,76 @@ data class ClashExtendedColors(
     val error: Color,
     val isAmoledPureBlack: Boolean,
     val isCustomVisual: Boolean,
+    val isClearLiquidDefault: Boolean,
 )
 
-@Immutable
-private data class AccentTokenSet(
-    val primary: Color,
-    val primaryContainer: Color,
-    val onPrimaryContainer: Color,
-    val heroStart: Color,
-    val heroEnd: Color,
-    val toastStroke: Color,
-    val toastDot: Color,
-    val toastAction: Color,
-)
-
-private fun resolveAccentTokens(accent: AppAccent, isNight: Boolean): AccentTokenSet {
-    return when (accent) {
-        AppAccent.Mint -> if (isNight) {
-            AccentTokenSet(
-                primary = Color(0xFF0F9D8F),
-                primaryContainer = Color(0xFF133C38),
-                onPrimaryContainer = Color(0xFF5EEAD4),
-                heroStart = Color(0xFF0F766E),
-                heroEnd = Color(0xFF0D9488),
-                toastStroke = Color(0xFF2C5E56),
-                toastDot = Color(0xFF5EEAD4),
-                toastAction = Color(0xFF5EEAD4),
-            )
-        } else {
-            AccentTokenSet(
-                primary = Color(0xFF0D9488),
-                primaryContainer = Color(0xFFCCFBF1),
-                onPrimaryContainer = Color(0xFF0F766E),
-                heroStart = Color(0xFF0D9488),
-                heroEnd = Color(0xFF10B981),
-                toastStroke = Color(0xFF99DDD0),
-                toastDot = Color(0xFF0D9488),
-                toastAction = Color(0xFF0D9488),
-            )
-        }
-        AppAccent.Ocean -> if (isNight) {
-            AccentTokenSet(
-                primary = Color(0xFF38BDF8),
-                primaryContainer = Color(0xFF12344D),
-                onPrimaryContainer = Color(0xFF7DD3FC),
-                heroStart = Color(0xFF0369A1),
-                heroEnd = Color(0xFF0284C7),
-                toastStroke = Color(0xFF255A82),
-                toastDot = Color(0xFF7DD3FC),
-                toastAction = Color(0xFF7DD3FC),
-            )
-        } else {
-            AccentTokenSet(
-                primary = Color(0xFF0284C7),
-                primaryContainer = Color(0xFFD8EFFD),
-                onPrimaryContainer = Color(0xFF0369A1),
-                heroStart = Color(0xFF0284C7),
-                heroEnd = Color(0xFF38BDF8),
-                toastStroke = Color(0xFF93C5FD),
-                toastDot = Color(0xFF0284C7),
-                toastAction = Color(0xFF0284C7),
-            )
-        }
-        AppAccent.Lavender -> if (isNight) {
-            AccentTokenSet(
-                primary = Color(0xFFA78BFA),
-                primaryContainer = Color(0xFF2C1E4C),
-                onPrimaryContainer = Color(0xFFDDD6FE),
-                heroStart = Color(0xFF6D28D9),
-                heroEnd = Color(0xFF7C3AED),
-                toastStroke = Color(0xFF4F3B82),
-                toastDot = Color(0xFFDDD6FE),
-                toastAction = Color(0xFFDDD6FE),
-            )
-        } else {
-            AccentTokenSet(
-                primary = Color(0xFF7C3AED),
-                primaryContainer = Color(0xFFECE3FE),
-                onPrimaryContainer = Color(0xFF6D28D9),
-                heroStart = Color(0xFF7C3AED),
-                heroEnd = Color(0xFFA78BFA),
-                toastStroke = Color(0xFFC4B5FD),
-                toastDot = Color(0xFF7C3AED),
-                toastAction = Color(0xFF7C3AED),
-            )
-        }
-        AppAccent.Peach -> if (isNight) {
-            AccentTokenSet(
-                primary = Color(0xFFF49265),
-                primaryContainer = Color(0xFF472518),
-                onPrimaryContainer = Color(0xFFFDBFA3),
-                heroStart = Color(0xFFB8471E),
-                heroEnd = Color(0xFFD96436),
-                toastStroke = Color(0xFF7A422B),
-                toastDot = Color(0xFFFDBFA3),
-                toastAction = Color(0xFFFDBFA3),
-            )
-        } else {
-            AccentTokenSet(
-                primary = Color(0xFFDF6232),
-                primaryContainer = Color(0xFFFDE3D5),
-                onPrimaryContainer = Color(0xFFB8471E),
-                heroStart = Color(0xFFDF6232),
-                heroEnd = Color(0xFFF59460),
-                toastStroke = Color(0xFFF8BE9E),
-                toastDot = Color(0xFFDF6232),
-                toastAction = Color(0xFFDF6232),
-            )
-        }
-        AppAccent.Rose -> if (isNight) {
-            AccentTokenSet(
-                primary = Color(0xFFF472B6),
-                primaryContainer = Color(0xFF481D32),
-                onPrimaryContainer = Color(0xFFFBCFE8),
-                heroStart = Color(0xFFB2285A),
-                heroEnd = Color(0xFFDB3E76),
-                toastStroke = Color(0xFF7E3659),
-                toastDot = Color(0xFFFBCFE8),
-                toastAction = Color(0xFFFBCFE8),
-            )
-        } else {
-            AccentTokenSet(
-                primary = Color(0xFFDB3E76),
-                primaryContainer = Color(0xFFFCE0EB),
-                onPrimaryContainer = Color(0xFFB2285A),
-                heroStart = Color(0xFFDB3E76),
-                heroEnd = Color(0xFFF472B6),
-                toastStroke = Color(0xFFF9A8D4),
-                toastDot = Color(0xFFDB3E76),
-                toastAction = Color(0xFFDB3E76),
-            )
-        }
-        AppAccent.Sage -> if (isNight) {
-            AccentTokenSet(
-                primary = Color(0xFFC8AC85),
-                primaryContainer = Color(0xFF382E22),
-                onPrimaryContainer = Color(0xFFE7D5BC),
-                heroStart = Color(0xFF6C5538),
-                heroEnd = Color(0xFF8E724D),
-                toastStroke = Color(0xFF61503A),
-                toastDot = Color(0xFFE7D5BC),
-                toastAction = Color(0xFFE7D5BC),
-            )
-        } else {
-            AccentTokenSet(
-                primary = Color(0xFF7D6443),
-                primaryContainer = Color(0xFFECE2D2),
-                onPrimaryContainer = Color(0xFF5B472E),
-                heroStart = Color(0xFF7D6443),
-                heroEnd = Color(0xFFA5865E),
-                toastStroke = Color(0xFFD5C3A8),
-                toastDot = Color(0xFF7D6443),
-                toastAction = Color(0xFF7D6443),
-            )
-        }
-        AppAccent.Slate -> if (isNight) {
-            AccentTokenSet(
-                primary = Color(0xFF94A3B8),
-                primaryContainer = Color(0xFF253040),
-                onPrimaryContainer = Color(0xFFCBD5E1),
-                heroStart = Color(0xFF334155),
-                heroEnd = Color(0xFF475569),
-                toastStroke = Color(0xFF475569),
-                toastDot = Color(0xFFCBD5E1),
-                toastAction = Color(0xFFCBD5E1),
-            )
-        } else {
-            AccentTokenSet(
-                primary = Color(0xFF475569),
-                primaryContainer = Color(0xFFE2E8F0),
-                onPrimaryContainer = Color(0xFF334155),
-                heroStart = Color(0xFF475569),
-                heroEnd = Color(0xFF64748B),
-                toastStroke = Color(0xFFCBD5E1),
-                toastDot = Color(0xFF475569),
-                toastAction = Color(0xFF475569),
-            )
-        }
+/**
+ * 构建全应用唯一的默认纯净无色中性语义配色（适配高通透液态玻璃与清晰日夜对比度）。
+ */
+private fun buildDefaultColors(isNight: Boolean): ClashExtendedColors {
+    return if (isNight) {
+        ClashExtendedColors(
+            primary = Color(0xFFE2E8F0),
+            onPrimary = Color(0xFF0F172A),
+            primaryContainer = Color(0xFF283243),
+            onPrimaryContainer = Color(0xFFF8FAFC),
+            heroStart = Color(0xFF2E3849),
+            heroEnd = Color(0xFF3F4B5E),
+            onHero = Color.White,
+            windowBackground = Color(0xFF0B0E14),
+            surface = Color(0xFF151922),
+            surfaceVariant = Color(0xFF1E2430),
+            cardBorder = Color(0xFF2B3342),
+            textPrimary = Color(0xFFF1F5F9),
+            textSecondary = Color(0xFF8B98AB),
+            stoppedSurface = Color(0xFF232A36),
+            controlDisabled = Color(0xFF4B5563),
+            floatingNavBackground = Color(0xF0151922),
+            toastBackground = Color(0xF0151922),
+            toastStroke = Color(0xFF475569),
+            toastDot = Color(0xFFE2E8F0),
+            toastText = Color(0xFFF1F5F9),
+            toastAction = Color(0xFFE2E8F0),
+            delayFast = Color(0xFF10B981),
+            delayMedium = Color(0xFFF59E0B),
+            delaySlow = Color(0xFFEF4444),
+            error = Color(0xFFDC2626),
+            isAmoledPureBlack = false,
+            isCustomVisual = true,
+            isClearLiquidDefault = true,
+        )
+    } else {
+        ClashExtendedColors(
+            primary = Color(0xFF1E293B),
+            onPrimary = Color.White,
+            primaryContainer = Color(0xFFE2E8F0),
+            onPrimaryContainer = Color(0xFF1E293B),
+            heroStart = Color(0xFF334155),
+            heroEnd = Color(0xFF475569),
+            onHero = Color.White,
+            windowBackground = Color(0xFFEEF1F5),
+            surface = Color.White,
+            surfaceVariant = Color(0xFFE6EAF0),
+            cardBorder = Color(0xFFD5DCE4),
+            textPrimary = Color(0xFF111827),
+            textSecondary = Color(0xFF5A6577),
+            stoppedSurface = Color(0xFF64748B),
+            controlDisabled = Color(0xFFCBD2DC),
+            floatingNavBackground = Color(0xF5FFFFFF),
+            toastBackground = Color(0xF5FFFFFF),
+            toastStroke = Color(0xFFCBD5E1),
+            toastDot = Color(0xFF334155),
+            toastText = Color(0xFF111827),
+            toastAction = Color(0xFF1E293B),
+            delayFast = Color(0xFF10B981),
+            delayMedium = Color(0xFFF59E0B),
+            delaySlow = Color(0xFFEF4444),
+            error = Color(0xFFDC2626),
+            isAmoledPureBlack = false,
+            isCustomVisual = true,
+            isClearLiquidDefault = true,
+        )
     }
-}
-
-private fun buildExtendedColors(
-    accent: AppAccent,
-    background: AppBackground,
-    isNight: Boolean,
-): ClashExtendedColors {
-    val tokens = resolveAccentTokens(accent, isNight)
-    val isAmoled = isNight && background == AppBackground.PureMinimal
-    return ClashExtendedColors(
-        accent = accent,
-        primary = tokens.primary,
-        onPrimary = Color.White,
-        primaryContainer = tokens.primaryContainer,
-        onPrimaryContainer = tokens.onPrimaryContainer,
-        heroStart = tokens.heroStart,
-        heroEnd = tokens.heroEnd,
-        windowBackground = when {
-            isAmoled -> Color.Black
-            isNight -> Color(0xFF0E1413)
-            background == AppBackground.PureMinimal -> Color.White
-            else -> Color(0xFFF4F7F6)
-        },
-        surface = when {
-            isAmoled -> Color(0xFF0D1212)
-            isNight -> Color(0xFF16201F)
-            else -> Color.White
-        },
-        surfaceVariant = when {
-            isAmoled -> Color(0xFF171E1D)
-            isNight -> Color(0xFF1F2D2B)
-            else -> Color(0xFFE8F0EE)
-        },
-        cardBorder = when {
-            isAmoled -> Color(0xFF232C2B)
-            isNight -> Color(0xFF283936)
-            else -> Color(0xFFDCE6E4)
-        },
-        textPrimary = if (isNight) Color(0xFFE6F1EF) else Color(0xFF13201E),
-        textSecondary = if (isNight) Color(0xFF8FA6A2) else Color(0xFF5B6E6A),
-        stoppedSurface = if (isNight) Color(0xFF1E2C2A) else Color(0xFF526764),
-        controlDisabled = if (isNight) Color(0xFF526663) else Color(0xFFCBD5D3),
-        floatingNavBackground = if (isNight) Color(0xF5192624) else Color(0xF7FFFFFF),
-        toastBackground = if (isNight) Color(0xF5182624) else Color(0xF7FFFFFF),
-        toastStroke = tokens.toastStroke,
-        toastDot = tokens.toastDot,
-        toastText = if (isNight) Color(0xFFE6F1EF) else Color(0xFF13201E),
-        toastAction = tokens.toastAction,
-        delayFast = Color(0xFF10B981),
-        delayMedium = Color(0xFFF59E0B),
-        delaySlow = Color(0xFFEF4444),
-        error = Color(0xFFDC2626),
-        isAmoledPureBlack = isAmoled,
-        isCustomVisual = background.isCustomVisual,
-    )
 }
 
 private fun buildMaterialColorScheme(
@@ -569,11 +284,11 @@ private fun buildMaterialColorScheme(
 }
 
 private val ClashLiquidShapes = Shapes(
-    extraSmall = RoundedCornerShape(10.dp),
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    extraSmall = ContinuousRoundedCornerShape(10.dp),
+    small = ContinuousRoundedCornerShape(14.dp),
+    medium = ContinuousRoundedCornerShape(18.dp),
+    large = ContinuousRoundedCornerShape(22.dp),
+    extraLarge = ContinuousRoundedCornerShape(28.dp),
 )
 
 /**
@@ -595,10 +310,10 @@ val LocalGlassRenderTier: ProvidableCompositionLocal<GlassRenderTier> =
     staticCompositionLocalOf { GlassRenderTier.Auto.resolve() }
 
 /**
- * 当前背景与日夜模式下的 iOS 26 液态玻璃色板。
+ * 当前日夜模式下的默认高通透液态玻璃色板。
  */
 val LocalLiquidPalette: ProvidableCompositionLocal<LiquidGlassPalette> =
-    staticCompositionLocalOf { LiquidGlassPalette.from(AppBackground.Default, false) }
+    staticCompositionLocalOf { LiquidGlassPalette.default(false) }
 
 /**
  * 当前页面实际生效的是否暗黑模式。
@@ -607,16 +322,10 @@ val LocalIsNight: ProvidableCompositionLocal<Boolean> =
     staticCompositionLocalOf { false }
 
 /**
- * 当前页面实际生效的全局背景枚举。
+ * 当前页面实际生效的全局背景枚举（默认 / 相册自定义图片）。
  */
 val LocalAppBackground: ProvidableCompositionLocal<AppBackground> =
     staticCompositionLocalOf { AppBackground.Default }
-
-/**
- * 当前生效的莫奈联动主题强调色。
- */
-val LocalAppAccent: ProvidableCompositionLocal<AppAccent> =
-    staticCompositionLocalOf { AppAccent.Mint }
 
 /**
  * 当前相册自定义背景图版本号，用于在图片重新裁剪后触发壁纸缓存刷新。
@@ -628,13 +337,7 @@ val LocalBackgroundVersion: ProvidableCompositionLocal<Long> =
  * ClashMetaForAndroid 扩展语义配色表。
  */
 val LocalClashColors: ProvidableCompositionLocal<ClashExtendedColors> =
-    staticCompositionLocalOf {
-        buildExtendedColors(
-            accent = AppAccent.Mint,
-            background = AppBackground.Default,
-            isNight = false,
-        )
-    }
+    staticCompositionLocalOf { buildDefaultColors(isNight = false) }
 
 /**
  * 便捷访问当前主题上下文中的扩展语义色、液态玻璃色板、渲染档位与 Backdrop 采样源。
@@ -665,11 +368,6 @@ object ClashLiquidTheme {
         @ReadOnlyComposable
         get() = LocalAppBackground.current
 
-    val accent: AppAccent
-        @Composable
-        @ReadOnlyComposable
-        get() = LocalAppAccent.current
-
     val wallBackdrop: Backdrop
         @Composable
         @ReadOnlyComposable
@@ -679,6 +377,15 @@ object ClashLiquidTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalContentBackdrop.current
+
+    /**
+     * 当前是否启用了高通透无色液态玻璃高亮态（未选 GlassRenderTier.Off），
+     * 用于将高亮/选中态（运行中大卡、选中节点、活跃液滴等）统一渲染为无色冰晶玻璃。
+     */
+    val isClearGlassHighlight: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalGlassRenderTier.current != GlassRenderTier.Off
 }
 
 /**
@@ -694,32 +401,12 @@ fun resolveIsNight(darkMode: DarkMode): Boolean {
 }
 
 /**
- * 根据背景枚举与自定义相册提取色解析对应的莫奈强调色（与 [AppBackgroundManager.getEffectiveAccent] 保持一致）。
- */
-fun resolveEffectiveAccent(
-    background: AppBackground,
-    customImageAccent: AppAccent = AppAccent.Mint,
-): AppAccent {
-    return when (background) {
-        AppBackground.Default,
-        AppBackground.MintMist,
-        AppBackground.PureMinimal -> AppAccent.Mint
-        AppBackground.OceanBreeze -> AppAccent.Ocean
-        AppBackground.TwilightLavender -> AppAccent.Lavender
-        AppBackground.WarmPeach -> AppAccent.Peach
-        AppBackground.SoftPaper -> AppAccent.Sage
-        AppBackground.CustomImage -> customImageAccent
-    }
-}
-
-/**
- * ClashMetaForAndroid 统一 Compose + iOS 26 液态玻璃主题包装器（纯参数版本，适合预览、测试或由 ViewModel 驱动）。
+ * ClashMetaForAndroid 统一 Compose 高通透液态玻璃主题包装器（纯参数版本，适合预览、测试或由 ViewModel 驱动）。
  */
 @Composable
 fun ClashLiquidTheme(
     darkMode: DarkMode = DarkMode.Auto,
     background: AppBackground = AppBackground.Default,
-    accent: AppAccent = resolveEffectiveAccent(background),
     backgroundVersion: Long = 0L,
     glassRenderTier: GlassRenderTier = GlassRenderTier.Auto,
     wallBackdrop: Backdrop = LocalWallBackdrop.current,
@@ -729,12 +416,8 @@ fun ClashLiquidTheme(
 ) {
     val isNight = resolveIsNight(darkMode)
     val resolvedTier = remember(glassRenderTier) { glassRenderTier.resolve() }
-    val liquidPalette = remember(background, isNight) {
-        LiquidGlassPalette.from(background, isNight)
-    }
-    val extendedColors = remember(accent, background, isNight) {
-        buildExtendedColors(accent = accent, background = background, isNight = isNight)
-    }
+    val liquidPalette = remember(isNight) { LiquidGlassPalette.default(isNight) }
+    val extendedColors = remember(isNight) { buildDefaultColors(isNight = isNight) }
     val materialColorScheme = remember(extendedColors, isNight) {
         buildMaterialColorScheme(colors = extendedColors, isNight = isNight)
     }
@@ -746,7 +429,6 @@ fun ClashLiquidTheme(
         LocalLiquidPalette provides liquidPalette,
         LocalIsNight provides isNight,
         LocalAppBackground provides background,
-        LocalAppAccent provides accent,
         LocalBackgroundVersion provides backgroundVersion,
         LocalClashColors provides extendedColors,
     ) {
@@ -761,7 +443,7 @@ fun ClashLiquidTheme(
 
 /**
  * 直接绑定 [UiStore] 与 [AppBackgroundManager] 的响应式主题包装器：
- * 背景、莫奈强调色或液态玻璃渲染档位变更后立即触发重组刷新，无需重建 Activity。
+ * 暗黑模式、相册背景或液态玻璃渲染档位变更后立即触发重组刷新，无需重建 Activity。
  */
 @Composable
 fun ClashLiquidTheme(
@@ -777,9 +459,6 @@ fun ClashLiquidTheme(
     var background by remember(uiStore) {
         mutableStateOf(AppBackgroundManager.getEffectiveBackground(context, uiStore))
     }
-    var accent by remember(uiStore) {
-        mutableStateOf(AppBackgroundManager.getEffectiveAccent(context, uiStore))
-    }
     var backgroundVersion by remember(uiStore) {
         mutableLongStateOf(uiStore.appBackgroundVersion)
     }
@@ -791,7 +470,6 @@ fun ClashLiquidTheme(
         val listener: () -> Unit = {
             darkMode = uiStore.darkMode
             background = AppBackgroundManager.getEffectiveBackground(context, uiStore)
-            accent = AppBackgroundManager.getEffectiveAccent(context, uiStore)
             backgroundVersion = uiStore.appBackgroundVersion
             glassRenderTier = uiStore.liquidGlassTier
         }
@@ -805,7 +483,6 @@ fun ClashLiquidTheme(
     ClashLiquidTheme(
         darkMode = darkMode,
         background = background,
-        accent = accent,
         backgroundVersion = backgroundVersion,
         glassRenderTier = glassRenderTier,
         wallBackdrop = wallBackdrop,

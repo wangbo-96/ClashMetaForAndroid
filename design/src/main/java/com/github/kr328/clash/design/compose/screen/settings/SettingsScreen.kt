@@ -27,7 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -53,11 +53,10 @@ import com.github.kr328.clash.design.compose.components.LiquidCapsuleButton
 import com.github.kr328.clash.design.compose.components.LiquidGlassCard
 import com.github.kr328.clash.design.compose.components.LiquidIconBadge
 import com.github.kr328.clash.design.compose.components.LiquidTopBar
+import com.github.kr328.clash.design.compose.glass.GlassRenderTier
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
-import com.github.kr328.clash.design.compose.theme.LocalAppBackground
-import com.github.kr328.clash.design.compose.theme.LocalBackgroundVersion
 import com.github.kr328.clash.design.compose.theme.LocalContentBackdrop
 import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
@@ -71,7 +70,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 /**
  * 设置入口界面（全量 Jetpack Compose + iOS 26 液态玻璃实现）：
  * 支持独立 `SettingsActivity` 与主壳 4 页签内嵌（`embeddedInMain = true`）两种模式。
- * 固定 3 张 `LiquidGlassCard`（外观预览卡 + 核心设置卡 + 支持与信息卡），单屏受控折射预算。
+ * 固定 2 张 `LiquidGlassCard`（核心设置卡 + 支持与信息卡），单屏受控折射预算。
  */
 @Composable
 fun SettingsScreen(
@@ -81,9 +80,7 @@ fun SettingsScreen(
     onBackClick: (() -> Unit)? = null,
 ) {
     val colors = ClashLiquidTheme.colors
-    val liveBackground = LocalAppBackground.current
     val liveIsNight = LocalIsNight.current
-    val liveBackgroundVersion = LocalBackgroundVersion.current
     val scrollState = rememberScrollState()
 
     LaunchedEffect(state.scrollToTopToken) {
@@ -92,12 +89,13 @@ fun SettingsScreen(
         }
     }
 
-    val dividerColor = remember(liveBackground, liveIsNight, colors.cardBorder) {
+    val glassTier = LocalGlassRenderTier.current
+    val dividerColor = remember(glassTier, liveIsNight, colors.cardBorder) {
         when {
-            !liveBackground.isCustomVisual ->
+            glassTier == GlassRenderTier.Off ->
                 colors.cardBorder.copy(alpha = (if (liveIsNight) 150f else 175f) / 255f)
             liveIsNight -> Color.White.copy(alpha = 24f / 255f)
-            else -> Color(0xFF0F2320).copy(alpha = 18f / 255f)
+            else -> Color(0xFF0F172A).copy(alpha = 18f / 255f)
         }
     }
 
@@ -175,74 +173,10 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(6.dp))
             }
 
-            // 顶部快捷预览卡：外观与背景（实时色块/壁纸缩略图 + 当前预设与日夜模式）
-            LiquidGlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                onClick = { onRequest(SettingsRequest.StartBackground) },
-            ) {
-                val backgroundTitle = stringResource(liveBackground.titleRes)
-                val appearanceModeLabel = stringResource(
-                    if (liveIsNight) R.string.settings_liquid_mode_dark else R.string.settings_liquid_mode_light
-                )
-                val appearanceSubtitle = stringResource(
-                    R.string.settings_liquid_appearance_subtitle_format,
-                    backgroundTitle,
-                    appearanceModeLabel,
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 40.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AppearanceSwatch(
-                        background = liveBackground,
-                        isNight = liveIsNight,
-                        backgroundVersion = liveBackgroundVersion,
-                        modifier = Modifier.size(40.dp),
-                    )
-
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 14.dp, end = 10.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_liquid_appearance_title),
-                            color = colors.textPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(modifier = Modifier.height(2.5.dp))
-                        Text(
-                            text = appearanceSubtitle,
-                            color = colors.textSecondary,
-                            fontSize = 11.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    Icon(
-                        painter = painterResource(R.drawable.ic_baseline_chevron_right),
-                        contentDescription = null,
-                        tint = colors.textSecondary.copy(alpha = 0.72f),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
             // 分组卡片一：核心设置（应用 / 网络 / 覆写 / Meta 特性）
             LiquidGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
+                shape = ContinuousRoundedCornerShape(20.dp),
                 contentPadding = PaddingValues(vertical = 4.dp),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -281,7 +215,7 @@ fun SettingsScreen(
             // 分组卡片二：支持与信息（帮助 / 检查更新 / 关于）
             LiquidGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
+                shape = ContinuousRoundedCornerShape(20.dp),
                 contentPadding = PaddingValues(vertical = 4.dp),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -429,7 +363,7 @@ fun AboutDialogSurface(
             .widthIn(min = 280.dp, max = 420.dp)
             .fillMaxWidth()
             .clashLiquidGlass(
-                shape = RoundedCornerShape(28.dp),
+                shape = ContinuousRoundedCornerShape(28.dp),
                 backdrop = backdrop,
                 spec = LiquidGlassSpecs.Modal,
             )

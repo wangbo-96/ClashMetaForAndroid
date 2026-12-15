@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
@@ -167,9 +167,9 @@ fun BackgroundCropScreen(
                         .weight(1f)
                         .height(48.dp)
                         .graphicsLayer { alpha = if (saving) 0.5f else 1f }
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(ContinuousRoundedCornerShape(24.dp))
                         .background(Color(0x33FFFFFF))
-                        .border(width = 1.dp, color = Color(0x4DFFFFFF), shape = RoundedCornerShape(24.dp))
+                        .border(width = 1.dp, color = Color(0x4DFFFFFF), shape = ContinuousRoundedCornerShape(24.dp))
                         .focusable(enabled = !saving)
                         .clickable(
                             enabled = !saving,
@@ -196,7 +196,7 @@ fun BackgroundCropScreen(
                         .weight(1f)
                         .height(48.dp)
                         .graphicsLayer { alpha = if (saving) 0.78f else 1f }
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(ContinuousRoundedCornerShape(24.dp))
                         .background(colors.primary)
                         .focusable(enabled = !saving)
                         .clickable(
