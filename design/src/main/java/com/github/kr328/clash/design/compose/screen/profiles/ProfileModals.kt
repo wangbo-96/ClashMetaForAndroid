@@ -11,7 +11,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -62,10 +61,10 @@ import com.github.kr328.clash.design.compose.components.LiquidAnchoredMenuHeader
 import com.github.kr328.clash.design.compose.components.LiquidAnchoredMenuItem
 import com.github.kr328.clash.design.compose.components.LiquidAnchoredMenuOverlay
 import com.github.kr328.clash.design.compose.components.LiquidCapsuleButton
+import com.github.kr328.clash.design.compose.components.LiquidModalGlassPanel
 import com.github.kr328.clash.design.compose.components.LocalLiquidToastHostState
 import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
-import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
 import com.github.kr328.clash.design.model.ProfileProvider
 import com.github.kr328.clash.service.model.Profile
@@ -482,18 +481,16 @@ fun ProfileQrCodeModalContent(
     // 按屏幕高度动态限制二维码最大尺寸，并配合中间区域滚动，防止横屏或小屏裁切底部关闭按钮
     val maxQrSize = (configuration.screenHeightDp.dp * 0.48f).coerceIn(140.dp, 260.dp)
 
-    Column(
+    LiquidModalGlassPanel(
         modifier = Modifier
             .padding(horizontal = 24.dp, vertical = 16.dp)
             .widthIn(min = 260.dp, max = 380.dp)
-            .fillMaxWidth()
-            .clashLiquidGlass(
-                shape = QrModalShape,
-                backdrop = backdrop,
-                spec = LiquidGlassSpecs.Modal,
-            )
-            .padding(horizontal = 22.dp, vertical = 20.dp),
-    ) {
+            .fillMaxWidth(),
+        shape = QrModalShape,
+        backdrop = backdrop,
+        spec = LiquidGlassSpecs.Modal,
+        contentModifier = Modifier.padding(horizontal = 22.dp, vertical = 20.dp),
+    ) { surfaceBackdrop ->
         Text(
             text = stringResource(R.string.share_qr_code),
             color = colors.textPrimary,
@@ -557,7 +554,7 @@ fun ProfileQrCodeModalContent(
                 text = stringResource(R.string.close),
                 onClick = onClose,
                 emphasized = true,
-                backdrop = backdrop,
+                backdrop = surfaceBackdrop,
             )
         }
     }

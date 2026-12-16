@@ -52,16 +52,14 @@ import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.compose.components.LiquidCapsuleButton
 import com.github.kr328.clash.design.compose.components.LiquidGlassTextField
 import com.github.kr328.clash.design.compose.components.LiquidIconButton
+import com.github.kr328.clash.design.compose.components.LiquidModalGlassPanel
 import com.github.kr328.clash.design.compose.components.liquidPressHighlight
 import com.github.kr328.clash.design.compose.dialog.showLiquidCustomModal
 import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
-import com.github.kr328.clash.design.compose.glass.GlassRenderTier
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
-import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
 import com.github.kr328.clash.design.compose.preference.ComposePreferenceScreenState
 import com.github.kr328.clash.design.compose.preference.LiquidPreferenceScreen
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
-import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.preference.OnChangedListener
 import com.github.kr328.clash.design.preference.Preference
 import com.github.kr328.clash.design.preference.TextAdapter
@@ -427,11 +425,6 @@ fun AgeKeyHelperDialogSurface(
 ) {
     val colors = ClashLiquidTheme.colors
     val coroutineScope = rememberCoroutineScope()
-    val modalButtonTier = if (LocalGlassRenderTier.current == GlassRenderTier.Off) {
-        GlassRenderTier.Off
-    } else {
-        GlassRenderTier.Lightweight
-    }
 
     var secretKey by remember { mutableStateOf("") }
     var publicKey by remember { mutableStateOf("") }
@@ -466,7 +459,7 @@ fun AgeKeyHelperDialogSurface(
         }
     }
 
-    Column(
+    LiquidModalGlassPanel(
         modifier = modifier
             .padding(horizontal = 20.dp, vertical = 24.dp)
             .widthIn(min = 300.dp, max = 440.dp)
@@ -475,15 +468,14 @@ fun AgeKeyHelperDialogSurface(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = {},
-            )
-            .clashLiquidGlass(
-                shape = ContinuousRoundedCornerShape(28.dp),
-                backdrop = backdrop,
-                spec = LiquidGlassSpecs.Modal,
-            )
+            ),
+        shape = ContinuousRoundedCornerShape(28.dp),
+        backdrop = backdrop,
+        spec = LiquidGlassSpecs.Modal,
+        contentModifier = Modifier
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp, vertical = 20.dp),
-    ) {
+    ) { surfaceBackdrop ->
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -657,16 +649,14 @@ fun AgeKeyHelperDialogSurface(
                     }
                 },
                 emphasized = true,
-                backdrop = backdrop,
-                tier = modalButtonTier,
+                backdrop = surfaceBackdrop,
                 modifier = Modifier.weight(1f),
             )
             LiquidCapsuleButton(
                 text = stringResource(R.string.age_key_copy),
                 onClick = { onCopy("age_secret_key", secretKey) },
                 enabled = secretKey.isNotBlank(),
-                backdrop = backdrop,
-                tier = modalButtonTier,
+                backdrop = surfaceBackdrop,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -708,16 +698,14 @@ fun AgeKeyHelperDialogSurface(
                         }
                     }
                 },
-                backdrop = backdrop,
-                tier = modalButtonTier,
+                backdrop = surfaceBackdrop,
                 modifier = Modifier.weight(1f),
             )
             LiquidCapsuleButton(
                 text = stringResource(R.string.age_key_copy),
                 onClick = { onCopy("age_public_key", publicKey) },
                 enabled = publicKey.isNotBlank(),
-                backdrop = backdrop,
-                tier = modalButtonTier,
+                backdrop = surfaceBackdrop,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -733,8 +721,7 @@ fun AgeKeyHelperDialogSurface(
                 text = stringResource(R.string.close),
                 onClick = onClose,
                 emphasized = false,
-                backdrop = backdrop,
-                tier = modalButtonTier,
+                backdrop = surfaceBackdrop,
             )
         }
     }

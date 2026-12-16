@@ -750,11 +750,6 @@ private fun UnlockTargetPickerSheetContent(
 ) {
     val colors = ClashLiquidTheme.colors
     val configuration = LocalConfiguration.current
-    val modalButtonTier = if (LocalGlassRenderTier.current == GlassRenderTier.Off) {
-        GlassRenderTier.Off
-    } else {
-        GlassRenderTier.Lightweight
-    }
 
     var searchQuery by remember { mutableStateOf("") }
     val currentExitLabel = stringResource(R.string.unlock_target_current_exit)
@@ -921,13 +916,11 @@ private fun UnlockTargetPickerSheetContent(
             text = stringResource(R.string.unlock_target_refresh),
             icon = Icons.Rounded.Refresh,
             emphasized = false,
-            tier = modalButtonTier,
             onClick = onRefreshTargets,
         )
         LiquidCapsuleButton(
             text = stringResource(R.string.close),
             emphasized = true,
-            tier = modalButtonTier,
             onClick = onClose,
         )
     }

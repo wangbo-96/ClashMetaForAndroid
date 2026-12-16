@@ -61,6 +61,7 @@ import com.github.kr328.clash.design.compose.components.LiquidGlassDivider
 import com.github.kr328.clash.design.compose.components.LiquidGlassTextField
 import com.github.kr328.clash.design.compose.components.LiquidGlassVerticalDivider
 import com.github.kr328.clash.design.compose.components.LiquidIconButton
+import com.github.kr328.clash.design.compose.components.LiquidModalGlassPanel
 import com.github.kr328.clash.design.compose.components.LiquidTextInputResult
 import com.github.kr328.clash.design.compose.components.liquidPressHighlight
 import com.github.kr328.clash.design.compose.dialog.AlertDialogAction
@@ -470,7 +471,7 @@ suspend fun Context.requestLiquidMapEntryInput(
             focusRequester.requestFocus()
         }
 
-        Column(
+        LiquidModalGlassPanel(
             modifier = Modifier
                 .padding(horizontal = 24.dp, vertical = 16.dp)
                 .widthIn(min = 280.dp, max = 420.dp)
@@ -479,14 +480,12 @@ suspend fun Context.requestLiquidMapEntryInput(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = {},
-                )
-                .clashLiquidGlass(
-                    shape = ContinuousRoundedCornerShape(28.dp),
-                    backdrop = backdrop,
-                    spec = LiquidGlassSpecs.Modal,
-                )
-                .padding(horizontal = 22.dp, vertical = 20.dp),
-        ) {
+                ),
+            shape = ContinuousRoundedCornerShape(28.dp),
+            backdrop = backdrop,
+            spec = LiquidGlassSpecs.Modal,
+            contentModifier = Modifier.padding(horizontal = 22.dp, vertical = 20.dp),
+        ) { surfaceBackdrop ->
             Text(
                 text = title.toString(),
                 color = colors.textPrimary,
@@ -543,7 +542,7 @@ suspend fun Context.requestLiquidMapEntryInput(
                     text = stringResource(R.string.cancel),
                     onClick = { finish(null) },
                     emphasized = false,
-                    backdrop = backdrop,
+                    backdrop = surfaceBackdrop,
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 LiquidCapsuleButton(
@@ -555,7 +554,7 @@ suspend fun Context.requestLiquidMapEntryInput(
                     },
                     enabled = canConfirm,
                     emphasized = true,
-                    backdrop = backdrop,
+                    backdrop = surfaceBackdrop,
                 )
             }
         }
@@ -576,7 +575,7 @@ private fun LiquidEditableListOverlaySurface(
 ) {
     val colors = ClashLiquidTheme.colors
 
-    Column(
+    LiquidModalGlassPanel(
         modifier = Modifier
             .padding(horizontal = 20.dp, vertical = 24.dp)
             .widthIn(min = 300.dp, max = 460.dp)
@@ -585,14 +584,12 @@ private fun LiquidEditableListOverlaySurface(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = {},
-            )
-            .clashLiquidGlass(
-                shape = ContinuousRoundedCornerShape(28.dp),
-                backdrop = backdrop,
-                spec = LiquidGlassSpecs.Modal,
-            )
-            .padding(horizontal = 20.dp, vertical = 18.dp),
-    ) {
+            ),
+        shape = ContinuousRoundedCornerShape(28.dp),
+        backdrop = backdrop,
+        spec = LiquidGlassSpecs.Modal,
+        contentModifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+    ) { surfaceBackdrop ->
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -616,7 +613,7 @@ private fun LiquidEditableListOverlaySurface(
                 size = 38.dp,
                 iconSize = 20.dp,
                 tint = colors.primary,
-                backdrop = backdrop,
+                backdrop = surfaceBackdrop,
             )
         }
 
@@ -657,19 +654,19 @@ private fun LiquidEditableListOverlaySurface(
                 text = stringResource(R.string.reset),
                 onClick = onReset,
                 emphasized = false,
-                backdrop = backdrop,
+                backdrop = surfaceBackdrop,
             )
             LiquidCapsuleButton(
                 text = stringResource(R.string.cancel),
                 onClick = onCancel,
                 emphasized = false,
-                backdrop = backdrop,
+                backdrop = surfaceBackdrop,
             )
             LiquidCapsuleButton(
                 text = stringResource(R.string.ok),
                 onClick = onApply,
                 emphasized = true,
-                backdrop = backdrop,
+                backdrop = surfaceBackdrop,
             )
         }
     }

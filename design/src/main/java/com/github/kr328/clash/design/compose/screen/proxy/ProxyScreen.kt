@@ -47,7 +47,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -67,6 +66,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -85,9 +85,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -102,7 +105,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.getSystemService
 import com.github.kr328.clash.design.R
-import com.github.kr328.clash.design.compose.components.LightweightGlassCard
 import com.github.kr328.clash.design.compose.components.LiquidAlertResult
 import com.github.kr328.clash.design.compose.components.LiquidBadgeShape
 import com.github.kr328.clash.design.compose.components.LiquidBadgeTone
@@ -133,11 +135,21 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 private val OfflinePillShape = ContinuousRoundedCornerShape(10.dp)
-private val FixedBannerShape = ContinuousRoundedCornerShape(14.dp)
+private val FixedBannerShape = ContinuousRoundedCornerShape(18.dp)
 private val HeaderButtonSize = 36.dp
 private val HeaderToolbarHeight = 56.dp
 private val HeaderSearchBarHeight = 50.dp
 private val HeaderExtraTabHeight = 54.dp
+private val FixedBannerFallbackHeight = 56.dp
+
+/**
+ * 吸顶固定状态条的展示快照，用于收起动画期间保留末帧文案与目标组索引，避免文字闪空。
+ */
+private data class PinnedBannerSnapshot(
+    val groupIndex: Int,
+    val fixedNodeName: String,
+    val selectedNodeName: String?,
+)
 
 /**
  * 可复用的 Compose “代理策略组与节点” 页面入口：
@@ -333,6 +345,43 @@ fun ProxyScreen(
         }
         val currentPageState = state.pages.getOrNull(currentPageIndex)
         val currentPageUrlTesting = currentPageState?.urlTesting == true
+        val currentFixedNodeName = currentPageState?.fixedNodeName?.takeIf { it.isNotBlank() }
+        val showFixedBanner = hasGroups && currentFixedNodeName != null
+        val activeFixedSnapshot = if (currentFixedNodeName != null) {
+            PinnedBannerSnapshot(
+                groupIndex = currentPageIndex,
+                fixedNodeName = currentFixedNodeName,
+                selectedNodeName = currentPageState?.selectedNodeName,
+            )
+        } else {
+            null
+        }
+        // 收起动画期间缓存最后一次非空固定快照，避免退出过渡瞬间文字变空
+        var lastFixedBannerSnapshot by remember { mutableStateOf<PinnedBannerSnapshot?>(null) }
+        SideEffect {
+            if (activeFixedSnapshot != null && lastFixedBannerSnapshot != activeFixedSnapshot) {
+                lastFixedBannerSnapshot = activeFixedSnapshot
+            }
+        }
+        val displayFixedBanner = activeFixedSnapshot ?: lastFixedBannerSnapshot
+
+        val density = LocalDensity.current
+        var measuredFixedBannerHeightPx by remember { mutableIntStateOf(0) }
+        val targetFixedBannerHeight = if (showFixedBanner) {
+            if (measuredFixedBannerHeightPx > 0) {
+                with(density) { measuredFixedBannerHeightPx.toDp() }
+            } else {
+                FixedBannerFallbackHeight
+            }
+        } else {
+            0.dp
+        }
+        val animatedFixedBannerHeight by animateDpAsState(
+            targetValue = targetFixedBannerHeight,
+            animationSpec = tween(durationMillis = 180),
+            label = "proxy_fixed_banner_height",
+        )
+
         val currentPageAtTop = pageAtTopMap[currentPageIndex] ?: true
         val currentPageAtBottom = pageAtBottomMap[currentPageIndex] ?: false
         val showScrolledScrim by remember(hasGroups, currentPageAtTop) {
@@ -417,7 +466,8 @@ fun ProxyScreen(
                     }
                 } else {
                     val columnCount = state.proxyLine.coerceIn(1, 3)
-                    val listTopPadding = statusBarTop + HeaderToolbarHeight + animatedSearchBarHeight + HeaderExtraTabHeight
+                    val listTopPadding = statusBarTop + HeaderToolbarHeight + animatedSearchBarHeight +
+                        HeaderExtraTabHeight + animatedFixedBannerHeight
                     val listBottomPadding = navBarBottom + if (state.embeddedInMain) {
                         bottomBarClearance
                     } else {
@@ -493,13 +543,12 @@ fun ProxyScreen(
                             }
                         }
 
-                        // 一键定位到当前选中节点（列表顶部存在固定状态条时补齐 1 个头部索引偏移）
+                        // 一键定位到当前选中节点
                         LaunchedEffect(locateSelectedToken) {
                             if (locateSelectedToken > 0 && pageIndex == pagerState.currentPage) {
                                 val selectedIdx = filteredNodes.indexOfFirst { it.selected }
                                 if (selectedIdx >= 0) {
-                                    val headerOffset = if (fixedNodeName != null) 1 else 0
-                                    gridState.animateScrollToItem(selectedIdx + headerOffset)
+                                    gridState.animateScrollToItem(selectedIdx)
                                 } else if (rawNodes.any { it.selected }) {
                                     toastHostState.enqueue(
                                         message = context.getString(R.string.proxy_selected_node_filtered_out),
@@ -568,22 +617,6 @@ fun ProxyScreen(
                                     .fillMaxSize()
                                     .imePadding(),
                             ) {
-                                // 仅已手动固定的策略组在网格顶部插入跨整行轻量状态条，未固定与 Selector 组零占位
-                                if (fixedNodeName != null) {
-                                    item(
-                                        key = "__proxy_fixed_banner__$groupName",
-                                        span = { GridItemSpan(maxLineSpan) },
-                                        contentType = "proxy_fixed_banner",
-                                    ) {
-                                        ProxyFixedNodeBanner(
-                                            fixedNodeName = fixedNodeName,
-                                            selectedNodeName = page?.selectedNodeName,
-                                            isOfflineMode = state.isOfflineMode,
-                                            onRestoreAuto = { actions.onClearFixedNode(pageIndex) },
-                                        )
-                                    }
-                                }
-
                                 val pageSelectable = page?.selectable == true
                                 val isLoadBalanceGroup = page?.groupType.equals("LoadBalance", ignoreCase = true)
                                 items(
@@ -797,6 +830,40 @@ fun ProxyScreen(
                         ),
                     )
                 }
+
+                // 吸顶固定节点状态条（仅当前页手动固定时展开，跟随 Layer 2 悬浮折射且不随节点网格滚走）
+                AnimatedVisibility(
+                    visible = showFixedBanner,
+                    enter = fadeIn(tween(150)) + expandVertically(tween(180)),
+                    exit = fadeOut(tween(120)) + shrinkVertically(tween(160)),
+                ) {
+                    val banner = displayFixedBanner
+                    if (banner != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onSizeChanged { size ->
+                                    if (size.height > 0) {
+                                        measuredFixedBannerHeightPx = size.height
+                                    }
+                                }
+                                .padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+                        ) {
+                            ProxyFixedNodeBanner(
+                                fixedNodeName = banner.fixedNodeName,
+                                selectedNodeName = banner.selectedNodeName,
+                                isOfflineMode = state.isOfflineMode,
+                                backdrop = chromeBackdrop,
+                                palette = chromePalette,
+                                onRestoreAuto = {
+                                    if (showFixedBanner) {
+                                        actions.onClearFixedNode(banner.groupIndex)
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
             }
 
             // 独立 ProxyActivity 入口右下角快捷测速液态玻璃悬浮圆钮（嵌入主壳时由顶栏按钮承接，避免遮挡悬浮底栏）
@@ -846,21 +913,27 @@ fun ProxyScreen(
 }
 
 /**
- * 自动策略组（URLTest / Fallback）手动固定后的列表顶部轻量状态条：
- * - 基于 [LightweightGlassCard] 纯轻量绘制，严禁使用重型 `drawBackdrop`，保障 120Hz 滚动流畅并适配 4 档 [GlassRenderTier]；
- * - 在线模式下若 `fixedNodeName != selectedNodeName` 且当前节点非空，切换为降级提醒态，告知用户已自动回落到备用节点；
- * - 右侧提供一键“恢复自动”胶囊按钮，回调清除固定节点。
+ * 自动策略组（URLTest / Fallback）手动固定后的吸顶液态玻璃状态条（位于 Layer 2 悬浮 Chrome）：
+ * - 外层采用 [clashLiquidGlass] 采样 [backdrop]，随底层滚动节点产生实时光学边缘折射并自动适配 4 档 [GlassRenderTier]；
+ * - 在线模式下若 `fixedNodeName != selectedNodeName` 且当前节点非空，切换为降级告警态，提示用户已自动回落到备用节点；
+ * - 左侧使用通透玻璃微光徽章承载 iOS 斜角大头钉 / 警告图标，右侧提供高光液态玻璃“恢复自动”胶囊按钮。
  */
 @Composable
 private fun ProxyFixedNodeBanner(
     fixedNodeName: String,
     selectedNodeName: String?,
     isOfflineMode: Boolean,
+    backdrop: Backdrop,
+    palette: LiquidGlassPalette,
     onRestoreAuto: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val colors = ClashLiquidTheme.colors
     val isNight = LocalIsNight.current
+    val effectiveTier = LocalGlassRenderTier.current.resolve(context)
+    val isGlassOff = effectiveTier == GlassRenderTier.Off
+
     val activeSelected = selectedNodeName?.takeIf { it.isNotBlank() }
     val degradedFallbackNode = if (!isOfflineMode && activeSelected != null && activeSelected != fixedNodeName) {
         activeSelected
@@ -869,13 +942,32 @@ private fun ProxyFixedNodeBanner(
     }
     val isDegraded = degradedFallbackNode != null
 
-    val normalAccent = if (isNight) colors.onPrimaryContainer else colors.primary
-    val warningAccent = colors.delayMedium
-    val badgeIconTint = if (isDegraded) warningAccent else normalAccent
-    val badgeBgColor = if (isDegraded) {
-        warningAccent.copy(alpha = if (isNight) 0.18f else 0.12f)
-    } else {
-        normalAccent.copy(alpha = if (isNight) 0.14f else 0.08f)
+    val pinAccent = colors.delayMedium
+    val warningAccent = colors.error
+    val badgeSemanticColor = if (isDegraded) warningAccent else pinAccent
+
+    val bannerSpec = remember(isNight, isGlassOff, isDegraded, colors.surface, warningAccent) {
+        val degradedTint = if (isDegraded) {
+            if (isGlassOff) {
+                lerp(colors.surface, warningAccent, if (isNight) 0.16f else 0.08f)
+            } else {
+                warningAccent.copy(alpha = if (isNight) 0.10f else 0.06f)
+            }
+        } else {
+            Color.Unspecified
+        }
+        // 与上方 LiquidGlassGroupTabBar / ProxyCollapsibleSearchBar 保持一致的纯透亮零模糊液态玻璃
+        LiquidGlassSpecs.ClearLiquidBar.copy(
+            refractionHeight = 11.dp,
+            refractionAmount = 24.dp,
+            surfaceAlphaScale = if (isNight) 0.24f else 0.22f,
+            backingAlpha = 0f,
+            highlightWidth = 0.75.dp,
+            highlightAlpha = 0.62f,
+            shadowRadius = 10.dp,
+            shadowAlpha = if (isNight) 0.14f else 0.06f,
+            tintOverlay = degradedTint,
+        )
     }
 
     val bannerMessage = if (degradedFallbackNode != null) {
@@ -884,118 +976,173 @@ private fun ProxyFixedNodeBanner(
         stringResource(R.string.proxy_fixed_banner_pinned, fixedNodeName)
     }
 
-    LightweightGlassCard(
-        shape = FixedBannerShape,
-        contentPadding = PaddingValues(start = 11.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
+    Row(
         modifier = modifier
             .fillMaxWidth()
+            .clashLiquidGlass(
+                shape = FixedBannerShape,
+                backdrop = backdrop,
+                palette = palette,
+                spec = bannerSpec,
+            )
+            .clip(FixedBannerShape)
             .then(
                 if (isDegraded) {
                     Modifier.border(
-                        width = 1.dp,
-                        color = warningAccent.copy(alpha = if (isNight) 0.55f else 0.42f),
+                        width = 0.9.dp,
+                        color = warningAccent.copy(alpha = if (isNight) 0.50f else 0.38f),
                         shape = FixedBannerShape,
                     )
                 } else {
                     Modifier
                 }
-            ),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(CircleShape)
-                    .background(badgeBgColor),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (isDegraded) {
-                    Icon(
-                        imageVector = Icons.Rounded.WarningAmber,
-                        contentDescription = null,
-                        tint = badgeIconTint,
-                        modifier = Modifier.size(14.dp),
-                    )
-                } else {
-                    // 正常固定态复用与顶部策略组 Tab 一致的 iOS 斜角大头钉，保持视觉统一
-                    Icon(
-                        painter = painterResource(R.drawable.ic_ios_pin),
-                        contentDescription = null,
-                        tint = badgeIconTint,
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Text(
-                text = bannerMessage,
-                color = colors.textPrimary,
-                fontSize = 12.5.sp,
-                lineHeight = 16.5.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = if (isDegraded) 3 else 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
             )
+            .padding(start = 11.dp, top = 7.dp, bottom = 7.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ProxyFixedPinBadge(
+            isDegraded = isDegraded,
+            tintColor = badgeSemanticColor,
+            isGlassOff = isGlassOff,
+            backdrop = backdrop,
+            palette = palette,
+        )
 
-            Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(8.dp))
 
-            ProxyRestoreAutoPillButton(
-                text = stringResource(R.string.proxy_fixed_restore_auto),
-                onClick = onRestoreAuto,
+        Text(
+            text = bannerMessage,
+            color = colors.textPrimary,
+            fontSize = 12.5.sp,
+            lineHeight = 16.5.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = if (isDegraded) 3 else 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        ProxyRestoreAutoPillButton(
+            text = stringResource(R.string.proxy_fixed_restore_auto),
+            backdrop = backdrop,
+            palette = palette,
+            onClick = onRestoreAuto,
+        )
+    }
+}
+
+/**
+ * 固定状态条左侧的纯透亮液态玻璃圆形水滴徽章（与顶栏 [ProxyCircleGlassButton] 同源）：
+ * - 直接采用 `clashLiquidGlass(shape = CircleShape)` 呈现真实光学边缘折射、镜面亮边与柔和浮空影，不压乳白底；
+ * - 正常固定态承载琥珀色 `ic_ios_pin`，降级态承载告警色 `WarningAmber`；`Off` 档回退清晰实体浅底与细边。
+ */
+@Composable
+private fun ProxyFixedPinBadge(
+    isDegraded: Boolean,
+    tintColor: Color,
+    isGlassOff: Boolean,
+    backdrop: Backdrop,
+    palette: LiquidGlassPalette,
+) {
+    val isNight = LocalIsNight.current
+    val badgeSpec = remember(isNight, isGlassOff, isDegraded, tintColor) {
+        val tint = when {
+            isGlassOff && isDegraded -> if (isNight) Color(0xFF331D22) else Color(0xFFFEE2E2)
+            isGlassOff -> if (isNight) Color(0xFF332714) else Color(0xFFFEF3C7)
+            else -> tintColor.copy(alpha = 0.06f)
+        }
+        LiquidGlassSpecs.FloatingButton.copy(
+            refractionHeight = 8.dp,
+            refractionAmount = 16.dp,
+            surfaceAlphaScale = 0.24f,
+            backingAlpha = 0f,
+            highlightWidth = 0.8.dp,
+            highlightAlpha = 0.72f,
+            shadowRadius = 6.dp,
+            shadowAlpha = if (isNight) 0.14f else 0.08f,
+            tintOverlay = tint,
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clashLiquidGlass(
+                shape = CircleShape,
+                backdrop = backdrop,
+                palette = palette,
+                spec = badgeSpec,
+            )
+            .clip(CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (isDegraded) {
+            Icon(
+                imageVector = Icons.Rounded.WarningAmber,
+                contentDescription = null,
+                tint = tintColor,
+                modifier = Modifier.size(15.dp),
+            )
+        } else {
+            Icon(
+                painter = painterResource(R.drawable.ic_ios_pin),
+                contentDescription = null,
+                tint = tintColor,
+                modifier = Modifier.size(14.dp),
             )
         }
     }
 }
 
 /**
- * 固定状态条右侧的轻量“恢复自动”胶囊按钮（纯轻量绘制，不使用 `drawBackdrop`，兼容全档位玻璃与 D-Pad 焦点）。
+ * 固定状态条右侧的纯透亮液态玻璃“恢复自动”胶囊按钮：
+ * 回归纯透亮 `LiquidGlassSpecs.FloatingButton`（`backingAlpha = 0f`），靠边缘光学折射、镜面亮边与柔和浮影营造立体玻璃胶囊质感，
+ * 搭配 `0.92f` 弹性按压缩放与 D-Pad 焦点环，自动兼容全 4 档 [GlassRenderTier]（`Off` 档回退 `primaryContainer`）。
  */
 @Composable
 private fun ProxyRestoreAutoPillButton(
     text: String,
+    backdrop: Backdrop,
+    palette: LiquidGlassPalette,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val colors = ClashLiquidTheme.colors
     val isNight = LocalIsNight.current
-    val glassTier = LocalGlassRenderTier.current
-    val useGlassLook = glassTier != GlassRenderTier.Off && !colors.isAmoledPureBlack
+    val effectiveTier = LocalGlassRenderTier.current.resolve(context)
+    val isGlassOff = effectiveTier == GlassRenderTier.Off
 
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val focused by interactionSource.collectIsFocusedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.94f else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 580f),
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 580f),
         label = "proxy_restore_auto_scale",
     )
 
-    val textColor = if (useGlassLook) {
-        if (isNight) colors.onPrimaryContainer else colors.primary
-    } else {
-        colors.onPrimaryContainer
+    val buttonSpec = remember(isNight, isGlassOff, colors.primaryContainer) {
+        LiquidGlassSpecs.FloatingButton.copy(
+            refractionHeight = 9.dp,
+            refractionAmount = 20.dp,
+            surfaceAlphaScale = if (isNight) 0.28f else 0.26f,
+            backingAlpha = 0f,
+            highlightWidth = 0.85.dp,
+            highlightAlpha = 0.72f,
+            shadowRadius = 8.dp,
+            shadowAlpha = if (isNight) 0.16f else 0.09f,
+            tintOverlay = if (isGlassOff) colors.primaryContainer else Color.Unspecified,
+        )
     }
-    val bgColor = if (useGlassLook) {
-        if (isNight) {
-            Color.White.copy(alpha = if (pressed) 0.22f else 0.14f)
-        } else {
-            Color(0xFF0F172A).copy(alpha = if (pressed) 0.13f else 0.08f)
-        }
-    } else {
-        colors.primaryContainer
+
+    val textColor = when {
+        isGlassOff -> colors.onPrimaryContainer
+        isNight -> colors.onPrimaryContainer
+        else -> colors.textPrimary
     }
-    val borderColor = when {
-        focused -> colors.primary.copy(alpha = if (isNight) 0.90f else 0.85f)
-        useGlassLook -> if (isNight) Color.White.copy(alpha = 0.24f) else Color(0xFF0F172A).copy(alpha = 0.14f)
-        else -> colors.cardBorder
-    }
-    val borderWidth = if (focused) 1.5.dp else 0.7.dp
+    val focusRingColor = colors.primary.copy(alpha = if (isNight) 0.90f else 0.85f)
 
     Box(
         modifier = modifier
@@ -1004,9 +1151,24 @@ private fun ProxyRestoreAutoPillButton(
                 scaleX = pressScale
                 scaleY = pressScale
             }
+            .clashLiquidGlass(
+                shape = ContinuousCapsuleShape,
+                backdrop = backdrop,
+                palette = palette,
+                spec = buttonSpec,
+            )
             .clip(ContinuousCapsuleShape)
-            .background(bgColor)
-            .border(width = borderWidth, color = borderColor, shape = ContinuousCapsuleShape)
+            .then(
+                if (focused) {
+                    Modifier.border(
+                        width = 1.5.dp,
+                        color = focusRingColor,
+                        shape = ContinuousCapsuleShape,
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .focusable(interactionSource = interactionSource)
             .clickable(
                 role = Role.Button,
@@ -1014,7 +1176,7 @@ private fun ProxyRestoreAutoPillButton(
                 indication = null,
                 onClick = onClick,
             )
-            .padding(horizontal = 11.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(

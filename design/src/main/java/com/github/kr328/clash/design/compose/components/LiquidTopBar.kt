@@ -40,12 +40,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
@@ -67,6 +72,7 @@ import com.github.kr328.clash.design.compose.theme.LocalContentBackdrop
 import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
 import com.kyant.backdrop.Backdrop
+import kotlin.math.min
 
 private val SplitTopBarButtonSize = 40.dp
 private val SplitTopBarHeight = 48.dp
@@ -445,7 +451,11 @@ fun LiquidIconButton(
 }
 
 /**
- * 紧凑型液态玻璃胶囊操作按钮（支持图标 + 文案，常用于测速、新建配置、更新全部与弹窗操作按钮）。
+ * 紧凑型液态玻璃胶囊操作按钮（支持图标 + 文案，常用于测速、新建配置、更新全部与弹窗操作按钮）：
+ * - 在 Android 13+ (`FullRefraction`) 下通过 AGSL `lens` 执行真实边缘光学折射与微色散，
+ *   配合 `layerBlock` 保证按压缩放期间反向变换采样精确贴合；
+ * - 叠加胶囊专属顶部凸面高光、凸透镜内壁弯月面折光带与双面菲涅尔细边，即使置于浅色弹窗底面上也能呈现清晰立体玻璃质感；
+ * - 在 `GlassRenderTier.Off` 下保持高对比纯色按钮与 1dp 细描边。
  */
 @Composable
 fun LiquidCapsuleButton(
@@ -466,35 +476,45 @@ fun LiquidCapsuleButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val focused by interactionSource.collectIsFocusedAsState()
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (pressed && enabled) 0.95f else 1f,
         animationSpec = spring(dampingRatio = 0.7f, stiffness = 550f),
         label = "liquid_capsule_btn_scale",
     )
+    val pressHighlightAlphaState = animateFloatAsState(
+        targetValue = if (pressed && enabled) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 620f),
+        label = "liquid_capsule_btn_press_alpha",
+    )
 
-    // 强调态胶囊采用半透明有色液态玻璃（兼顾光学折射通透感与 onPrimary 文案清晰对比度），关闭玻璃时回落为纯色
-    val emphasizedTintAlpha = when {
-        isGlassOff -> 1f
-        isNight -> 0.62f
-        else -> 0.66f
-    }
-    val spec = remember(emphasized, colors.primary, emphasizedTintAlpha, effectiveTier) {
-        val baseSpec = if (effectiveTier == GlassRenderTier.Lightweight) {
-            // 弹窗内轻量玻璃按钮压低外阴影，与承载它的模态玻璃面板自然融合
+    val spec = remember(emphasized, colors.primary, effectiveTier, isGlassOff) {
+        if (isGlassOff) {
             LiquidGlassSpecs.FloatingButton.copy(
-                shadowRadius = 6.dp,
-                shadowAlpha = 0.05f,
+                tintOverlay = if (emphasized) colors.primary else Color.Unspecified,
             )
         } else {
-            LiquidGlassSpecs.FloatingButton
+            LiquidGlassSpecs.FloatingButton.copy(
+                refractionHeight = 13.dp,
+                refractionAmount = 28.dp,
+                depthEffect = true,
+                chromaticAberration = true,
+                surfaceAlphaScale = if (emphasized) 0.14f else 0.22f,
+                shadowRadius = if (effectiveTier == GlassRenderTier.Lightweight) 7.dp else 11.dp,
+                shadowAlpha = if (effectiveTier == GlassRenderTier.Lightweight) 0.07f else 0.11f,
+                // 胶囊按钮改由下方 drawWithCache 绘制专属有色深度渐变、内壁弯月面与双面菲涅尔边
+                drawDomeGloss = false,
+                drawInnerCaustic = false,
+                drawFresnelRim = false,
+                tintOverlay = Color.Unspecified,
+            )
         }
-        if (emphasized) {
-            baseSpec.copy(
-                tintOverlay = colors.primary.copy(alpha = emphasizedTintAlpha),
-                surfaceAlphaScale = 0.18f,
-            )
-        } else {
-            baseSpec
+    }
+    val layerBlock = remember<GraphicsLayerScope.() -> Unit>(scaleState, enabled) {
+        {
+            val currentScale = scaleState.value
+            scaleX = currentScale
+            scaleY = currentScale
+            alpha = if (enabled) 1f else 0.45f
         }
     }
     val contentColor = if (emphasized) colors.onPrimary else colors.textPrimary
@@ -503,14 +523,173 @@ fun LiquidCapsuleButton(
     } else {
         colors.primary.copy(alpha = if (isNight) 0.90f else 0.85f)
     }
-    val focusRingModifier = if (focused && enabled) {
-        Modifier.drawWithCache {
-            val outline = ContinuousCapsuleShape.createOutline(size, layoutDirection, this)
-            val clipBoundary = outline.toClipPath()
-            val focusStroke = Stroke(width = 1.75.dp.toPx() * 2f)
-            onDrawWithContent {
+    val capsuleOpticsModifier = Modifier.drawWithCache {
+        val w = size.width
+        val h = size.height
+        if (w <= 2f || h <= 2f) {
+            return@drawWithCache onDrawWithContent { drawContent() }
+        }
+
+        val outline = ContinuousCapsuleShape.createOutline(size, layoutDirection, this)
+        val clipBoundary = outline.toClipPath()
+        val focusStroke = if (focused && enabled) {
+            Stroke(width = 1.75.dp.toPx() * 2f)
+        } else {
+            null
+        }
+
+        if (isGlassOff) {
+            return@drawWithCache onDrawWithContent {
                 drawContent()
-                clipPath(clipBoundary) {
+                if (focusStroke != null) {
+                    clipPath(clipBoundary) {
+                        drawOutline(
+                            outline = outline,
+                            color = focusRingColor,
+                            style = focusStroke,
+                        )
+                    }
+                }
+            }
+        }
+
+        // 1. 强调态采用自上而下的通透有色玻璃深度渐变，既保留边缘折射微光又保证 onPrimary 对比度
+        val emphasizedFillBrush = if (emphasized) {
+            if (isNight) {
+                Brush.verticalGradient(
+                    0f to lerp(colors.primary, Color.White, 0.24f).copy(alpha = 0.72f),
+                    0.52f to colors.primary.copy(alpha = 0.64f),
+                    1f to lerp(colors.primary, Color(0xFF94A3B8), 0.18f).copy(alpha = 0.58f),
+                )
+            } else {
+                Brush.verticalGradient(
+                    0f to lerp(colors.primary, Color.White, 0.10f).copy(alpha = 0.60f),
+                    0.52f to colors.primary.copy(alpha = 0.67f),
+                    1f to lerp(colors.primary, Color.Black, 0.12f).copy(alpha = 0.75f),
+                )
+            }
+        } else {
+            null
+        }
+
+        // 2. 顶部凸面镜面高光带与按压微亮反馈
+        val domeInsetX = min(6.dp.toPx(), w * 0.16f)
+        val domeTop = 1.dp.toPx()
+        val domeH = min(h * 0.34f, 14.dp.toPx()).coerceAtLeast(1f)
+        val domeWidth = (w - domeInsetX * 2f).coerceAtLeast(0f)
+        val domeCorner = CornerRadius(domeH * 0.5f, domeH * 0.5f)
+        val domeTopAlpha = when {
+            isNight && emphasized -> 0.44f
+            isNight -> 0.22f
+            emphasized -> 0.30f
+            else -> 0.52f
+        }
+        val domeBrush = Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = domeTopAlpha),
+                Color.Transparent,
+            ),
+            startY = domeTop,
+            endY = domeTop + domeH,
+        )
+        val pressOverlayColor = when {
+            emphasized -> Color.White.copy(alpha = if (isNight) 0.14f else 0.12f)
+            isNight -> Color.White.copy(alpha = 0.10f)
+            else -> Color(0xFF0F172A).copy(alpha = 0.05f)
+        }
+
+        // 3. 凸透镜内壁弯月面折光带（裁掉外半描边后严格停留在内侧约 2.2dp，白底与暗底均有立体厚玻璃感）
+        val meniscusWidth = min(2.2.dp.toPx(), h * 0.085f)
+        val meniscusStroke = Stroke(width = meniscusWidth * 2f)
+        val meniscusBrush = when {
+            !isNight && !emphasized -> Brush.verticalGradient(
+                0f to Color.White.copy(alpha = 0.66f),
+                0.44f to Color(0xFF64748B).copy(alpha = 0.14f),
+                0.82f to Color(0xFF334155).copy(alpha = 0.20f),
+                1f to Color.White.copy(alpha = 0.56f),
+            )
+            !isNight && emphasized -> Brush.verticalGradient(
+                0f to Color.White.copy(alpha = 0.46f),
+                0.50f to Color.White.copy(alpha = 0.08f),
+                1f to Color.White.copy(alpha = 0.28f),
+            )
+            isNight && !emphasized -> Brush.verticalGradient(
+                0f to Color.White.copy(alpha = 0.32f),
+                0.46f to Color(0xFFCBD5E1).copy(alpha = 0.09f),
+                1f to Color.White.copy(alpha = 0.25f),
+            )
+            else -> Brush.verticalGradient(
+                0f to Color.White.copy(alpha = 0.50f),
+                0.52f to Color(0xFF94A3B8).copy(alpha = 0.12f),
+                1f to Color.White.copy(alpha = 0.32f),
+            )
+        }
+
+        // 4. 发丝级双面菲涅尔反光细边（浅色清透态中下缘加入冷灰折射轮廓，避免白边融进白色弹窗底面）
+        val rimStroke = Stroke(width = 0.85.dp.toPx() * 2f)
+        val rimBrush = when {
+            !isNight && !emphasized -> Brush.linearGradient(
+                0f to Color.White.copy(alpha = 0.84f),
+                0.36f to Color(0xFF475569).copy(alpha = 0.28f),
+                0.78f to Color(0xFF334155).copy(alpha = 0.36f),
+                1f to Color(0xFF64748B).copy(alpha = 0.26f),
+                start = Offset.Zero,
+                end = Offset(w, h),
+            )
+            !isNight && emphasized -> Brush.linearGradient(
+                0f to Color.White.copy(alpha = 0.64f),
+                0.50f to Color(0xFFCBD5E1).copy(alpha = 0.24f),
+                1f to Color.White.copy(alpha = 0.48f),
+                start = Offset.Zero,
+                end = Offset(w, h),
+            )
+            isNight && !emphasized -> Brush.linearGradient(
+                0f to Color.White.copy(alpha = 0.56f),
+                0.50f to Color(0xFFCBD5E1).copy(alpha = 0.22f),
+                1f to Color.White.copy(alpha = 0.42f),
+                start = Offset.Zero,
+                end = Offset(w, h),
+            )
+            else -> Brush.linearGradient(
+                0f to Color.White.copy(alpha = 0.80f),
+                0.50f to Color(0xFFCBD5E1).copy(alpha = 0.32f),
+                1f to Color.White.copy(alpha = 0.60f),
+                start = Offset.Zero,
+                end = Offset(w, h),
+            )
+        }
+
+        onDrawWithContent {
+            clipPath(clipBoundary) {
+                if (emphasizedFillBrush != null) {
+                    drawRect(brush = emphasizedFillBrush)
+                }
+                val pressAlpha = pressHighlightAlphaState.value
+                if (pressAlpha > 0.005f) {
+                    drawRect(color = pressOverlayColor.copy(alpha = pressOverlayColor.alpha * pressAlpha))
+                }
+                if (domeWidth > 0f) {
+                    drawRoundRect(
+                        brush = domeBrush,
+                        topLeft = Offset(domeInsetX, domeTop),
+                        size = Size(domeWidth, domeH),
+                        cornerRadius = domeCorner,
+                    )
+                }
+            }
+            drawContent()
+            clipPath(clipBoundary) {
+                drawOutline(
+                    outline = outline,
+                    brush = meniscusBrush,
+                    style = meniscusStroke,
+                )
+                drawOutline(
+                    outline = outline,
+                    brush = rimBrush,
+                    style = rimStroke,
+                )
+                if (focusStroke != null) {
                     drawOutline(
                         outline = outline,
                         color = focusRingColor,
@@ -519,25 +698,19 @@ fun LiquidCapsuleButton(
                 }
             }
         }
-    } else {
-        Modifier
     }
 
     Row(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                alpha = if (enabled) 1f else 0.45f
-            }
             .clashLiquidGlass(
                 shape = ContinuousCapsuleShape,
                 backdrop = backdrop,
                 tier = tier,
                 spec = spec,
+                layerBlock = layerBlock,
             )
-            .then(focusRingModifier)
+            .then(capsuleOpticsModifier)
             .focusable(enabled = enabled, interactionSource = interactionSource)
             .clickable(
                 enabled = enabled,

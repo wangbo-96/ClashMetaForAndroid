@@ -65,12 +65,12 @@ import com.github.kr328.clash.design.compose.components.LiquidBadgeTone
 import com.github.kr328.clash.design.compose.components.LiquidCapsuleButton
 import com.github.kr328.clash.design.compose.components.LiquidGlassCard
 import com.github.kr328.clash.design.compose.components.LiquidIconBadge
+import com.github.kr328.clash.design.compose.components.LiquidModalGlassPanel
 import com.github.kr328.clash.design.compose.components.LiquidTopBar
 import com.github.kr328.clash.design.compose.components.liquidPressHighlight
 import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import com.github.kr328.clash.design.compose.glass.GlassRenderTier
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
-import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
 import com.github.kr328.clash.design.compose.theme.LocalContentBackdrop
 import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
@@ -436,19 +436,18 @@ fun AboutDialogSurface(
         }
     }
 
-    Column(
+    LiquidModalGlassPanel(
         modifier = modifier
             .padding(horizontal = 24.dp, vertical = 20.dp)
             .widthIn(min = 280.dp, max = 420.dp)
-            .fillMaxWidth()
-            .clashLiquidGlass(
-                shape = ContinuousRoundedCornerShape(28.dp),
-                backdrop = backdrop,
-                spec = LiquidGlassSpecs.Modal,
-            )
+            .fillMaxWidth(),
+        shape = ContinuousRoundedCornerShape(28.dp),
+        backdrop = backdrop,
+        spec = LiquidGlassSpecs.Modal,
+        contentModifier = Modifier
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp, vertical = 20.dp),
-    ) {
+    ) { surfaceBackdrop ->
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -535,17 +534,11 @@ fun AboutDialogSurface(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val modalButtonTier = if (LocalGlassRenderTier.current == GlassRenderTier.Off) {
-                GlassRenderTier.Off
-            } else {
-                GlassRenderTier.Lightweight
-            }
             LiquidCapsuleButton(
                 text = stringResource(R.string.close),
                 onClick = onClose,
                 emphasized = true,
-                backdrop = backdrop,
-                tier = modalButtonTier,
+                backdrop = surfaceBackdrop,
             )
         }
     }

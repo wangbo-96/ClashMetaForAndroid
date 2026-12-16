@@ -47,7 +47,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
-import com.github.kr328.clash.design.compose.glass.GlassRenderTier
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -75,12 +74,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -94,6 +95,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.github.kr328.clash.design.compose.glass.LiquidGlassSpec
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
@@ -101,6 +103,7 @@ import com.github.kr328.clash.design.compose.theme.LocalContentBackdrop
 import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.emptyBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -705,6 +708,74 @@ fun LiquidModalHost(
 }
 
 /**
+ * 液态玻璃弹窗面板容器：
+ * - 在启用实时折射（Android 13+ `FullRefraction`）时，将弹窗玻璃底面与前景内容拆为同级双层，
+ *   底面先完成 AGSL 光学折射并导出到独立的 `modalSurfaceBackdrop`，再经由 [LocalContentBackdrop]
+ *   供弹窗内部按钮采样；
+ * - 内部按钮折射的是“已叠加弹窗半透明底衬后的真实弹窗玻璃面”，彻底避免直接采样外层页面造成的“抠洞”，
+ *   且双层共享同一容器并在同一帧按先后顺序绘制，首帧与缩放/拖拽动画期间均零滞后、零漂移；
+ * - 在 `Lightweight` / `Off` 档位下跳过离屏录制，直接走单层渲染以保持零额外开销。
+ */
+@Composable
+fun LiquidModalGlassPanel(
+    modifier: Modifier = Modifier,
+    shape: Shape = ContinuousRoundedCornerShape(28.dp),
+    backdrop: Backdrop = LocalContentBackdrop.current,
+    spec: LiquidGlassSpec = LiquidGlassSpecs.Modal,
+    contentModifier: Modifier = Modifier,
+    content: @Composable ColumnScope.(surfaceBackdrop: Backdrop) -> Unit,
+) {
+    val context = LocalContext.current
+    val resolvedTier = LocalGlassRenderTier.current.resolve(context)
+    val usesRealtimeBackdrop = resolvedTier.usesRealtimeBackdrop && backdrop !== emptyBackdrop()
+
+    if (!usesRealtimeBackdrop) {
+        Column(
+            modifier = modifier
+                .clashLiquidGlass(
+                    shape = shape,
+                    backdrop = backdrop,
+                    spec = spec,
+                )
+                .then(contentModifier),
+        ) {
+            content(backdrop)
+        }
+        return
+    }
+
+    val modalSurfaceBackdrop = rememberLayerBackdrop()
+
+    // 外层 Box 宽高由前景 Column 决定，底层玻璃面通过 matchParentSize 严格贴合外框，
+    // 并在前景内容之前完成绘制与 exportedBackdrop 录制，确保弹窗内按钮同帧采样实时折射。
+    Box(
+        modifier = modifier,
+        propagateMinConstraints = true,
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clashLiquidGlass(
+                    shape = shape,
+                    backdrop = backdrop,
+                    spec = spec,
+                    exportedBackdrop = modalSurfaceBackdrop,
+                ),
+        )
+
+        Column(
+            modifier = Modifier
+                .clip(shape)
+                .then(contentModifier),
+        ) {
+            CompositionLocalProvider(LocalContentBackdrop provides modalSurfaceBackdrop) {
+                content(modalSurfaceBackdrop)
+            }
+        }
+    }
+}
+
+/**
  * 声明式液态玻璃警告对话框面板（也可直接配合页面本地状态独立渲染）。
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -722,26 +793,18 @@ fun LiquidAlertDialogSurface(
     backdrop: Backdrop = LocalContentBackdrop.current,
 ) {
     val colors = ClashLiquidTheme.colors
-    // 弹窗内部操作按钮使用 Lightweight 玻璃，避免对弹窗底面再次执行 AGSL 折射造成“抠洞”与 4-5 次离屏开销
-    val modalButtonTier = if (LocalGlassRenderTier.current == GlassRenderTier.Off) {
-        GlassRenderTier.Off
-    } else {
-        GlassRenderTier.Lightweight
-    }
-    Column(
+    LiquidModalGlassPanel(
         modifier = modifier
             .padding(horizontal = 24.dp, vertical = 16.dp)
             .widthIn(min = 280.dp, max = 420.dp)
             .fillMaxWidth()
             // 仅拦截点击不穿透到背景遮罩，不向 TalkBack 误报整块面板“可点击”
-            .pointerInput(Unit) { detectTapGestures {} }
-            .clashLiquidGlass(
-                shape = ContinuousRoundedCornerShape(28.dp),
-                backdrop = backdrop,
-                spec = LiquidGlassSpecs.Modal,
-            )
-            .padding(horizontal = 22.dp, vertical = 20.dp),
-    ) {
+            .pointerInput(Unit) { detectTapGestures {} },
+        shape = ContinuousRoundedCornerShape(28.dp),
+        backdrop = backdrop,
+        spec = LiquidGlassSpecs.Modal,
+        contentModifier = Modifier.padding(horizontal = 22.dp, vertical = 20.dp),
+    ) { surfaceBackdrop ->
         if (title.isNotBlank()) {
             Text(
                 text = title,
@@ -782,8 +845,7 @@ fun LiquidAlertDialogSurface(
                     text = neutralLabel,
                     onClick = onNeutral,
                     emphasized = false,
-                    backdrop = backdrop,
-                    tier = modalButtonTier,
+                    backdrop = surfaceBackdrop,
                 )
             }
             if (!dismissLabel.isNullOrBlank() && onDismiss != null) {
@@ -791,16 +853,14 @@ fun LiquidAlertDialogSurface(
                     text = dismissLabel,
                     onClick = onDismiss,
                     emphasized = false,
-                    backdrop = backdrop,
-                    tier = modalButtonTier,
+                    backdrop = surfaceBackdrop,
                 )
             }
             LiquidCapsuleButton(
                 text = confirmLabel,
                 onClick = onConfirm,
                 emphasized = true,
-                backdrop = backdrop,
-                tier = modalButtonTier,
+                backdrop = surfaceBackdrop,
             )
         }
     }
@@ -833,11 +893,6 @@ fun LiquidTextInputDialogSurface(
     delayErrorUntilInteracted: Boolean = true,
 ) {
     val colors = ClashLiquidTheme.colors
-    val modalButtonTier = if (LocalGlassRenderTier.current == GlassRenderTier.Off) {
-        GlassRenderTier.Off
-    } else {
-        GlassRenderTier.Lightweight
-    }
     var fieldValue by remember(initialValue) {
         mutableStateOf(
             TextFieldValue(
@@ -873,19 +928,17 @@ fun LiquidTextInputDialogSurface(
         focusRequester.requestFocus()
     }
 
-    Column(
+    LiquidModalGlassPanel(
         modifier = modifier
             .padding(horizontal = 24.dp, vertical = 16.dp)
             .widthIn(min = 280.dp, max = 420.dp)
             .fillMaxWidth()
-            .pointerInput(Unit) { detectTapGestures {} }
-            .clashLiquidGlass(
-                shape = ContinuousRoundedCornerShape(28.dp),
-                backdrop = backdrop,
-                spec = LiquidGlassSpecs.Modal,
-            )
-            .padding(horizontal = 22.dp, vertical = 20.dp),
-    ) {
+            .pointerInput(Unit) { detectTapGestures {} },
+        shape = ContinuousRoundedCornerShape(28.dp),
+        backdrop = backdrop,
+        spec = LiquidGlassSpecs.Modal,
+        contentModifier = Modifier.padding(horizontal = 22.dp, vertical = 20.dp),
+    ) { surfaceBackdrop ->
         if (title.isNotBlank()) {
             Text(
                 text = title,
@@ -940,24 +993,21 @@ fun LiquidTextInputDialogSurface(
                     text = resetLabel,
                     onClick = { onReset?.invoke() ?: onConfirm("") },
                     emphasized = false,
-                    backdrop = backdrop,
-                    tier = modalButtonTier,
+                    backdrop = surfaceBackdrop,
                 )
             }
             LiquidCapsuleButton(
                 text = dismissLabel,
                 onClick = onDismiss,
                 emphasized = false,
-                backdrop = backdrop,
-                tier = modalButtonTier,
+                backdrop = surfaceBackdrop,
             )
             LiquidCapsuleButton(
                 text = confirmLabel,
                 onClick = submitAction,
                 enabled = isValid || !showError,
                 emphasized = true,
-                backdrop = backdrop,
-                tier = modalButtonTier,
+                backdrop = surfaceBackdrop,
             )
         }
     }
@@ -974,24 +1024,17 @@ fun LiquidProgressDialogSurface(
     backdrop: Backdrop = LocalContentBackdrop.current,
 ) {
     val colors = ClashLiquidTheme.colors
-    val modalButtonTier = if (LocalGlassRenderTier.current == GlassRenderTier.Off) {
-        GlassRenderTier.Off
-    } else {
-        GlassRenderTier.Lightweight
-    }
-    Column(
+    LiquidModalGlassPanel(
         modifier = modifier
             .padding(horizontal = 24.dp, vertical = 16.dp)
             .widthIn(min = 280.dp, max = 400.dp)
             .fillMaxWidth()
-            .pointerInput(Unit) { detectTapGestures {} }
-            .clashLiquidGlass(
-                shape = ContinuousRoundedCornerShape(28.dp),
-                backdrop = backdrop,
-                spec = LiquidGlassSpecs.Modal,
-            )
-            .padding(horizontal = 22.dp, vertical = 20.dp),
-    ) {
+            .pointerInput(Unit) { detectTapGestures {} },
+        shape = ContinuousRoundedCornerShape(28.dp),
+        backdrop = backdrop,
+        spec = LiquidGlassSpecs.Modal,
+        contentModifier = Modifier.padding(horizontal = 22.dp, vertical = 20.dp),
+    ) { surfaceBackdrop ->
         if (state.title.isNotBlank()) {
             Text(
                 text = state.title,
@@ -1028,8 +1071,7 @@ fun LiquidProgressDialogSurface(
                     text = state.cancelLabel,
                     onClick = onCancel,
                     emphasized = false,
-                    backdrop = backdrop,
-                    tier = modalButtonTier,
+                    backdrop = surfaceBackdrop,
                 )
             }
         }
@@ -1151,7 +1193,7 @@ fun LiquidBottomSheetSurface(
         }
     }
 
-    Column(
+    LiquidModalGlassPanel(
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 520.dp)
@@ -1167,15 +1209,14 @@ fun LiquidBottomSheetSurface(
                 enabled = onDismiss != null && !dismissing,
                 onDragStopped = { velocity -> settleSheetDrag(velocity) },
             )
-            .pointerInput(Unit) { detectTapGestures {} }
-            .clashLiquidGlass(
-                shape = sheetShape,
-                backdrop = backdrop,
-                spec = LiquidGlassSpecs.Modal,
-            )
+            .pointerInput(Unit) { detectTapGestures {} },
+        shape = sheetShape,
+        backdrop = backdrop,
+        spec = LiquidGlassSpecs.Modal,
+        contentModifier = Modifier
             .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 14.dp),
-    ) {
+    ) { _ ->
         // 顶部液态抽屉指示短条
         Box(
             modifier = Modifier
