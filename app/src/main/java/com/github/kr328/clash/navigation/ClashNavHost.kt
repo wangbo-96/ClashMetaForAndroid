@@ -219,6 +219,68 @@ fun ClashNavHost(
                 pendingUnknownSourcesDeferred = null
             }
 
+            // 承接配置页「+」悬浮菜单中的二维码扫码与外部提供方导入回调
+            var lastProfileQrLaunchAtMs by remember { mutableStateOf(0L) }
+            val profileScanLauncher = rememberLauncherForActivityResult(ScanQRCode()) { result ->
+                when (result) {
+                    is QRResult.QRSuccess -> {
+                        val raw = result.content.rawValue
+                            ?: result.content.rawBytes?.let { String(it) }.orEmpty()
+                        val parsed = parseProfileImportLink(raw)
+                        if (parsed == null) {
+                            enqueueToast(
+                                activity.getString(DesignR.string.invalid_url),
+                                ToastDuration.Long,
+                            )
+                        } else {
+                            vm.onCreateQrOrClipboardProfile(
+                                url = parsed.url,
+                                name = parsed.name,
+                                onCreated = { uuid ->
+                                    navController.navigate(
+                                        AppRoute.Properties(uuid.toString(), fromCreate = true)
+                                    )
+                                },
+                                showToast = ::enqueueToast,
+                            )
+                        }
+                    }
+                    QRResult.QRUserCanceled -> Unit
+                    QRResult.QRMissingPermission -> {
+                        toastHostState.showExceptionToast(
+                            activity,
+                            scope,
+                            activity.getString(DesignR.string.import_from_qr_no_permission),
+                        )
+                    }
+                    is QRResult.QRError -> {
+                        toastHostState.showExceptionToast(
+                            activity,
+                            scope,
+                            activity.getString(DesignR.string.import_from_qr_exception),
+                        )
+                    }
+                }
+            }
+
+            val profileExternalProviderLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.StartActivityForResult()
+            ) { result ->
+                if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
+                val uri = result.data?.data ?: return@rememberLauncherForActivityResult
+                val initialName = result.data?.getStringExtra(Intents.EXTRA_NAME)
+                vm.onCreateExternalProfile(
+                    uri = uri,
+                    initialName = initialName,
+                    onCreated = { uuid ->
+                        navController.navigate(
+                            AppRoute.Properties(uuid.toString(), fromCreate = true)
+                        )
+                    },
+                    showToast = ::enqueueToast,
+                )
+            }
+
             suspend fun launchVpnPrepare(intent: Intent): Int {
                 val deferred = CompletableDeferred<Int>()
                 pendingVpnDeferred?.cancel()
@@ -321,11 +383,80 @@ fun ClashNavHost(
                 )
             }
 
-            val profilesActions = remember(vm, navController, activity) {
+            val profilesActions = remember(
+                vm,
+                navController,
+                activity,
+                profileScanLauncher,
+                profileExternalProviderLauncher,
+            ) {
                 ProfilesScreenActions(
                     onBackClick = { vm.selectTab(MainTab.Home, smoothScroll = true) },
                     onUpdateAllClick = { vm.onProfileUpdateAll(::enqueueToast) },
                     onCreateClick = { navController.navigate(AppRoute.NewProfile) },
+                    onOpenCreateMenu = { vm.refreshExternalProfileProviders() },
+                    onCreateFromFile = {
+                        vm.onCreateBuiltInProfile(
+                            type = Profile.Type.File,
+                            onCreated = { uuid ->
+                                navController.navigate(
+                                    AppRoute.Properties(uuid.toString(), fromCreate = true)
+                                )
+                            },
+                            showToast = ::enqueueToast,
+                        )
+                    },
+                    onCreateFromUrl = {
+                        vm.onCreateBuiltInProfile(
+                            type = Profile.Type.Url,
+                            onCreated = { uuid ->
+                                navController.navigate(
+                                    AppRoute.Properties(uuid.toString(), fromCreate = true)
+                                )
+                            },
+                            showToast = ::enqueueToast,
+                        )
+                    },
+                    onCreateFromQr = {
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastProfileQrLaunchAtMs >= 800L) {
+                            lastProfileQrLaunchAtMs = now
+                            profileScanLauncher.launch(null)
+                        }
+                    },
+                    onImportFromClipboard = {
+                        val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        val clipText = runCatching {
+                            clipboard?.primaryClip?.getItemAt(0)?.coerceToText(activity)?.toString()
+                        }.getOrNull().orEmpty()
+                        val parsed = parseProfileImportLink(clipText)
+                        if (parsed == null) {
+                            enqueueToast(
+                                activity.getString(DesignR.string.clipboard_no_valid_subscription_url),
+                                ToastDuration.Long,
+                            )
+                        } else {
+                            vm.onCreateQrOrClipboardProfile(
+                                url = parsed.url,
+                                name = parsed.name,
+                                onCreated = { uuid ->
+                                    navController.navigate(
+                                        AppRoute.Properties(uuid.toString(), fromCreate = true)
+                                    )
+                                },
+                                showToast = ::enqueueToast,
+                            )
+                        }
+                    },
+                    onSelectExternalProvider = { provider ->
+                        runCatching { profileExternalProviderLauncher.launch(provider.intent) }
+                            .onFailure { toastHostState.showExceptionToast(activity, scope, it) }
+                    },
+                    onExternalProviderLongClick = { provider ->
+                        vm.buildExternalAppDetailIntent(provider)?.let { detailIntent ->
+                            runCatching { activity.startActivity(detailIntent) }
+                        }
+                    },
                     onProfileClick = { item ->
                         vm.onProfileClick(
                             item = item,
@@ -372,6 +503,7 @@ fun ClashNavHost(
                         state = vm.profilesState,
                         actions = profilesActions,
                         updatingProfileUuids = vm.mainState.updatingProfileUuids,
+                        externalProviders = vm.externalProfileProviders,
                     )
                 },
                 settingsTab = {

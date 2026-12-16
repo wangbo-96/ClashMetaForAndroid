@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -44,6 +45,7 @@ import com.github.kr328.clash.design.compose.screen.proxy.snapshotProxyNodes
 import com.github.kr328.clash.design.compose.screen.settings.AboutDialogSurface
 import com.github.kr328.clash.design.compose.screen.settings.SettingsUiState
 import com.github.kr328.clash.design.model.LogFile
+import com.github.kr328.clash.design.model.ProfileProvider
 import com.github.kr328.clash.design.model.ProxyState
 import com.github.kr328.clash.design.store.UiStore
 import com.github.kr328.clash.design.ui.ToastDuration
@@ -51,6 +53,9 @@ import com.github.kr328.clash.remote.ClashRuntimeBus
 import com.github.kr328.clash.remote.ClashRuntimeEvent
 import com.github.kr328.clash.remote.Remote
 import com.github.kr328.clash.service.model.Profile
+import com.github.kr328.clash.ui.profile.buildExternalProviderDetailIntent
+import com.github.kr328.clash.ui.profile.parseProfileImportLink
+import com.github.kr328.clash.ui.profile.queryExternalProfileProviders
 import com.github.kr328.clash.util.AppUpdateFlow
 import com.github.kr328.clash.util.AppUpdater
 import com.github.kr328.clash.util.UpdateCheckResult
@@ -122,6 +127,10 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
     )
         private set
 
+    // 外部配置提供方含 Drawable/Intent，独立持有而不写入 @Immutable ProfilesUiState
+    var externalProfileProviders by mutableStateOf<List<ProfileProvider.External>>(emptyList())
+        private set
+
     var settingsState by mutableStateOf(
         SettingsUiState(
             embeddedInMain = true,
@@ -158,6 +167,7 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
     private var profilesInitialized: Boolean = false
     private val updatingAllBatchUuids = HashSet<UUID>()
     private val profileUpdateTimeoutJobs = HashMap<UUID, Job>()
+    private var externalProvidersRefreshJob: Job? = null
 
     // 前台、启停过渡与更新检查运行时状态
     private var isForeground: Boolean = false
@@ -212,6 +222,7 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
         )
         fetchProfiles()
         profilesInitialized = true
+        refreshExternalProfileProviders()
         refreshProxyTab(forceRebind = true, reloadIfUnchanged = true)
         initialBootstrapDone = true
 
@@ -1056,6 +1067,111 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
         }
+    }
+
+    /**
+     * 在 IO 线程刷新外部配置提供方列表，供配置页「+」号悬浮菜单展示（避免并发重复查询）。
+     */
+    fun refreshExternalProfileProviders() {
+        if (externalProvidersRefreshJob?.isActive == true) return
+        externalProvidersRefreshJob = viewModelScope.launch {
+            externalProfileProviders = queryExternalProfileProviders(appContext)
+        }
+    }
+
+    fun onCreateBuiltInProfile(
+        type: Profile.Type,
+        onCreated: (UUID) -> Unit,
+        showToast: (message: String, duration: ToastDuration, actionLabel: String?, onAction: (() -> Unit)?) -> Unit,
+    ) {
+        viewModelScope.launch {
+            try {
+                val name = appContext.getString(DesignR.string.new_profile)
+                val uuid = withProfile { create(type, name) }
+                onCreated(uuid)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Create built-in profile failed: $type", e)
+                showToast(
+                    e.message ?: appContext.getString(DesignR.string.error),
+                    ToastDuration.Long,
+                    null,
+                    null,
+                )
+            }
+        }
+    }
+
+    fun onCreateQrOrClipboardProfile(
+        url: String,
+        name: String? = null,
+        onCreated: (UUID) -> Unit,
+        showToast: (message: String, duration: ToastDuration, actionLabel: String?, onAction: (() -> Unit)?) -> Unit,
+    ) {
+        val parsed = parseProfileImportLink(url)
+        val resolvedUrl = parsed?.url ?: url.trim()
+        val resolvedName = name?.trim()?.takeIf { it.isNotBlank() }
+            ?: parsed?.name?.takeIf { it.isNotBlank() }
+            ?: appContext.getString(DesignR.string.new_profile)
+
+        viewModelScope.launch {
+            try {
+                val uuid = withProfile {
+                    create(
+                        type = Profile.Type.Url,
+                        name = resolvedName,
+                        source = resolvedUrl,
+                    )
+                }
+                onCreated(uuid)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Create URL profile from QR/clipboard failed", e)
+                showToast(
+                    e.message ?: appContext.getString(DesignR.string.error),
+                    ToastDuration.Long,
+                    null,
+                    null,
+                )
+            }
+        }
+    }
+
+    fun onCreateExternalProfile(
+        uri: Uri,
+        initialName: String?,
+        onCreated: (UUID) -> Unit,
+        showToast: (message: String, duration: ToastDuration, actionLabel: String?, onAction: (() -> Unit)?) -> Unit,
+    ) {
+        viewModelScope.launch {
+            try {
+                val fallbackName = appContext.getString(DesignR.string.new_profile)
+                val uuid = withProfile {
+                    create(
+                        Profile.Type.External,
+                        initialName ?: fallbackName,
+                        uri.toString(),
+                    )
+                }
+                onCreated(uuid)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Create external profile failed: $uri", e)
+                showToast(
+                    e.message ?: appContext.getString(DesignR.string.error),
+                    ToastDuration.Long,
+                    null,
+                    null,
+                )
+            }
+        }
+    }
+
+    fun buildExternalAppDetailIntent(provider: ProfileProvider.External): Intent? {
+        return buildExternalProviderDetailIntent(provider)
     }
 
     // ==================== 设置页签：检查更新与关于弹窗 ====================

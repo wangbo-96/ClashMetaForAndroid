@@ -48,14 +48,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -71,7 +75,6 @@ import com.github.kr328.clash.design.compose.components.LiquidBadgeTone
 import com.github.kr328.clash.design.compose.components.LiquidCapsuleButton
 import com.github.kr328.clash.design.compose.components.LiquidGlassCard
 import com.github.kr328.clash.design.compose.components.LiquidIconBadge
-import com.github.kr328.clash.design.compose.components.LocalLiquidModalHostState
 import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import com.github.kr328.clash.design.compose.glass.GlassRenderTier
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpec
@@ -83,6 +86,7 @@ import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.compose.theme.LocalIsNight
 import com.github.kr328.clash.design.compose.theme.LocalLiquidPalette
 import com.github.kr328.clash.design.compose.theme.LocalWallBackdrop
+import com.github.kr328.clash.design.model.ProfileProvider
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.emptyBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -100,7 +104,7 @@ private val ProfilesContentMaxWidth = 680.dp
  * - 顶部悬浮 36dp 圆形液态玻璃按钮（独立页返回 / 全部更新旋转同步 / 新建）采样
  *   `rememberCombinedBackdrop(wallBackdrop, localScrollBackdrop)`，杜绝自采样递归；
  * - 列表项采用零离屏绘制的 [ProfileCardItem] 保障 120Hz 满帧滚动；
- * - 更多菜单直接挂入全局 Layer 3 [LocalLiquidModalHostState]，享受全屏实时背景折射。
+ * - 顶栏「+」新建菜单与配置卡片「⋯」操作菜单统一挂载到 Layer 3，享受全屏实时背景折射与智能锚点定位。
  */
 @Composable
 fun ProfilesScreen(
@@ -108,9 +112,8 @@ fun ProfilesScreen(
     actions: ProfilesScreenActions,
     modifier: Modifier = Modifier,
     updatingProfileUuids: Set<UUID> = emptySet(),
+    externalProviders: List<ProfileProvider.External> = emptyList(),
 ) {
-    val context = LocalContext.current
-    val modalHostState = LocalLiquidModalHostState.current
     val colors = ClashLiquidTheme.colors
     val isNight = LocalIsNight.current
     val themePalette = LocalLiquidPalette.current
@@ -155,6 +158,23 @@ fun ProfilesScreen(
         animationSpec = tween(durationMillis = 180),
         label = "profiles_header_scrim_alpha",
     )
+
+    // 新建配置浮层菜单锚点（顶栏「+」按钮或空态创建按钮）；非空即展开
+    var createMenuAnchor by remember { mutableStateOf<Rect?>(null) }
+    // 单个配置项「⋯」菜单状态：仅记录 UUID 与锚点矩形，渲染时动态查最新快照与更新态
+    var activeItemMenu by remember { mutableStateOf<Pair<UUID, Rect>?>(null) }
+    val activeMenuProfile = remember(activeItemMenu, state.profiles) {
+        val targetUuid = activeItemMenu?.first ?: return@remember null
+        state.profiles.firstOrNull { it.uuid == targetUuid }
+    }
+    val activeMenuUpdating = activeMenuProfile != null && activeMenuProfile.uuid in updatingProfileUuids
+
+    // 若当前已展开菜单的配置在后台被移除，自动清理菜单状态
+    LaunchedEffect(activeItemMenu, activeMenuProfile) {
+        if (activeItemMenu != null && activeMenuProfile == null) {
+            activeItemMenu = null
+        }
+    }
 
     LaunchedEffect(state.scrollToTopToken) {
         if (state.scrollToTopToken > 0 && listState.layoutInfo.totalItemsCount > 0) {
@@ -219,12 +239,21 @@ fun ProfilesScreen(
                                 textAlign = TextAlign.Center,
                             )
                             Spacer(modifier = Modifier.height(14.dp))
+                            var emptyCreateButtonBounds by remember { mutableStateOf(Rect.Zero) }
                             LiquidCapsuleButton(
                                 text = stringResource(R.string.create_profile),
                                 icon = Icons.Rounded.Add,
-                                onClick = actions.onCreateClick,
+                                onClick = {
+                                    actions.onOpenCreateMenu()
+                                    createMenuAnchor = emptyCreateButtonBounds
+                                },
                                 emphasized = false,
                                 backdrop = wallBackdrop,
+                                modifier = Modifier.onGloballyPositioned { coords ->
+                                    if (coords.isAttached) {
+                                        emptyCreateButtonBounds = coords.boundsInRoot()
+                                    }
+                                },
                             )
                         }
                     }
@@ -251,13 +280,8 @@ fun ProfilesScreen(
                             profile = item,
                             currentTimeMillis = state.currentTimeMillis,
                             onClick = { actions.onProfileClick(item) },
-                            onMenuClick = {
-                                showProfileActionSheet(
-                                    modalHostState = modalHostState,
-                                    context = context,
-                                    profile = item,
-                                    actions = actions,
-                                )
+                            onMenuClick = { anchorBounds ->
+                                activeItemMenu = item.uuid to anchorBounds
                             },
                             modifier = Modifier
                                 .widthIn(max = ProfilesContentMaxWidth)
@@ -338,6 +362,7 @@ fun ProfilesScreen(
                     )
                 }
 
+                var addButtonBounds by remember { mutableStateOf(Rect.Zero) }
                 ProfilesCircleGlassButton(
                     iconRes = R.drawable.ic_baseline_add,
                     contentDescription = stringResource(R.string.create_profile),
@@ -345,10 +370,37 @@ fun ProfilesScreen(
                     backdrop = chromeBackdrop,
                     palette = chromePalette,
                     spec = headerButtonSpec,
-                    onClick = actions.onCreateClick,
+                    onVisualBoundsChanged = { addButtonBounds = it },
+                    onClick = {
+                        actions.onOpenCreateMenu()
+                        createMenuAnchor = addButtonBounds
+                    },
                 )
             }
         }
+
+        // 顶栏「+」/ 空态创建按钮的液态玻璃悬浮菜单（经由 Layer 3 渲染，压在底栏之上并实时折射背景）
+        CreateProfileMenuOverlay(
+            expanded = createMenuAnchor != null,
+            anchorBounds = createMenuAnchor,
+            externalProviders = externalProviders,
+            onDismiss = { createMenuAnchor = null },
+            onCreateFromFile = actions.onCreateFromFile,
+            onCreateFromUrl = actions.onCreateFromUrl,
+            onCreateFromQr = actions.onCreateFromQr,
+            onImportFromClipboard = actions.onImportFromClipboard,
+            onSelectExternalProvider = actions.onSelectExternalProvider,
+            onExternalProviderLongClick = actions.onExternalProviderLongClick,
+        )
+
+        // 单个配置卡片「⋯」按钮的液态玻璃悬浮操作菜单（经由 Layer 3 渲染，锚定到触发按钮并自动避让底部边缘）
+        ProfileItemMenuOverlay(
+            profile = activeMenuProfile,
+            isUpdating = activeMenuUpdating,
+            anchorBounds = activeItemMenu?.second,
+            onDismiss = { activeItemMenu = null },
+            actions = actions,
+        )
     }
 }
 
@@ -361,6 +413,7 @@ private fun ProfilesCircleGlassButton(
     palette: LiquidGlassPalette,
     spec: LiquidGlassSpec,
     onClick: () -> Unit,
+    onVisualBoundsChanged: ((Rect) -> Unit)? = null,
 ) {
     val colors = ClashLiquidTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
@@ -388,6 +441,18 @@ private fun ProfilesCircleGlassButton(
         Box(
             modifier = Modifier
                 .size(ProfilesHeaderButtonSize)
+                // 在按压缩放 graphicsLayer 之前采集根坐标系矩形，确保弹出菜单精准对齐未缩放的 36dp 圆球
+                .then(
+                    if (onVisualBoundsChanged != null) {
+                        Modifier.onGloballyPositioned { coords ->
+                            if (coords.isAttached) {
+                                onVisualBoundsChanged(coords.boundsInRoot())
+                            }
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale

@@ -34,6 +34,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
@@ -269,11 +270,31 @@ class LiquidDropletState(
         return (1f - abs(currentCenterX - slotCenter) / span).coerceIn(0f, 1f)
     }
 
-    private fun computeBeadWidth(slotWidth: Float): Float {
+    /**
+     * 计算聚珠态目标圆珠直径（约原聚珠尺寸的 0.5 倍），保证在各轨道高度下均呈轻巧正圆。
+     */
+    internal fun computeBeadDiameter(trackHeightPx: Float = this.trackHeightPx): Float {
         val restHeight = (trackHeightPx - density * restInsetVerticalDp * 2f)
-            .coerceAtLeast(density * 30f)
-        val idealBead = restHeight * 1.12f
-        return idealBead.coerceIn(density * 34f, (slotWidth * 0.62f).coerceAtLeast(density * 34f))
+            .coerceAtLeast(density * 24f)
+        return (restHeight * 0.56f).coerceAtLeast(density * 18f)
+    }
+
+    /**
+     * 计算当前帧水滴实际高度：静止态（`beadFactor = 0`）保持原胶囊高度不变，
+     * 聚珠态（`beadFactor = 1`）平滑收缩为直径约原来一半的圆珠高度，且始终在轨道内垂直居中。
+     */
+    internal fun computeCurrentHeightPx(trackHeightPx: Float): Float {
+        val restHeight = (trackHeightPx - density * restInsetVerticalDp * 2f).coerceAtLeast(2f)
+        val beadHeight = computeBeadDiameter(trackHeightPx).coerceAtMost(restHeight)
+        val maxHeight = (trackHeightPx - density * 4.0f).coerceAtLeast(2f)
+        return lerpFloat(restHeight, beadHeight, beadFactor.coerceIn(0f, 1f))
+            .coerceIn(2f, maxHeight)
+    }
+
+    private fun computeBeadWidth(slotWidth: Float): Float {
+        val idealBead = computeBeadDiameter()
+        val maxForSlot = (slotWidth * 0.48f).coerceAtLeast(density * 18f)
+        return idealBead.coerceAtMost(maxForSlot)
     }
 
     private fun startAnimationLoop() {
@@ -367,7 +388,7 @@ class LiquidDropletState(
             }
 
             MotionMode.Dragging -> {
-                val beadW = computeBeadWidth(targetWidth) * 1.06f
+                val beadW = computeBeadWidth(targetWidth)
                 val followLerp = (dt * 24f).coerceAtMost(1f)
                 val shapeLerp = (dt * 18f).coerceAtMost(1f)
                 currentCenterX += (targetCenterX - currentCenterX) * followLerp
@@ -504,14 +525,13 @@ fun LiquidDropletIndicator(
         val w = size.width
         val h = size.height
         val bead = state.beadFactor
-        val restInsetVertical = density * state.restInsetVerticalDp
-        val extraVertical = density * 2.6f * bead
+        val currentHeight = state.computeCurrentHeightPx(h)
 
         val halfWidth = state.currentWidth * 0.5f
         val left = (state.currentCenterX - halfWidth).coerceAtLeast(density * 2.5f)
         val right = (state.currentCenterX + halfWidth).coerceAtMost(w - density * 2.5f)
-        val top = (restInsetVertical - extraVertical).coerceAtLeast(density * 2.0f)
-        val bottom = (h - restInsetVertical + extraVertical).coerceAtMost(h - density * 2.0f)
+        val top = (h - currentHeight) * 0.5f
+        val bottom = top + currentHeight
 
         val pillWidth = (right - left).coerceAtLeast(2f)
         val pillHeight = (bottom - top).coerceAtLeast(2f)
@@ -633,10 +653,11 @@ fun LiquidDropletIndicator(
                         endY = bottom,
                     )
                 }
+                val meniscusWidth = min(density * 3.8f, pillHeight * 0.14f)
                 drawPath(
                     path = dropletPath,
                     brush = meniscusBrush,
-                    style = Stroke(width = density * 3.8f),
+                    style = Stroke(width = meniscusWidth, join = StrokeJoin.Round),
                 )
             }
 
@@ -731,7 +752,7 @@ fun LiquidDropletIndicator(
         drawPath(
             path = outerRimPath,
             brush = outerRimBrush,
-            style = Stroke(width = outerStrokeWidth),
+            style = Stroke(width = outerStrokeWidth, join = StrokeJoin.Round),
         )
     }
 }
@@ -755,14 +776,13 @@ internal fun LiquidDropletContactShadow(
         val w = size.width
         val h = size.height
         val bead = state.beadFactor
-        val restInsetVertical = density * state.restInsetVerticalDp
-        val extraVertical = density * 2.6f * bead
+        val currentHeight = state.computeCurrentHeightPx(h)
         val halfWidth = state.currentWidth * 0.5f
 
         val left = (state.currentCenterX - halfWidth).coerceAtLeast(density * 2.5f)
         val right = (state.currentCenterX + halfWidth).coerceAtMost(w - density * 2.5f)
-        val top = (restInsetVertical - extraVertical).coerceAtLeast(density * 2.0f)
-        val bottom = (h - restInsetVertical + extraVertical).coerceAtMost(h - density * 2.0f)
+        val top = (h - currentHeight) * 0.5f
+        val bottom = top + currentHeight
         val pillWidth = (right - left).coerceAtLeast(2f)
         val pillHeight = (bottom - top).coerceAtLeast(2f)
         val restRadius = min(pillHeight * 0.5f, density * state.maxCornerRadiusDp)
@@ -801,8 +821,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDropletContactS
     isClearHighlight: Boolean,
     primaryColor: Color,
 ) {
-    // 外层极轻柔环境悬浮影（保持通透玻璃质感，只给底部一点自然托起层次）
-    val outerOffsetY = density * (2.0f + 1.2f * bead)
+    // 外层极轻柔环境悬浮影（小圆珠态微缩投影偏移，贴合半尺寸圆珠比例不显松散）
+    val outerOffsetY = density * (2.0f - 0.3f * bead)
     buildLiquidDropletPath(
         outPath = shadowPath,
         left = left - density * 0.3f,
@@ -822,7 +842,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDropletContactS
     drawPath(path = shadowPath, color = outerColor)
 
     // 内层紧贴玻璃下缘的轻接触影，让全透明水滴在浅底上也有清晰浮起轮廓
-    val innerOffsetY = density * (1.1f + 0.8f * bead)
+    val innerOffsetY = density * (1.1f - 0.2f * bead)
     buildLiquidDropletPath(
         outPath = shadowPath,
         left = left + density * 0.7f,
@@ -1210,15 +1230,13 @@ private fun DropletBackdropLens(
                 if (!state.initialized || h <= 0f || widthPx <= 2f) {
                     return@layout layout(trackSize.width, trackSize.height) {}
                 }
-                val bead = state.beadFactor
-                val restInsetVertical = density * state.restInsetVerticalDp
-                val extraVertical = density * 2.6f * bead
+                val currentHeight = state.computeCurrentHeightPx(h)
                 val halfWidth = widthPx * 0.5f
 
                 val left = (state.currentCenterX - halfWidth).coerceAtLeast(density * 2.5f)
                 val right = (state.currentCenterX + halfWidth).coerceAtMost(w - density * 2.5f)
-                val top = (restInsetVertical - extraVertical).coerceAtLeast(density * 2.0f)
-                val bottom = (h - restInsetVertical + extraVertical).coerceAtMost(h - density * 2.0f)
+                val top = (h - currentHeight) * 0.5f
+                val bottom = top + currentHeight
 
                 val pillW = (right - left).coerceAtLeast(2f).roundToInt()
                 val pillH = (bottom - top).coerceAtLeast(2f).roundToInt()
@@ -1231,25 +1249,27 @@ private fun DropletBackdropLens(
                 backdrop = backdrop,
                 shape = {
                     val bead = state.beadFactor
-                    val restInsetVertical = density * state.restInsetVerticalDp
-                    val extraVertical = density * 2.6f * bead
-                    val top = (restInsetVertical - extraVertical).coerceAtLeast(density * 2.0f)
-                    val bottom = (h - restInsetVertical + extraVertical).coerceAtMost(h - density * 2.0f)
                     val pillW = state.currentWidth.coerceAtLeast(2f)
-                    val pillH = (bottom - top).coerceAtLeast(2f)
+                    val pillH = state.computeCurrentHeightPx(h)
                     val restRadius = min(pillH * 0.5f, density * state.maxCornerRadiusDp)
                     val beadRadius = min(pillW, pillH) * 0.5f
                     val cornerRadiusPx = lerpFloat(restRadius, beadRadius, bead)
                     ContinuousRoundedCornerShape(cornerRadiusPx)
                 },
                 effects = {
-                    // 纯清澈零模糊光学水滴透镜：静止时按胶囊高度约束折射边宽以保持中心字迹 1:1 锐利，边缘与滑动聚珠时呈现真实折射与彩虹色散
+                    // 按实时最短边按比例约束 AGSL 折射边宽与折射量，防止约 20-29dp 小圆珠触发超过半径的折射畸变
                     val bead = state.beadFactor
-                    val pillH = size.height.coerceAtLeast(2f)
-                    val restRefractionPx = min(9f * density, pillH * 0.27f)
+                    val minSide = min(size.width, size.height).coerceAtLeast(2f)
+                    val restRefractionH = min(9f * density, minSide * 0.27f)
+                    val beadRefractionH = min(9f * density, minSide * 0.38f)
+                    val refractionH = lerpFloat(restRefractionH, beadRefractionH, bead)
+                        .coerceAtMost(minSide * 0.42f)
+                    val restAmount = 18f * density
+                    val beadAmount = min(22f * density, minSide * 0.78f)
+                    val refractionAmt = lerpFloat(restAmount, beadAmount, bead)
                     lens(
-                        refractionHeight = restRefractionPx + (7f * density) * bead,
-                        refractionAmount = (18f + 18f * bead) * density,
+                        refractionHeight = refractionH,
+                        refractionAmount = refractionAmt,
                         depthEffect = true,
                         chromaticAberration = true,
                     )
@@ -1292,7 +1312,9 @@ internal fun evaluateCubicBezierY(x: Float, x1: Float, y1: Float, x2: Float, y2:
 }
 
 /**
- * 忠实移植自 `LiquidGlassIndicatorView.buildLiquidDropletPath` 的 6 段三次贝塞尔有机液滴轮廓。
+ * 6 段三次贝塞尔有机液滴轮廓（严格 G1 水平切线连续，消除聚珠成圆时 12/6 点钟方向尖刺）：
+ * - 移除此前破坏切线连续性的顶/底 `topBottomArch` 竖向拱起，保证顶/底段与左右圆弧严格水平相切，并与 AGSL 透镜轮廓 1:1 对齐；
+ * - 聚珠接近正圆（顶/底水平跨度 `flatSpan <= 0.5f`）时衰减尾部捏合并跳过零长度顶/底段，退化为严格光滑的 4 段圆弧正圆。
  */
 private fun buildLiquidDropletPath(
     outPath: Path,
@@ -1314,11 +1336,24 @@ private fun buildLiquidDropletPath(
     val kappa = 0.5522848f
     val k = r * kappa
 
+    val rawTopLeftX = left + r
+    val rawTopRightX = right - r
+    val flatSpan = (rawTopRightX - rawTopLeftX).coerceAtLeast(0f)
+    val hasFlatSpan = flatSpan > 0.5f
+    val topMidX = (rawTopLeftX + rawTopRightX) * 0.5f
+    val topLeftX = if (hasFlatSpan) rawTopLeftX else topMidX
+    val topRightX = if (hasFlatSpan) rawTopRightX else topMidX
+
     val absBias = abs(velocityBias).coerceIn(0f, 1f)
     val movingRight = velocityBias >= 0f
-    val tailPinchY = height * 0.10f * absBias * bead
+    // 平直段趋近 0（圆珠态）时同步衰减尾部捏合，避免 12/6 点钟方向跨零水平距离出现台阶折角
+    val flatSpanFactor = if (hasFlatSpan) {
+        (flatSpan / (height * 0.35f)).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val tailPinchY = height * 0.10f * absBias * bead * flatSpanFactor
     val frontBulgeX = min(width * 0.06f, density * 3.0f) * absBias * bead
-    val topBottomArch = height * 0.055f * bead
 
     val leftApexX = if (movingRight) left else left - frontBulgeX
     val rightApexX = if (movingRight) right + frontBulgeX else right
@@ -1328,20 +1363,19 @@ private fun buildLiquidDropletPath(
     val rightTopY = top + if (!movingRight) tailPinchY else 0f
     val rightBottomY = bottom - if (!movingRight) tailPinchY else 0f
 
-    val topLeftX = left + r
-    val topRightX = right - r
-    val topMidX = (topLeftX + topRightX) * 0.5f
-
     outPath.moveTo(topLeftX, leftTopY)
 
-    outPath.cubicTo(
-        lerpFloat(topLeftX, topMidX, 0.55f),
-        leftTopY - topBottomArch,
-        lerpFloat(topRightX, topMidX, 0.55f),
-        rightTopY - topBottomArch,
-        topRightX,
-        rightTopY,
-    )
+    // 顶部过渡段：控制点 y 与端点齐平，保证与左右圆弧严格 G1 水平相切
+    if (hasFlatSpan) {
+        outPath.cubicTo(
+            lerpFloat(topLeftX, topMidX, 0.55f),
+            leftTopY,
+            lerpFloat(topRightX, topMidX, 0.55f),
+            rightTopY,
+            topRightX,
+            rightTopY,
+        )
+    }
 
     outPath.cubicTo(
         topRightX + k,
@@ -1361,14 +1395,17 @@ private fun buildLiquidDropletPath(
         rightBottomY,
     )
 
-    outPath.cubicTo(
-        lerpFloat(topRightX, topMidX, 0.55f),
-        rightBottomY + topBottomArch,
-        lerpFloat(topLeftX, topMidX, 0.55f),
-        leftBottomY + topBottomArch,
-        topLeftX,
-        leftBottomY,
-    )
+    // 底部过渡段：控制点 y 与端点齐平，保证与左右圆弧严格 G1 水平相切
+    if (hasFlatSpan) {
+        outPath.cubicTo(
+            lerpFloat(topRightX, topMidX, 0.55f),
+            rightBottomY,
+            lerpFloat(topLeftX, topMidX, 0.55f),
+            leftBottomY,
+            topLeftX,
+            leftBottomY,
+        )
+    }
 
     outPath.cubicTo(
         topLeftX - k,

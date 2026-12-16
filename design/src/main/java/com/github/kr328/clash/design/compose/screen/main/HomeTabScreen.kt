@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -233,6 +235,7 @@ private fun HomeHeroStatusCard(
     val colors = ClashLiquidTheme.colors
     val isNight = LocalIsNight.current
     val isClearHighlight = ClashLiquidTheme.isClearGlassHighlight
+    val density = LocalDensity.current
 
     val isTransitioning = transitionState != ClashTransitionState.Idle
     val showJewelStyle = clashRunning || transitionState == ClashTransitionState.Starting
@@ -248,6 +251,23 @@ private fun HomeHeroStatusCard(
     val runningPillBorder = runningAccent.copy(alpha = if (isNight) 0.45f else 0.36f)
     val runningPillText = if (isNight) Color(0xFF6EE7B7) else Color(0xFF047857)
 
+    // 统一 5 种状态（已停止/启动中/运行中/停止中/无配置）的卡片内容高度：
+    // 运行态包含 3 行（状态胶囊 + 总转发流量 + 实时上下行明细），其余状态为 2 行；
+    // 按当前系统字体缩放实时换算 3 行满载高度并固定内层 Row 高度，确保启停切换零高度跳动且大字体不裁切。
+    val statusRowHeight = with(density) {
+        maxOf(22.dp, 16.sp.toDp() + 4.dp, 18.sp.toDp())
+    }
+    val heroContentHeight = with(density) {
+        val primaryLineHeight = 28.sp.toDp()
+        val detailLineHeight = 16.sp.toDp()
+        // 状态行 + 4dp 间距 + 主标题行 + 2dp 间距 + 上下行明细行 + 2dp 字体渲染安全余量，同时不低于右侧 48dp 图标徽章
+        maxOf(
+            48.dp,
+            statusRowHeight + 4.dp + primaryLineHeight + 2.dp + detailLineHeight + 2.dp,
+        )
+    }
+    val heroCardPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp)
+
     val effectiveOnClick: () -> Unit = when {
         isTransitioning -> ({})
         !clashRunning && !hasAvailableProfile -> onSelectProfile
@@ -256,7 +276,9 @@ private fun HomeHeroStatusCard(
 
     val cardContent: @Composable () -> Unit = {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(heroContentHeight),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -267,12 +289,14 @@ private fun HomeHeroStatusCard(
                             showHalo = true,
                             label = stringResource(R.string.clash_starting),
                             labelColor = if (showJewelStyle) runningSubtitleColor else colors.textSecondary,
+                            modifier = Modifier.height(statusRowHeight),
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = stringResource(R.string.clash_starting_hint),
                             color = if (showJewelStyle) runningTitleColor else colors.textPrimary,
                             fontSize = 20.sp,
+                            lineHeight = 28.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -285,12 +309,14 @@ private fun HomeHeroStatusCard(
                             showHalo = true,
                             label = stringResource(R.string.clash_stopping),
                             labelColor = if (showJewelStyle) runningSubtitleColor else colors.textSecondary,
+                            modifier = Modifier.height(statusRowHeight),
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = stringResource(R.string.clash_stopping_hint),
                             color = if (showJewelStyle) runningTitleColor else colors.textPrimary,
                             fontSize = 20.sp,
+                            lineHeight = 28.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -299,6 +325,7 @@ private fun HomeHeroStatusCard(
 
                     clashRunning -> {
                         Row(
+                            modifier = Modifier.height(statusRowHeight),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Row(
@@ -306,7 +333,7 @@ private fun HomeHeroStatusCard(
                                     .clip(ContinuousCapsuleShape)
                                     .background(runningPillBg)
                                     .border(0.75.dp, runningPillBorder, ContinuousCapsuleShape)
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 HeroStatusGlowDot(
@@ -318,8 +345,10 @@ private fun HomeHeroStatusCard(
                                     text = stringResource(R.string.running),
                                     color = runningPillText,
                                     fontSize = 11.5.sp,
+                                    lineHeight = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                             Spacer(modifier = Modifier.width(8.dp))
@@ -327,11 +356,12 @@ private fun HomeHeroStatusCard(
                                 text = stringResource(R.string.tap_to_stop),
                                 color = runningSubtitleColor,
                                 fontSize = 12.sp,
+                                lineHeight = 16.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         // 仅在最小子组件中订阅 1Hz 流量流，并启用等宽数字（tnum）防抖动
                         HeroLiveTrafficFocal(
                             trafficFlow = trafficFlow,
@@ -347,13 +377,15 @@ private fun HomeHeroStatusCard(
                             showHalo = false,
                             label = "${stringResource(R.string.stopped)} · ${stringResource(R.string.no_profile_selected)}",
                             labelColor = colors.textSecondary,
+                            modifier = Modifier.height(statusRowHeight),
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = stringResource(R.string.tap_to_select_profile),
                                 color = colors.textPrimary,
                                 fontSize = 19.sp,
+                                lineHeight = 28.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -375,12 +407,14 @@ private fun HomeHeroStatusCard(
                             showHalo = false,
                             label = stringResource(R.string.stopped),
                             labelColor = colors.textSecondary,
+                            modifier = Modifier.height(statusRowHeight),
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = stringResource(R.string.tap_to_start),
                             color = colors.textPrimary,
                             fontSize = 21.sp,
+                            lineHeight = 28.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -457,7 +491,7 @@ private fun HomeHeroStatusCard(
             startColor = colors.heroStart,
             endColor = colors.heroEnd,
             shape = ContinuousRoundedCornerShape(26.dp),
-            contentPadding = PaddingValues(20.dp),
+            contentPadding = heroCardPadding,
             enabled = !isTransitioning,
             onClick = effectiveOnClick,
         ) {
@@ -467,7 +501,7 @@ private fun HomeHeroStatusCard(
         LiquidGlassCard(
             modifier = Modifier.fillMaxWidth(),
             shape = ContinuousRoundedCornerShape(26.dp),
-            contentPadding = PaddingValues(20.dp),
+            contentPadding = heroCardPadding,
             enabled = !isTransitioning,
             onClick = effectiveOnClick,
         ) {
@@ -479,7 +513,7 @@ private fun HomeHeroStatusCard(
 /**
  * 独立订阅 1Hz 流量状态流的焦点数字区域：
  * - 与主壳和其他卡片完全隔离重组范围；
- * - 启用 OpenType 等宽数字（`tnum`）防止数值每秒变化时横向跳动。
+ * - 继承 `LocalTextStyle` 并显式锁定行高，保证中英文及等宽数字（`tnum`）与非运行态排版高度严格一致。
  */
 @Composable
 private fun HeroLiveTrafficFocal(
@@ -494,12 +528,15 @@ private fun HeroLiveTrafficFocal(
         null
     }
     val totalText = snapshot?.totalText ?: fallbackForwardedText
+    val baseTextStyle = LocalTextStyle.current
 
     Text(
         text = stringResource(R.string.format_traffic_forwarded, totalText),
         color = titleColor,
-        style = TextStyle(
+        style = baseTextStyle.copy(
             fontSize = 21.sp,
+            lineHeight = 28.sp,
+            letterSpacing = 0.sp,
             fontWeight = FontWeight.Bold,
             fontFeatureSettings = "tnum",
         ),
@@ -507,12 +544,14 @@ private fun HeroLiveTrafficFocal(
         overflow = TextOverflow.Ellipsis,
     )
     if (snapshot != null) {
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = "↑ ${snapshot.uploadText}  ·  ↓ ${snapshot.downloadText}",
             color = subtitleColor,
-            style = TextStyle(
+            style = baseTextStyle.copy(
                 fontSize = 12.sp,
+                lineHeight = 16.sp,
+                letterSpacing = 0.sp,
                 fontWeight = FontWeight.Medium,
                 fontFeatureSettings = "tnum",
             ),
@@ -528,14 +567,19 @@ private fun HeroStatusDotRow(
     showHalo: Boolean,
     label: String,
     labelColor: Color,
+    modifier: Modifier = Modifier,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         HeroStatusGlowDot(color = dotColor, showHalo = showHalo)
         Spacer(modifier = Modifier.width(6.dp))
         Text(
             text = label,
             color = labelColor,
             fontSize = 13.sp,
+            lineHeight = 18.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

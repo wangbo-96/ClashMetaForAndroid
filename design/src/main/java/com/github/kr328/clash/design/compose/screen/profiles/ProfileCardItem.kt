@@ -26,13 +26,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -41,6 +44,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -90,7 +95,7 @@ fun ProfileCardItem(
     profile: ProfileCardUiModel,
     currentTimeMillis: Long,
     onClick: () -> Unit,
-    onMenuClick: () -> Unit,
+    onMenuClick: (Rect) -> Unit,
     modifier: Modifier = Modifier,
     isUpdating: Boolean = false,
 ) {
@@ -762,7 +767,7 @@ private fun ProfileActivePill() {
 private fun ProfileCardMenuButton(
     active: Boolean,
     useGlassVisual: Boolean,
-    onClick: () -> Unit,
+    onClick: (Rect) -> Unit,
 ) {
     val colors = ClashLiquidTheme.colors
     val isNight = LocalIsNight.current
@@ -774,6 +779,7 @@ private fun ProfileCardMenuButton(
         animationSpec = spring(dampingRatio = 0.68f, stiffness = 580f),
         label = "profile_menu_btn_scale",
     )
+    var visualButtonBounds by remember { mutableStateOf(Rect.Zero) }
 
     val iconTint = if (isNight) {
         lerp(colors.textSecondary, colors.textPrimary, 0.42f)
@@ -790,13 +796,19 @@ private fun ProfileCardMenuButton(
                 role = Role.Button,
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onClick,
+                onClick = { onClick(visualButtonBounds) },
             ),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
                 .size(32.dp)
+                // 在按压缩放 graphicsLayer 之前采集根坐标系矩形，确保弹出菜单精准对齐未缩放的 32dp 圆球
+                .onGloballyPositioned { coords ->
+                    if (coords.isAttached) {
+                        visualButtonBounds = coords.boundsInRoot()
+                    }
+                }
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale

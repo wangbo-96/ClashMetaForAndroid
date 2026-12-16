@@ -189,32 +189,45 @@ class NewProfileViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun buildExternalAppDetailIntent(provider: ProfileProvider.External): Intent? {
-        val pkg = provider.intent.component?.packageName ?: return null
-        val data = Uri.fromParts("package", pkg, null)
-        return Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(data)
+        return buildExternalProviderDetailIntent(provider)
     }
 
     private suspend fun queryProfileProviders(): List<ProfileProvider> {
-        return withContext(Dispatchers.IO) {
-            val pm = appContext.packageManager
-            val externalProviders = pm.queryIntentActivities(
-                Intent(Intents.ACTION_PROVIDE_URL),
-                0,
-            ).map { info ->
-                val activity = info.activityInfo
-                val name = activity.applicationInfo.loadLabel(pm)
-                val summary = activity.loadLabel(pm)
-                val icon = activity.loadIcon(pm)
-                val intent = Intent(Intents.ACTION_PROVIDE_URL)
-                    .setComponent(ComponentName(activity.packageName, activity.name))
-                ProfileProvider.External(name.toString(), summary.toString(), icon, intent)
-            }
+        val externalProviders = queryExternalProfileProviders(appContext)
+        return listOf(
+            ProfileProvider.File(appContext),
+            ProfileProvider.Url(appContext),
+            ProfileProvider.QR(appContext),
+        ) + externalProviders
+    }
+}
 
-            listOf(
-                ProfileProvider.File(appContext),
-                ProfileProvider.Url(appContext),
-                ProfileProvider.QR(appContext),
-            ) + externalProviders
+/**
+ * 构造外部配置提供方在系统设置中的应用详情跳转 Intent。
+ */
+fun buildExternalProviderDetailIntent(provider: ProfileProvider.External): Intent? {
+    val pkg = provider.intent.component?.packageName ?: return null
+    val data = Uri.fromParts("package", pkg, null)
+    return Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(data)
+}
+
+/**
+ * 在 IO 线程查询支持 `Intents.ACTION_PROVIDE_URL` 的外部配置提供方列表（供主壳配置菜单与独立新建页共享）。
+ */
+suspend fun queryExternalProfileProviders(context: Context): List<ProfileProvider.External> {
+    return withContext(Dispatchers.IO) {
+        val pm = context.packageManager
+        pm.queryIntentActivities(
+            Intent(Intents.ACTION_PROVIDE_URL),
+            0,
+        ).map { info ->
+            val activity = info.activityInfo
+            val name = activity.applicationInfo.loadLabel(pm)
+            val summary = activity.loadLabel(pm)
+            val icon = activity.loadIcon(pm)
+            val intent = Intent(Intents.ACTION_PROVIDE_URL)
+                .setComponent(ComponentName(activity.packageName, activity.name))
+            ProfileProvider.External(name.toString(), summary.toString(), icon, intent)
         }
     }
 }

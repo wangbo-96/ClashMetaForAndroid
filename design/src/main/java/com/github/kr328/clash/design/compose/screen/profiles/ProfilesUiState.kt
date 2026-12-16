@@ -3,6 +3,7 @@ package com.github.kr328.clash.design.compose.screen.profiles
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import com.github.kr328.clash.design.R
+import com.github.kr328.clash.design.model.ProfileProvider
 import com.github.kr328.clash.design.util.elapsedIntervalString
 import com.github.kr328.clash.design.util.format
 import com.github.kr328.clash.service.model.Profile
@@ -73,6 +74,13 @@ data class ProfilesScreenActions(
     val onBackClick: () -> Unit = {},
     val onUpdateAllClick: () -> Unit = {},
     val onCreateClick: () -> Unit = {},
+    val onOpenCreateMenu: () -> Unit = {},
+    val onCreateFromFile: () -> Unit = {},
+    val onCreateFromUrl: () -> Unit = {},
+    val onCreateFromQr: () -> Unit = {},
+    val onImportFromClipboard: () -> Unit = {},
+    val onSelectExternalProvider: (ProfileProvider.External) -> Unit = {},
+    val onExternalProviderLongClick: (ProfileProvider.External) -> Unit = {},
     val onProfileClick: (ProfileCardUiModel) -> Unit = {},
     val onUpdateProfile: (ProfileCardUiModel) -> Unit = {},
     val onEditProfile: (ProfileCardUiModel) -> Unit = {},

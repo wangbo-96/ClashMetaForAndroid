@@ -5,197 +5,391 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
+import android.os.SystemClock
+import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
 import com.github.kr328.clash.design.R
-import com.github.kr328.clash.design.compose.components.LiquidBadgeShape
-import com.github.kr328.clash.design.compose.components.LiquidBadgeTone
+import com.github.kr328.clash.design.compose.components.LiquidAnchoredMenuDivider
+import com.github.kr328.clash.design.compose.components.LiquidAnchoredMenuHeader
+import com.github.kr328.clash.design.compose.components.LiquidAnchoredMenuItem
+import com.github.kr328.clash.design.compose.components.LiquidAnchoredMenuOverlay
 import com.github.kr328.clash.design.compose.components.LiquidCapsuleButton
-import com.github.kr328.clash.design.compose.components.LiquidIconBadge
-import com.github.kr328.clash.design.compose.components.LiquidModalHostState
 import com.github.kr328.clash.design.compose.components.LocalLiquidToastHostState
-import com.github.kr328.clash.design.compose.glass.GlassRenderTier
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
-import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
-import com.github.kr328.clash.design.compose.theme.LocalIsNight
+import com.github.kr328.clash.design.model.ProfileProvider
 import com.github.kr328.clash.service.model.Profile
-import com.kyant.backdrop.Backdrop
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.WriterException
 import com.google.zxing.qrcode.QRCodeWriter
+import com.kyant.backdrop.Backdrop
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-private val ActionRowShape = ContinuousRoundedCornerShape(14.dp)
+private const val CreateQrDebounceMs = 800L
+private val ExternalProviderIconShape = ContinuousRoundedCornerShape(4.dp)
 private val QrModalShape = ContinuousRoundedCornerShape(28.dp)
 private val QrCardShape = ContinuousRoundedCornerShape(16.dp)
 
 /**
- * 通过全局树内 [LiquidModalHostState] 弹出配置项操作底部抽屉（Layer 3，实时折射页面 Backdrop）：
- * 支持更新、编辑、复制配置、复制订阅链接（URL/外部配置）、二维码分享与红色危险删除操作。
+ * 配置页「+」号新建配置液态玻璃悬浮菜单（经由 Layer 3 [LiquidAnchoredMenuOverlay] 弹出）：
+ * - 收拢原 `NewProfileScreen` 的全部导入入口：文件、URL、扫码（含 800ms 防连点节流）、剪贴板与外部提供方；
+ * - 外部提供方沿用单击启动导入、长按进入系统应用详情的完整交互。
  */
-internal fun showProfileActionSheet(
-    modalHostState: LiquidModalHostState,
-    context: Context,
-    profile: ProfileCardUiModel,
-    actions: ProfilesScreenActions,
+@Composable
+internal fun CreateProfileMenuOverlay(
+    expanded: Boolean,
+    anchorBounds: Rect?,
+    externalProviders: List<ProfileProvider.External>,
+    onDismiss: () -> Unit,
+    onCreateFromFile: () -> Unit,
+    onCreateFromUrl: () -> Unit,
+    onCreateFromQr: () -> Unit,
+    onImportFromClipboard: () -> Unit,
+    onSelectExternalProvider: (ProfileProvider.External) -> Unit,
+    onExternalProviderLongClick: (ProfileProvider.External) -> Unit,
 ) {
-    val subtitle = formatProfileSheetSubtitle(context, profile)
-    modalHostState.showBottomSheet(
-        title = profile.name,
-        subtitle = subtitle,
-        cancellable = true,
+    // 扫码节流时间戳与外部应用图标缓存保留在菜单宿主之外，避免重复打开菜单时重新解码或连点拉起多个相机页
+    var lastQrLaunchElapsedMs by remember { mutableLongStateOf(0L) }
+    val externalIconCache = remember { LruCache<String, ImageBitmap>(24) }
+
+    LiquidAnchoredMenuOverlay(
+        expanded = expanded,
+        anchorBounds = anchorBounds,
+        onDismiss = onDismiss,
     ) { dismiss ->
-        ProfileActionSheetBody(
-            profile = profile,
-            actions = actions,
-            onDismiss = dismiss,
+        LiquidAnchoredMenuHeader(title = stringResource(R.string.create_profile))
+
+        LiquidAnchoredMenuItem(
+            text = stringResource(R.string.import_from_file),
+            leadingIcon = { tint ->
+                Icon(
+                    painter = painterResource(R.drawable.ic_baseline_attach_file),
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+            onClick = {
+                dismiss()
+                onCreateFromFile()
+            },
+        )
+
+        LiquidAnchoredMenuItem(
+            text = stringResource(R.string.import_from_url),
+            leadingIcon = { tint ->
+                Icon(
+                    painter = painterResource(R.drawable.ic_baseline_cloud_download),
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+            onClick = {
+                dismiss()
+                onCreateFromUrl()
+            },
+        )
+
+        LiquidAnchoredMenuItem(
+            text = stringResource(R.string.import_from_qr),
+            leadingIcon = { tint ->
+                Icon(
+                    painter = painterResource(R.drawable.baseline_qr_code_scanner),
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+            onClick = {
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastQrLaunchElapsedMs < CreateQrDebounceMs) return@LiquidAnchoredMenuItem
+                lastQrLaunchElapsedMs = now
+                dismiss()
+                onCreateFromQr()
+            },
+        )
+
+        LiquidAnchoredMenuItem(
+            text = stringResource(R.string.import_from_clipboard),
+            leadingIcon = { tint ->
+                Icon(
+                    imageVector = Icons.Rounded.ContentPaste,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+            onClick = {
+                dismiss()
+                onImportFromClipboard()
+            },
+        )
+
+        if (externalProviders.isNotEmpty()) {
+            LiquidAnchoredMenuDivider()
+            LiquidAnchoredMenuHeader(title = stringResource(R.string.external))
+
+            for (provider in externalProviders) {
+                LiquidAnchoredMenuItem(
+                    text = provider.name,
+                    leadingIcon = { tint ->
+                        ExternalProviderMenuIcon(
+                            provider = provider,
+                            iconCache = externalIconCache,
+                            fallbackTint = tint,
+                        )
+                    },
+                    onClick = {
+                        dismiss()
+                        onSelectExternalProvider(provider)
+                    },
+                    onLongClick = {
+                        dismiss()
+                        onExternalProviderLongClick(provider)
+                    },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 异步解码外部提供方应用图标为 18dp 紧凑图标，解码期间或失败时回落为扩展图标，不阻塞主线程。
+ */
+@Composable
+private fun ExternalProviderMenuIcon(
+    provider: ProfileProvider.External,
+    iconCache: LruCache<String, ImageBitmap>,
+    fallbackTint: Color,
+) {
+    val drawable = provider.icon
+    if (drawable == null) {
+        Icon(
+            painter = painterResource(R.drawable.ic_baseline_extension),
+            contentDescription = null,
+            tint = fallbackTint,
+            modifier = Modifier.size(18.dp),
+        )
+        return
+    }
+
+    val density = LocalDensity.current
+    val iconSizePx = remember(density) {
+        with(density) { 18.dp.roundToPx().coerceIn(32, 128) }
+    }
+    val cacheKey = remember(provider, iconSizePx) {
+        val base = provider.intent.component?.flattenToShortString()
+            ?: "${provider.name}|${provider.summary}"
+        "$base@$iconSizePx"
+    }
+    val cachedBitmap = remember(cacheKey, iconCache) { iconCache.get(cacheKey) }
+    val decodedBitmap by produceState<ImageBitmap?>(
+        initialValue = cachedBitmap,
+        key1 = cacheKey,
+        key2 = drawable,
+    ) {
+        val hit = iconCache.get(cacheKey)
+        if (hit != null) {
+            value = hit
+            return@produceState
+        }
+        val decoded = withContext(Dispatchers.Default) {
+            iconCache.get(cacheKey) ?: runCatching {
+                val safeDrawable = drawable.constantState?.newDrawable()?.mutate() ?: drawable
+                safeDrawable
+                    .toBitmap(width = iconSizePx, height = iconSizePx, config = Bitmap.Config.ARGB_8888)
+                    .asImageBitmap()
+            }.getOrNull()?.also { bmp ->
+                iconCache.put(cacheKey, bmp)
+            }
+        }
+        value = decoded
+    }
+
+    val bitmap = decodedBitmap
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(18.dp)
+                .clip(ExternalProviderIconShape),
+        )
+    } else {
+        Icon(
+            painter = painterResource(R.drawable.ic_baseline_extension),
+            contentDescription = null,
+            tint = fallbackTint,
+            modifier = Modifier.size(18.dp),
         )
     }
 }
 
+/**
+ * 单个配置卡片「⋯」按钮的液态玻璃悬浮操作菜单（锚定到触发按钮，底部卡片自动向上翻转）：
+ * - 按原有条件保留全部操作：更新（更新中置灰禁点）、编辑、复制、复制订阅链接、二维码分享与删除；
+ * - 所有操作均先关闭悬浮菜单再触发后续动作，避免与删除二次确认框或二维码分享弹窗在 Layer 3 叠层。
+ */
 @Composable
-private fun ProfileActionSheetBody(
-    profile: ProfileCardUiModel,
-    actions: ProfilesScreenActions,
+internal fun ProfileItemMenuOverlay(
+    profile: ProfileCardUiModel?,
+    isUpdating: Boolean,
+    anchorBounds: Rect?,
     onDismiss: () -> Unit,
+    actions: ProfilesScreenActions,
 ) {
-    val colors = ClashLiquidTheme.colors
     val context = LocalContext.current
     val toastHostState = LocalLiquidToastHostState.current
-    val isNight = LocalIsNight.current
-    val glassTier = LocalGlassRenderTier.current
-    val canCopySubscriptionUrl = (profile.type == Profile.Type.Url || profile.type == Profile.Type.External) &&
-        profile.source.isNotBlank()
 
-    val dividerColor = when {
-        glassTier == GlassRenderTier.Off -> colors.cardBorder
-        isNight -> Color.White.copy(alpha = 30f / 255f)
-        else -> Color.Black.copy(alpha = 24f / 255f)
+    // 缓存最后一次非空配置，确保菜单关闭时的 150ms 退场淡出动画内容不突然消失
+    var lastRenderedProfile by remember { mutableStateOf<ProfileCardUiModel?>(null) }
+    var lastRenderedUpdating by remember { mutableStateOf(false) }
+    if (profile != null) {
+        lastRenderedProfile = profile
+        lastRenderedUpdating = isUpdating
     }
-    val dangerColor = if (isNight) Color(0xFFF87171) else colors.error
 
-    HorizontalDivider(
-        thickness = 1.dp,
-        color = dividerColor,
-    )
+    LiquidAnchoredMenuOverlay(
+        expanded = profile != null,
+        anchorBounds = anchorBounds,
+        onDismiss = onDismiss,
+    ) { dismiss ->
+        val target = profile ?: lastRenderedProfile ?: return@LiquidAnchoredMenuOverlay
+        val updating = if (profile != null) isUpdating else lastRenderedUpdating
+        val subtitle = remember(context, target) { formatProfileSheetSubtitle(context, target) }
+        val canCopySubscriptionUrl =
+            (target.type == Profile.Type.Url || target.type == Profile.Type.External) &&
+                target.source.isNotBlank()
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(top = 6.dp, bottom = 4.dp),
-    ) {
-        if (profile.canUpdate) {
-            ProfileActionRow(
-                iconRes = R.drawable.ic_baseline_update,
-                label = stringResource(R.string.update),
-                danger = false,
-                dangerColor = dangerColor,
-                onClick = {
-                    onDismiss()
-                    actions.onUpdateProfile(profile)
+        LiquidAnchoredMenuHeader(
+            title = target.name,
+            subtitle = subtitle,
+        )
+        LiquidAnchoredMenuDivider()
+
+        if (target.canUpdate) {
+            LiquidAnchoredMenuItem(
+                text = stringResource(if (updating) R.string.profile_updating else R.string.update),
+                enabled = !updating,
+                leadingIcon = { tint ->
+                    Icon(
+                        painter = painterResource(R.drawable.ic_baseline_update),
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(18.dp),
+                    )
                 },
-            )
-            HorizontalDivider(
-                thickness = 1.dp,
-                color = dividerColor,
-                modifier = Modifier.padding(start = 52.dp, end = 4.dp),
+                onClick = {
+                    dismiss()
+                    actions.onUpdateProfile(target)
+                },
             )
         }
 
-        ProfileActionRow(
-            iconRes = R.drawable.ic_baseline_edit,
-            label = stringResource(R.string.edit),
-            danger = false,
-            dangerColor = dangerColor,
+        LiquidAnchoredMenuItem(
+            text = stringResource(R.string.edit),
+            leadingIcon = { tint ->
+                Icon(
+                    painter = painterResource(R.drawable.ic_baseline_edit),
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
             onClick = {
-                onDismiss()
-                actions.onEditProfile(profile)
+                dismiss()
+                actions.onEditProfile(target)
             },
         )
 
-        if (profile.canDuplicate) {
-            HorizontalDivider(
-                thickness = 1.dp,
-                color = dividerColor,
-                modifier = Modifier.padding(start = 52.dp, end = 4.dp),
-            )
-            ProfileActionRow(
-                iconRes = R.drawable.ic_baseline_content_copy,
-                label = stringResource(R.string.duplicate),
-                danger = false,
-                dangerColor = dangerColor,
+        if (target.canDuplicate) {
+            LiquidAnchoredMenuItem(
+                text = stringResource(R.string.duplicate),
+                leadingIcon = { tint ->
+                    Icon(
+                        painter = painterResource(R.drawable.ic_baseline_content_copy),
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
                 onClick = {
-                    onDismiss()
-                    actions.onDuplicateProfile(profile)
+                    dismiss()
+                    actions.onDuplicateProfile(target)
                 },
             )
         }
 
         if (canCopySubscriptionUrl) {
-            HorizontalDivider(
-                thickness = 1.dp,
-                color = dividerColor,
-                modifier = Modifier.padding(start = 52.dp, end = 4.dp),
-            )
-            ProfileActionRow(
-                iconVector = Icons.Rounded.Link,
-                label = stringResource(R.string.copy_subscription_url),
-                danger = false,
-                dangerColor = dangerColor,
+            LiquidAnchoredMenuItem(
+                text = stringResource(R.string.copy_subscription_url),
+                leadingIcon = { tint ->
+                    Icon(
+                        imageVector = Icons.Rounded.Link,
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
                 onClick = {
-                    onDismiss()
+                    dismiss()
                     val copied = runCatching {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        clipboard?.setPrimaryClip(ClipData.newPlainText(profile.name, profile.source))
+                        clipboard?.setPrimaryClip(ClipData.newPlainText(target.name, target.source))
                         clipboard != null
                     }.getOrDefault(false)
                     if (copied) {
@@ -205,114 +399,41 @@ private fun ProfileActionSheetBody(
             )
         }
 
-        if (profile.canShareQrCode) {
-            HorizontalDivider(
-                thickness = 1.dp,
-                color = dividerColor,
-                modifier = Modifier.padding(start = 52.dp, end = 4.dp),
-            )
-            ProfileActionRow(
-                iconRes = R.drawable.baseline_qr_code_scanner,
-                label = stringResource(R.string.share_qr_code),
-                danger = false,
-                dangerColor = dangerColor,
+        if (target.canShareQrCode) {
+            LiquidAnchoredMenuItem(
+                text = stringResource(R.string.share_qr_code),
+                leadingIcon = { tint ->
+                    Icon(
+                        painter = painterResource(R.drawable.baseline_qr_code_scanner),
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
                 onClick = {
-                    onDismiss()
-                    actions.onShareQrCode(profile)
+                    dismiss()
+                    actions.onShareQrCode(target)
                 },
             )
         }
 
-        HorizontalDivider(
-            thickness = 1.dp,
-            color = dividerColor,
-            modifier = Modifier.padding(vertical = 4.dp),
-        )
+        LiquidAnchoredMenuDivider()
 
-        ProfileActionRow(
-            iconRes = R.drawable.ic_outline_delete,
-            label = stringResource(R.string.delete),
+        LiquidAnchoredMenuItem(
+            text = stringResource(R.string.delete),
             danger = true,
-            dangerColor = dangerColor,
-            onClick = {
-                onDismiss()
-                actions.onDeleteProfile(profile)
+            leadingIcon = { tint ->
+                Icon(
+                    painter = painterResource(R.drawable.ic_outline_delete),
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(18.dp),
+                )
             },
-        )
-    }
-}
-
-@Composable
-private fun ProfileActionRow(
-    iconRes: Int? = null,
-    iconVector: ImageVector? = null,
-    label: String,
-    danger: Boolean,
-    dangerColor: Color,
-    onClick: () -> Unit,
-) {
-    val colors = ClashLiquidTheme.colors
-    val isNight = LocalIsNight.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val focused by interactionSource.collectIsFocusedAsState()
-
-    val highlightColor = when {
-        pressed -> if (danger) {
-            dangerColor.copy(alpha = if (isNight) 0.16f else 0.10f)
-        } else {
-            colors.primary.copy(alpha = if (isNight) 0.16f else 0.09f)
-        }
-        focused -> colors.primary.copy(alpha = if (isNight) 0.14f else 0.08f)
-        else -> Color.Transparent
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 52.dp)
-            .clip(ActionRowShape)
-            .background(highlightColor)
-            .clickable(
-                role = Role.Button,
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(horizontal = 6.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val badgeTone = if (danger) LiquidBadgeTone.Danger else LiquidBadgeTone.Primary
-        if (iconVector != null) {
-            LiquidIconBadge(
-                icon = iconVector,
-                contentDescription = null,
-                size = 34.dp,
-                glyphScale = 0.53f,
-                tone = badgeTone,
-                shape = LiquidBadgeShape.Squircle,
-            )
-        } else if (iconRes != null) {
-            LiquidIconBadge(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                size = 34.dp,
-                glyphScale = 0.53f,
-                tone = badgeTone,
-                shape = LiquidBadgeShape.Squircle,
-            )
-        }
-
-        Spacer(modifier = Modifier.width(14.dp))
-
-        Text(
-            text = label,
-            color = if (danger) dangerColor else colors.textPrimary,
-            fontSize = 14.5.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            onClick = {
+                dismiss()
+                actions.onDeleteProfile(target)
+            },
         )
     }
 }

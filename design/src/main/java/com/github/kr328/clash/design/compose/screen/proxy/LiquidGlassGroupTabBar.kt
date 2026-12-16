@@ -742,13 +742,14 @@ private fun FlatGroupTabIndicator(
 
         val w = size.width
         val h = size.height
-        val insetVertical = density * state.restInsetVerticalDp
+        // 复用 computeCurrentHeightPx：静止态保持原胶囊高度，滑切聚珠态同步收缩为居中正圆，避免 Off 档变成瘦长竖椭圆
+        val currentHeight = state.computeCurrentHeightPx(h)
         val halfWidth = state.currentWidth * 0.5f
 
         val left = (state.currentCenterX - halfWidth).coerceAtLeast(density * 2.5f)
         val right = (state.currentCenterX + halfWidth).coerceAtMost(w - density * 2.5f)
-        val top = insetVertical.coerceAtLeast(density * 2.0f)
-        val bottom = (h - insetVertical).coerceAtMost(h - density * 2.0f)
+        val top = (h - currentHeight) * 0.5f
+        val bottom = top + currentHeight
 
         val pillWidth = (right - left).coerceAtLeast(2f)
         val pillHeight = (bottom - top).coerceAtLeast(2f)
@@ -781,14 +782,13 @@ private fun GroupTabDropletBackdropLens(
     val density = densityObj.density
     val bead = state.beadFactor
 
-    val restInsetVertical = density * state.restInsetVerticalDp
-    val extraVertical = density * 2.2f * bead
+    val currentHeight = state.computeCurrentHeightPx(trackHeightPx)
     val halfWidth = state.currentWidth * 0.5f
 
     val left = (state.currentCenterX - halfWidth).coerceAtLeast(density * 2.5f)
     val right = (state.currentCenterX + halfWidth).coerceAtMost(trackWidthPx - density * 2.5f)
-    val top = (restInsetVertical - extraVertical).coerceAtLeast(density * 1.8f)
-    val bottom = (trackHeightPx - restInsetVertical + extraVertical).coerceAtMost(trackHeightPx - density * 1.8f)
+    val top = (trackHeightPx - currentHeight) * 0.5f
+    val bottom = top + currentHeight
 
     val pillW = (right - left).coerceAtLeast(2f)
     val pillH = (bottom - top).coerceAtLeast(2f)
@@ -809,10 +809,18 @@ private fun GroupTabDropletBackdropLens(
                 backdrop = backdrop,
                 shape = { ContinuousRoundedCornerShape(cornerDp) },
                 effects = {
-                    // 纯透亮无模糊液滴透镜：直接对底层节点列表执行光学边缘折射与微色散，由单层 LiquidDropletIndicator 描边
+                    // 按当前液滴最短边等比约束折射边宽与折射量，避免约 21dp 小圆珠触发超过半径的光学畸变
+                    val minSide = min(size.width, size.height).coerceAtLeast(2f)
+                    val restRefractionH = min(7.5f * density, minSide * 0.27f)
+                    val beadRefractionH = min(7.5f * density, minSide * 0.38f)
+                    val refractionH = (restRefractionH + (beadRefractionH - restRefractionH) * bead)
+                        .coerceAtMost(minSide * 0.42f)
+                    val restAmount = 14f * density
+                    val beadAmount = min(18f * density, minSide * 0.75f)
+                    val refractionAmt = restAmount + (beadAmount - restAmount) * bead
                     lens(
-                        refractionHeight = (7.5f + 5f * bead) * density,
-                        refractionAmount = (14f + 14f * bead) * density,
+                        refractionHeight = refractionH,
+                        refractionAmount = refractionAmt,
                         depthEffect = true,
                         chromaticAberration = true,
                     )
