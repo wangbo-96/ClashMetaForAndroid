@@ -56,6 +56,7 @@ fun buildNetworkSettingsPreferenceController(
     srvStore: ServiceStore,
     running: Boolean,
     onStartAccessControlList: () -> Unit,
+    cachedSwitchStates: MutableMap<String, Boolean>? = null,
 ): NetworkSettingsPreferenceController {
     val vpnDependencies = mutableListOf<Preference>()
     val runningTipsText = context.getHtml(R.string.options_unavailable)
@@ -72,6 +73,7 @@ fun buildNetworkSettingsPreferenceController(
             icon = R.drawable.ic_baseline_vpn_lock,
             title = R.string.route_system_traffic,
             summary = R.string.routing_via_vpn_service,
+            initialValue = uiStore.enableVpn,
         ) {
             listener = OnChangedListener {
                 vpnDependencies.forEach {
@@ -86,6 +88,8 @@ fun buildNetworkSettingsPreferenceController(
             value = srvStore::bypassPrivateNetwork,
             title = R.string.bypass_private_network,
             summary = R.string.bypass_private_network_summary,
+            initialValue = cachedSwitchStates?.get("bypass_private_network"),
+            onValueResolved = { cachedSwitchStates?.put("bypass_private_network", it) },
             configure = vpnDependencies::add,
         )
 
@@ -93,6 +97,8 @@ fun buildNetworkSettingsPreferenceController(
             value = srvStore::dnsHijacking,
             title = R.string.dns_hijacking,
             summary = R.string.dns_hijacking_summary,
+            initialValue = cachedSwitchStates?.get("dns_hijacking"),
+            onValueResolved = { cachedSwitchStates?.put("dns_hijacking", it) },
             configure = vpnDependencies::add,
         )
 
@@ -100,6 +106,8 @@ fun buildNetworkSettingsPreferenceController(
             value = srvStore::allowBypass,
             title = R.string.allow_bypass,
             summary = R.string.allow_bypass_summary,
+            initialValue = cachedSwitchStates?.get("allow_bypass"),
+            onValueResolved = { cachedSwitchStates?.put("allow_bypass", it) },
             configure = vpnDependencies::add,
         )
 
@@ -107,6 +115,8 @@ fun buildNetworkSettingsPreferenceController(
             value = srvStore::allowIpv6,
             title = R.string.allow_ipv6,
             summary = R.string.allow_ipv6_summary,
+            initialValue = cachedSwitchStates?.get("allow_ipv6"),
+            onValueResolved = { cachedSwitchStates?.put("allow_ipv6", it) },
             configure = vpnDependencies::add,
         )
 
@@ -115,6 +125,8 @@ fun buildNetworkSettingsPreferenceController(
                 value = srvStore::systemProxy,
                 title = R.string.system_proxy,
                 summary = R.string.system_proxy_summary,
+                initialValue = cachedSwitchStates?.get("system_proxy"),
+                onValueResolved = { cachedSwitchStates?.put("system_proxy", it) },
                 configure = vpnDependencies::add,
             )
         }

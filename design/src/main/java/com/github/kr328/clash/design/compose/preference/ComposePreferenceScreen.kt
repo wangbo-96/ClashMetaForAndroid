@@ -147,12 +147,16 @@ class SwitchNode(
     initialTitle: CharSequence? = null,
     @DrawableRes initialIconRes: Int? = null,
     initialSummary: CharSequence? = null,
+    initialChecked: Boolean = false,
+    initialInitialized: Boolean = true,
 ) : PreferenceNode {
     var title: CharSequence? by mutableStateOf(initialTitle)
     var iconRes: Int? by mutableStateOf(initialIconRes)
     var iconDrawable: Drawable? by mutableStateOf(null)
     var summary: CharSequence? by mutableStateOf(initialSummary)
-    var checked: Boolean by mutableStateOf(false)
+    var checked: Boolean by mutableStateOf(initialChecked)
+    // 标记异步存储中的初始开关值是否已就绪，避免首次回填把关闭态动画成开启态
+    var initialized: Boolean by mutableStateOf(initialInitialized)
     var onToggle: (() -> Unit)? by mutableStateOf(null)
     override var enabled: Boolean by mutableStateOf(true)
 }
@@ -636,11 +640,13 @@ private fun PreferenceSwitchRow(node: SwitchNode) {
             }
         }
         Spacer(modifier = Modifier.width(12.dp))
-        // 行容器已接管 toggleable(enabled) 与 0.50f 禁用透明度，此处开关仅负责展示状态避免双重透明叠加
+        // 行容器已接管 toggleable(enabled) 与 0.50f 禁用透明度，此处开关仅负责展示状态避免双重透明叠加；
+        // 异步初始值就绪前关闭位移动画，防止返回或初次打开页面时出现“关→开”误动画
         LiquidGlassSwitch(
             checked = node.checked,
             onCheckedChange = null,
             enabled = true,
+            animate = node.initialized,
         )
     }
 }

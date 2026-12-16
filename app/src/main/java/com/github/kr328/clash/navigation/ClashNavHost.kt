@@ -13,12 +13,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Arrangement
@@ -46,9 +45,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.mapSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -58,6 +60,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -74,6 +78,7 @@ import com.github.kr328.clash.design.compose.components.LiquidToastHostState
 import com.github.kr328.clash.design.compose.components.LiquidTopBar
 import com.github.kr328.clash.design.compose.components.LocalLiquidModalHostState
 import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
+import com.github.kr328.clash.design.compose.glass.LiquidWallpaperLayer
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
 import com.github.kr328.clash.design.compose.screen.accesscontrol.AccessControlScreen
 import com.github.kr328.clash.design.compose.screen.background.BackgroundSettingsScreen
@@ -106,6 +111,8 @@ import com.github.kr328.clash.design.compose.screen.proxy.ProxyScreen
 import com.github.kr328.clash.design.compose.screen.proxy.ProxyScreenActions
 import com.github.kr328.clash.design.compose.screen.settings.SettingsRequest
 import com.github.kr328.clash.design.compose.screen.settings.SettingsScreen
+import com.github.kr328.clash.design.compose.screen.unlock.UnlockTestScreen
+import com.github.kr328.clash.design.compose.screen.unlock.UnlockTestScreenActions
 import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
 import com.github.kr328.clash.design.model.Behavior
 import com.github.kr328.clash.design.model.File
@@ -118,6 +125,7 @@ import com.github.kr328.clash.remote.ClashRuntimeEvent
 import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.service.store.ServiceStore
 import com.github.kr328.clash.ui.logs.AppCrashedViewModel
+import com.github.kr328.clash.ui.unlock.UnlockTestViewModel
 import com.github.kr328.clash.ui.logs.LogcatViewModel
 import com.github.kr328.clash.ui.logs.LogsViewModel
 import com.github.kr328.clash.ui.main.MainTabViewModel
@@ -173,28 +181,26 @@ fun ClashNavHost(
         }
     }
 
-    // 使用柔和的减速曲线与 380ms 时长，避免页面切换和返回时出现闪入闪出的突兀感
-    val pageTransitionEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
-    val pageSlideDurationMs = 380
+    // 全屏覆盖式转场：打开时新页从左往右（-it -> 0）完整覆盖旧页，返回时顶页从右往左（0 -> -it）滑出露出下层页
+    val pageSlideEasing = remember { CubicBezierEasing(0.28f, 0.0f, 0.18f, 1.0f) }
+    val pageSlideDurationMs = 460
 
     NavHost(
         navController = navController,
         startDestination = startDestination,
         enterTransition = {
-            fadeIn(tween(durationMillis = 300, easing = pageTransitionEasing)) +
-                slideInHorizontally(tween(durationMillis = pageSlideDurationMs, easing = pageTransitionEasing)) { it / 3 }
+            slideInHorizontally(tween(durationMillis = pageSlideDurationMs, easing = pageSlideEasing)) { -it }
         },
         exitTransition = {
-            fadeOut(tween(durationMillis = 280, easing = pageTransitionEasing)) +
-                slideOutHorizontally(tween(durationMillis = pageSlideDurationMs, easing = pageTransitionEasing)) { -it / 10 }
+            // 下层旧页原地保持完整时长，等顶层新页完全覆盖后再卸载，避免提前消失露底
+            slideOutHorizontally(tween(durationMillis = pageSlideDurationMs, easing = pageSlideEasing)) { 0 }
         },
         popEnterTransition = {
-            fadeIn(tween(durationMillis = 320, easing = pageTransitionEasing)) +
-                slideInHorizontally(tween(durationMillis = pageSlideDurationMs, easing = pageTransitionEasing)) { -it / 10 }
+            // 返回时下层旧页原地静止，随顶页向左滑出自然显露
+            slideInHorizontally(tween(durationMillis = pageSlideDurationMs, easing = pageSlideEasing)) { 0 }
         },
         popExitTransition = {
-            fadeOut(tween(durationMillis = 300, delayMillis = 40, easing = pageTransitionEasing)) +
-                slideOutHorizontally(tween(durationMillis = pageSlideDurationMs, easing = pageTransitionEasing)) { it / 3 }
+            slideOutHorizontally(tween(durationMillis = pageSlideDurationMs, easing = pageSlideEasing)) { -it }
         },
         modifier = modifier.fillMaxSize(),
     ) {
@@ -356,7 +362,7 @@ fun ClashNavHost(
                 }
             }
 
-            val proxyActions = remember(vm) {
+            val proxyActions = remember(vm, navController) {
                 ProxyScreenActions(
                     onBackClick = { vm.selectTab(MainTab.Home, smoothScroll = true) },
                     onSelectNode = { groupIndex, proxyName ->
@@ -380,6 +386,15 @@ fun ClashNavHost(
                     onSelectProxySort = vm::onProxySelectSort,
                     onToggleHideTimeoutNodes = vm::onProxyToggleHideTimeoutNodes,
                     onOpenProfiles = { vm.selectTab(MainTab.Profiles, smoothScroll = true) },
+                    onUnlockTestNode = { proxyName ->
+                        navController.navigate(AppRoute.UnlockTest(proxyName = proxyName))
+                    },
+                    onOpenUnlockTest = {
+                        navController.navigate(AppRoute.UnlockTest(proxyName = null))
+                    },
+                    onClearFixedNode = { groupIndex ->
+                        vm.onProxyClearFixedNode(groupIndex, ::enqueueToast)
+                    },
                 )
             }
 
@@ -554,6 +569,8 @@ fun ClashNavHost(
                             vm.selectTab(MainTab.Settings, smoothScroll = true)
                         MainHomeRequest.OpenProviders ->
                             navController.navigate(AppRoute.Providers)
+                        MainHomeRequest.OpenUnlockTest ->
+                            navController.navigate(AppRoute.UnlockTest(proxyName = null))
                         MainHomeRequest.OpenLogs -> {
                             if (LogcatService.running) {
                                 navController.navigate(AppRoute.Logcat(fileName = null))
@@ -577,7 +594,7 @@ fun ClashNavHost(
         }
 
         // ==================== 2. NewProfile（新建配置 + Quickie QR 扫码 + 剪贴板快速导入 + 外部提供方） ====================
-        composable<AppRoute.NewProfile> { backStackEntry ->
+        secondaryRoute<AppRoute.NewProfile> { backStackEntry ->
             val vm: NewProfileViewModel = viewModel(backStackEntry)
             // 记录最近一次扫码拉起时间，防止快速连点重复触发相机页
             var lastQrLaunchAtMs by remember { mutableStateOf(0L) }
@@ -678,7 +695,7 @@ fun ClashNavHost(
         }
 
         // ==================== 3. Properties（配置属性编辑 + 提交校验 + 未保存拦截） ====================
-        composable<AppRoute.Properties> { backStackEntry ->
+        secondaryRoute<AppRoute.Properties> { backStackEntry ->
             val vm: PropertiesViewModel = viewModel(backStackEntry)
 
             LaunchedEffect(vm.shouldClose) {
@@ -751,7 +768,7 @@ fun ClashNavHost(
         }
 
         // ==================== 4. Files（配置文件浏览 + 子目录预见式返回） ====================
-        composable<AppRoute.Files> { backStackEntry ->
+        secondaryRoute<AppRoute.Files> { backStackEntry ->
             val vm: FilesViewModel = viewModel(backStackEntry)
 
             LaunchedEffect(vm.shouldClose) {
@@ -888,7 +905,7 @@ fun ClashNavHost(
         }
 
         // ==================== 5. Providers（外部资源提供者） ====================
-        composable<AppRoute.Providers> { backStackEntry ->
+        secondaryRoute<AppRoute.Providers> { backStackEntry ->
             val vm: ProvidersViewModel = viewModel(backStackEntry)
 
             LifecycleEventEffect(Lifecycle.Event.ON_START) {
@@ -919,7 +936,7 @@ fun ClashNavHost(
         }
 
         // ==================== 6. AppSettings（应用设置） ====================
-        composable<AppRoute.AppSettings> {
+        secondaryRoute<AppRoute.AppSettings> {
             val clashRunning by ClashRuntimeBus.clashRunning.collectAsStateWithLifecycle()
             val glassTier = LocalGlassRenderTier.current
             val srvStore = remember(activity) { ServiceStore(activity) }
@@ -947,7 +964,8 @@ fun ClashNavHost(
                 }
             }
 
-            val controller = remember(activity, uiStore, srvStore, behavior) {
+            val cachedSwitchStates = rememberSavedSwitchStates()
+            val controller = remember(activity, uiStore, srvStore, behavior, cachedSwitchStates) {
                 buildAppSettingsPreferenceController(
                     scope = scope,
                     context = activity,
@@ -971,6 +989,7 @@ fun ClashNavHost(
                     onStartBackgroundSettings = {
                         navController.navigate(AppRoute.BackgroundSettings)
                     },
+                    cachedSwitchStates = cachedSwitchStates,
                 )
             }
 
@@ -991,11 +1010,12 @@ fun ClashNavHost(
         }
 
         // ==================== 7. NetworkSettings（网络设置） ====================
-        composable<AppRoute.NetworkSettings> {
+        secondaryRoute<AppRoute.NetworkSettings> {
             val clashRunning by ClashRuntimeBus.clashRunning.collectAsStateWithLifecycle()
             val srvStore = remember(activity) { ServiceStore(activity) }
 
-            val controller = remember(activity, uiStore, srvStore) {
+            val cachedSwitchStates = rememberSavedSwitchStates()
+            val controller = remember(activity, uiStore, srvStore, cachedSwitchStates) {
                 buildNetworkSettingsPreferenceController(
                     scope = scope,
                     context = activity,
@@ -1005,6 +1025,7 @@ fun ClashNavHost(
                     onStartAccessControlList = {
                         navController.navigate(AppRoute.AccessControl)
                     },
+                    cachedSwitchStates = cachedSwitchStates,
                 )
             }
 
@@ -1019,7 +1040,7 @@ fun ClashNavHost(
         }
 
         // ==================== 8. AccessControl（访问控制应用包列表） ====================
-        composable<AppRoute.AccessControl> { backStackEntry ->
+        secondaryRoute<AppRoute.AccessControl> { backStackEntry ->
             val vm: AccessControlViewModel = viewModel(backStackEntry)
 
             AccessControlScreen(
@@ -1051,7 +1072,7 @@ fun ClashNavHost(
         }
 
         // ==================== 9. OverrideSettings（覆写设置） ====================
-        composable<AppRoute.OverrideSettings> { backStackEntry ->
+        secondaryRoute<AppRoute.OverrideSettings> { backStackEntry ->
             val vm: OverrideSettingsViewModel = viewModel(backStackEntry)
             val configuration = vm.configuration
             if (configuration != null) {
@@ -1084,7 +1105,7 @@ fun ClashNavHost(
         }
 
         // ==================== 10. MetaFeatureSettings（Meta 特性 + Age 密钥 + GeoX 导入） ====================
-        composable<AppRoute.MetaFeatureSettings> { backStackEntry ->
+        secondaryRoute<AppRoute.MetaFeatureSettings> { backStackEntry ->
             val vm: MetaFeatureSettingsViewModel = viewModel(backStackEntry)
             var pendingGeoType by remember { mutableStateOf<MetaFeatureGeoImportType?>(null) }
 
@@ -1140,7 +1161,7 @@ fun ClashNavHost(
         }
 
         // ==================== 11. BackgroundSettings（外观与液态玻璃渲染档位） ====================
-        composable<AppRoute.BackgroundSettings> { backStackEntry ->
+        secondaryRoute<AppRoute.BackgroundSettings>(frostedForTextPage = false) { backStackEntry ->
             val vm: BackgroundSettingsViewModel = viewModel(backStackEntry)
 
             BackgroundSettingsScreen(
@@ -1151,7 +1172,7 @@ fun ClashNavHost(
         }
 
         // ==================== 13. Logs（历史日志列表） ====================
-        composable<AppRoute.Logs> { backStackEntry ->
+        secondaryRoute<AppRoute.Logs> { backStackEntry ->
             val vm: LogsViewModel = viewModel(backStackEntry)
 
             LaunchedEffect(Unit) {
@@ -1178,7 +1199,7 @@ fun ClashNavHost(
         }
 
         // ==================== 14. Logcat（实时捕捉 / 历史日志查看与导出） ====================
-        composable<AppRoute.Logcat> { backStackEntry ->
+        secondaryRoute<AppRoute.Logcat> { backStackEntry ->
             val vm: LogcatViewModel = viewModel(backStackEntry)
 
             LaunchedEffect(vm.invalidFile) {
@@ -1254,7 +1275,7 @@ fun ClashNavHost(
         }
 
         // ==================== 15. Help（帮助与开源链接） ====================
-        composable<AppRoute.Help> {
+        secondaryRoute<AppRoute.Help> {
             val screenState = remember(activity) {
                 buildHelpPreferenceState(
                     scope = scope,
@@ -1271,7 +1292,7 @@ fun ClashNavHost(
         }
 
         // ==================== 16. AppCrashed（崩溃诊断日志） ====================
-        composable<AppRoute.AppCrashed> { backStackEntry ->
+        secondaryRoute<AppRoute.AppCrashed> { backStackEntry ->
             val vm: AppCrashedViewModel = viewModel(backStackEntry)
 
             AppCrashedScreen(
@@ -1289,7 +1310,7 @@ fun ClashNavHost(
         }
 
         // ==================== 17. ApkBroken（ABI 缺失提示） ====================
-        composable<AppRoute.ApkBroken> {
+        secondaryRoute<AppRoute.ApkBroken> {
             val screenState = remember(activity) {
                 buildApkBrokenPreferenceState(
                     scope = scope,
@@ -1303,6 +1324,72 @@ fun ClashNavHost(
                 screenState = screenState,
                 onBackClick = { navigateUpOrFinish() },
             )
+        }
+
+        // ==================== 17. UnlockTest（流媒体与 AI 解锁测试） ====================
+        secondaryRoute<AppRoute.UnlockTest> { backStackEntry ->
+            val vm: UnlockTestViewModel = viewModel(backStackEntry)
+            val actions = remember(vm, navController) {
+                UnlockTestScreenActions(
+                    onBack = ::navigateUpOrFinish,
+                    onStartCheckAll = vm::startCheckAll,
+                    onCancelCheck = vm::cancelCheck,
+                    onCheckSingle = vm::checkSingle,
+                    onSelectTarget = vm::selectTarget,
+                    onRefreshTargets = vm::refreshTargets,
+                )
+            }
+            UnlockTestScreen(
+                state = vm.uiState,
+                actions = actions,
+            )
+        }
+    }
+}
+
+/**
+ * 随路由返回栈保存设置页最近一次读取/切换的开关状态，避免从子页返回重建组合时先短暂显示为关闭态再跳变回开启态。
+ */
+@Composable
+private fun rememberSavedSwitchStates(): MutableMap<String, Boolean> {
+    return rememberSaveable(
+        saver = mapSaver(
+            save = { it.toMap() },
+            restore = { restored ->
+                mutableMapOf<String, Boolean>().apply {
+                    restored.forEach { (key, value) ->
+                        if (value is Boolean) {
+                            put(key, value)
+                        }
+                    }
+                }
+            },
+        )
+    ) {
+        mutableMapOf()
+    }
+}
+
+/**
+ * 注册自带不透明壁纸底面的二级路由：
+ * - 新页面从左往右全屏滑入时完整遮盖下层旧页面，杜绝卡片透底重叠；
+ * - 各自携带对应路由的文字柔光底膜，返回滑出时干净显露下层页面，无需全局底膜做色彩过渡。
+ */
+private inline fun <reified T : AppRoute> NavGraphBuilder.secondaryRoute(
+    frostedForTextPage: Boolean = true,
+    crossinline content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit,
+) {
+    composable<T> { backStackEntry ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clipToBounds()
+        ) {
+            LiquidWallpaperLayer(
+                frostedForTextPage = frostedForTextPage,
+                wallBackdrop = null,
+            )
+            content(backStackEntry)
         }
     }
 }

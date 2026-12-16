@@ -1,5 +1,9 @@
 package com.github.kr328.clash.design.compose.screen.main
 
+import android.os.Build
+import android.view.RoundedCorner
+import android.view.View
+import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -12,6 +16,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -25,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.compositionLocalOf
@@ -39,7 +45,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -64,16 +72,22 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.abs
+import kotlin.math.min
 
 private val BottomNavBarHeight = 64.dp
-private val BottomNavBarOuterBottomPadding = 14.dp
+private val BottomNavBarHorizontalMargin = 20.dp
+private val BottomNavBarMinBottomMargin = 20.dp
+private val BottomNavBarGestureGap = 12.dp
+private val BottomNavBarInnerPadding = 6.dp
+private val BottomNavBarMinCornerRadius = 24.dp
+private val BottomNavBarMaxCornerRadius = BottomNavBarHeight / 2
 private val BottomNavBarExtraBreathing = 18.dp
 
 /**
- * 主壳底部悬浮胶囊导航栏默认底部安全留白（64dp 胶囊 + 14dp 外边距 + 18dp 视觉呼吸间距）。
+ * 主壳底部悬浮胶囊导航栏默认底部安全留白（64dp 胶囊 + 20dp 保底外边距 + 18dp 视觉呼吸间距）。
  */
 val MainBottomNavBarClearance: Dp =
-    BottomNavBarHeight + BottomNavBarOuterBottomPadding + BottomNavBarExtraBreathing
+    BottomNavBarHeight + BottomNavBarMinBottomMargin + BottomNavBarExtraBreathing
 
 /**
  * 主壳悬浮底栏实测底部留白高度（不含系统导航栏 inset），供内嵌页签替代硬编码 96.dp。
@@ -195,7 +209,12 @@ fun MainShellScreen(
         emptyBackdrop()
     }
 
-    var measuredBottomClearance by remember { mutableStateOf(MainBottomNavBarClearance) }
+    val navBarBottomDp = with(density) {
+        WindowInsets.navigationBars.getBottom(density).toDp()
+    }
+    val extraBottomPadding = resolveBottomNavExtraPadding(navBarBottomDp)
+    var measuredBarHeightDp by remember { mutableStateOf(BottomNavBarHeight) }
+    val measuredBottomClearance = measuredBarHeightDp + extraBottomPadding + BottomNavBarExtraBreathing
 
     CompositionLocalProvider(LocalMainBottomBarClearance provides measuredBottomClearance) {
         Box(modifier = modifier.fillMaxSize()) {
@@ -260,9 +279,8 @@ fun MainShellScreen(
                 onBarHeightMeasured = { barHeightPx ->
                     if (barHeightPx > 0) {
                         val barDp = with(density) { barHeightPx.toDp() }
-                        val nextClearance = barDp + BottomNavBarOuterBottomPadding + BottomNavBarExtraBreathing
-                        if (nextClearance != measuredBottomClearance) {
-                            measuredBottomClearance = nextClearance
+                        if (barDp != measuredBarHeightDp) {
+                            measuredBarHeightDp = barDp
                         }
                     }
                 },
@@ -313,9 +331,20 @@ fun LiquidFloatingBottomNavBar(
         )
     }
 
+    val density = LocalDensity.current
+    val navBarBottomPx = WindowInsets.navigationBars.getBottom(density)
+    val navBarBottomDp = with(density) { navBarBottomPx.toDp() }
+    val extraBottomPadding = resolveBottomNavExtraPadding(navBarBottomDp)
+    val barCornerRadius = rememberBottomNavBarCornerRadius(navBarBottomPx = navBarBottomPx)
+    val innerCornerRadius = (barCornerRadius - BottomNavBarInnerPadding).coerceAtLeast(12.dp)
+    val barShape = remember(barCornerRadius) {
+        ContinuousRoundedCornerShape(barCornerRadius)
+    }
+
+    // 三层同心圆角：底栏随 Android 12+ 物理屏幕圆角自适应（24dp-32dp），内层选中液滴同步减 6dp 间距保持同心
     val dropletState = rememberLiquidDropletState(
-        restInsetVertical = 6.dp,
-        maxCornerRadius = 20.dp,
+        restInsetVertical = BottomNavBarInnerPadding,
+        maxCornerRadius = innerCornerRadius,
     )
 
     Box(
@@ -323,8 +352,8 @@ fun LiquidFloatingBottomNavBar(
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp)
-            .padding(bottom = BottomNavBarOuterBottomPadding),
+            .padding(horizontal = BottomNavBarHorizontalMargin)
+            .padding(bottom = extraBottomPadding),
         contentAlignment = Alignment.BottomCenter,
     ) {
         Box(
@@ -336,7 +365,7 @@ fun LiquidFloatingBottomNavBar(
                     onBarHeightMeasured?.invoke(size.height)
                 }
                 .clashLiquidGlass(
-                    shape = ContinuousRoundedCornerShape(24.dp),
+                    shape = barShape,
                     backdrop = backdrop,
                     spec = LiquidGlassSpecs.ClearLiquidBar,
                 ),
@@ -353,7 +382,7 @@ fun LiquidFloatingBottomNavBar(
                 modifier = Modifier.fillMaxSize(),
                 state = dropletState,
                 emphasized = false,
-                horizontalPadding = 6.dp,
+                horizontalPadding = BottomNavBarInnerPadding,
                 backdrop = backdrop,
                 enableNestedLensRefraction = true,
                 itemContentDescriptions = { idx -> labels[idx] },
@@ -394,5 +423,139 @@ fun LiquidFloatingBottomNavBar(
                 }
             }
         }
+    }
+}
+
+/**
+ * 计算叠加在 `navigationBarsPadding()` 之上的底部外边距：
+ * - 隐藏手势提示线（`navBarBottom == 0dp`）时保底 `20dp`，与左右 `20dp` 外边距严格对称，避免底角顶撞屏幕黑边；
+ * - 显示手势小白条或三键导航栏时在系统栏上方保留 `12dp` 呼吸空隙，既不遮挡系统栏也不浮得过高。
+ */
+private fun resolveBottomNavExtraPadding(navBarBottom: Dp): Dp {
+    return (BottomNavBarMinBottomMargin - navBarBottom).coerceAtLeast(BottomNavBarGestureGap)
+}
+
+private data class BottomCornerRadiusSample(
+    val hasWindowInsets: Boolean,
+    val windowBottomRadiusPx: Int,
+    val displayBottomRadiusPx: Int,
+)
+
+/**
+ * 读取 Android 12+ 屏幕底部物理圆角并计算与屏幕同心的底栏外框圆角半径：
+ * - 窗口底角贴合屏幕大圆角（如小米 17 Pro Max 等大 R 角旗舰）时，按 `屏幕圆角 - 20dp 外边距`
+ *   在 `24dp-32dp` 内自适应，大 R 角设备自然推满至 `32dp` 全胶囊；
+ * - 屏幕本身有圆角但当前窗口底角未贴合屏幕（如分屏上半屏、悬浮小窗）时，自动收回到 `24dp` 苹果连续圆角；
+ * - Android 11 及以下或系统未上报圆角时，手机端默认 `32dp` 全胶囊，平板大屏默认 `24dp` 连续圆角。
+ */
+@Composable
+private fun rememberBottomNavBarCornerRadius(navBarBottomPx: Int): Dp {
+    val configuration = LocalConfiguration.current
+    val defaultRadius = if (configuration.screenWidthDp < 600) {
+        BottomNavBarMaxCornerRadius
+    } else {
+        BottomNavBarMinCornerRadius
+    }
+
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        return defaultRadius
+    }
+
+    val view = LocalView.current
+    val density = LocalDensity.current
+    var cornerSample by remember(view) {
+        mutableStateOf(readBottomCornerRadiusSamplePx(view))
+    }
+
+    DisposableEffect(view) {
+        fun refresh() {
+            val next = readBottomCornerRadiusSamplePx(view)
+            if (next != cornerSample) {
+                cornerSample = next
+            }
+        }
+
+        val attachListener = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                refresh()
+            }
+
+            override fun onViewDetachedFromWindow(v: View) = Unit
+        }
+        val layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            refresh()
+        }
+
+        view.addOnAttachStateChangeListener(attachListener)
+        view.addOnLayoutChangeListener(layoutListener)
+        refresh()
+        onDispose {
+            view.removeOnAttachStateChangeListener(attachListener)
+            view.removeOnLayoutChangeListener(layoutListener)
+        }
+    }
+
+    // 旋屏、分屏尺寸切换或手势提示线显隐变化时重读一次窗口圆角
+    LaunchedEffect(view, configuration, navBarBottomPx) {
+        val next = readBottomCornerRadiusSamplePx(view)
+        if (next != cornerSample) {
+            cornerSample = next
+        }
+    }
+
+    if (!cornerSample.hasWindowInsets) {
+        return defaultRadius
+    }
+
+    if (cornerSample.windowBottomRadiusPx > 0) {
+        val screenCornerDp = with(density) { cornerSample.windowBottomRadiusPx.toDp() }
+        return (screenCornerDp - BottomNavBarHorizontalMargin).coerceIn(
+            BottomNavBarMinCornerRadius,
+            BottomNavBarMaxCornerRadius,
+        )
+    }
+
+    if (cornerSample.displayBottomRadiusPx > 0) {
+        return BottomNavBarMinCornerRadius
+    }
+
+    return defaultRadius
+}
+
+@RequiresApi(Build.VERSION_CODES.S)
+private fun readBottomCornerRadiusSamplePx(view: View): BottomCornerRadiusSample {
+    val insets = view.rootWindowInsets
+    val windowBottomPx = if (insets != null) {
+        minPositiveCornerRadius(
+            insets.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT)?.radius ?: 0,
+            insets.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT)?.radius ?: 0,
+        )
+    } else {
+        0
+    }
+
+    val display = view.display
+    val displayBottomPx = if (display != null) {
+        minPositiveCornerRadius(
+            display.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT)?.radius ?: 0,
+            display.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT)?.radius ?: 0,
+        )
+    } else {
+        0
+    }
+
+    return BottomCornerRadiusSample(
+        hasWindowInsets = insets != null,
+        windowBottomRadiusPx = windowBottomPx,
+        displayBottomRadiusPx = displayBottomPx,
+    )
+}
+
+private fun minPositiveCornerRadius(leftPx: Int, rightPx: Int): Int {
+    return when {
+        leftPx > 0 && rightPx > 0 -> min(leftPx, rightPx)
+        leftPx > 0 -> leftPx
+        rightPx > 0 -> rightPx
+        else -> 0
     }
 }

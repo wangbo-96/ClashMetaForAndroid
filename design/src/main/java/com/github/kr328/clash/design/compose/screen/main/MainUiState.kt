@@ -78,6 +78,7 @@ enum class MainHomeRequest {
     SwitchModeRule,
     SwitchModeGlobal,
     SwitchModeDirect,
+    OpenUnlockTest,
 }
 
 /**

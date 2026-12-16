@@ -12,11 +12,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -27,7 +24,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -62,10 +58,10 @@ import com.github.kr328.clash.design.compose.theme.LocalIsNight
 import com.github.kr328.clash.design.model.DarkMode
 import com.github.kr328.clash.design.store.UiStore
 import com.github.kr328.clash.design.ui.ToastDuration
+import com.github.kr328.clash.design.util.AppBackgroundManager
 import com.github.kr328.clash.navigation.AppRoute
 import com.github.kr328.clash.navigation.ClashNavHost
 import com.github.kr328.clash.navigation.DeepLinkTarget
-import com.github.kr328.clash.navigation.isFrostedTextRoute
 import com.github.kr328.clash.navigation.isMainShellRoute
 import com.github.kr328.clash.navigation.parseDeepLinkTarget
 import com.github.kr328.clash.remote.ClashRuntimeBus
@@ -90,6 +86,12 @@ class MainActivity : ComponentActivity() {
     private val uiStore by lazy { UiStore(this) }
     private val deepLinkSeq = AtomicLong(1L)
     private val pendingDeepLinkState = mutableStateOf<PendingDeepLink?>(null)
+    // 记录最近一次已成功同步到系统的夜间模式，避免无关外观变更（如玻璃档位切换）重复触发 IPC
+    private var lastSyncedDarkMode: DarkMode? = null
+    // 外观设置变更时立即同步系统应用夜间模式，避免从 ForceDark/ForceLight 切回 Auto 时因 isNight 尚未变化而死锁
+    private val appearanceListener: () -> Unit = {
+        syncApplicationNightMode(uiStore.darkMode)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // 冷启动阶段尽早依据用户暗黑偏好切换窗口主题与底色，彻底消除 ForceDark 首帧白闪
@@ -98,6 +100,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         syncApplicationNightMode(uiStore.darkMode)
+        AppBackgroundManager.addListener(appearanceListener)
         configureEdgeToEdgeWindow(initialIsNight)
         applyExcludeFromRecents(uiStore.hideFromRecents)
 
@@ -135,15 +138,15 @@ class MainActivity : ComponentActivity() {
                 val currentDestination = backStackEntry?.destination
 
                 val isOnMainRoute = isMainShellRoute(currentDestination)
-                val isDenseTextRoute = isFrostedTextRoute(currentDestination)
 
-                // 实时同步状态栏/导航栏图标亮暗态，并在 Android 12+ 同步系统应用夜间模式以消除下次冷启动闪烁
+                // 实时同步状态栏/导航栏图标亮暗态与窗口底色（应用夜间模式由 appearanceListener 随 darkMode 变更独立同步）
                 LaunchedEffect(isNight, view) {
                     val controller = WindowCompat.getInsetsController(window, view)
                     val lightBars = !isNight
                     controller.isAppearanceLightStatusBars = lightBars
                     controller.isAppearanceLightNavigationBars = lightBars
-                    syncApplicationNightMode(uiStore.darkMode)
+                    val windowBgColor = if (isNight) WINDOW_BG_DARK else WINDOW_BG_LIGHT
+                    window.setBackgroundDrawable(ColorDrawable(windowBgColor))
                 }
 
                 // 全局唯一 Layer 3 模态宿主注册（供 suspend 弹窗工具直达当前页面树）
@@ -258,17 +261,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // 密集文字/设置二级页中性透明底膜（零模糊）：叠加在共享静止壁纸之上，零双份壁纸渲染开销
-                val textRouteScrim by animateColorAsState(
-                    targetValue = if (isDenseTextRoute) {
-                        if (isNight) Color(0x2E0B0E14) else Color(0x38FFFFFF)
-                    } else {
-                        Color.Transparent
-                    },
-                    animationSpec = tween(durationMillis = 200),
-                    label = "route_text_veil_color",
-                )
-
                 val toastBottomOffset by animateDpAsState(
                     targetValue = if (isOnMainRoute) 92.dp else 20.dp,
                     animationSpec = tween(durationMillis = 200),
@@ -290,24 +282,15 @@ class MainActivity : ComponentActivity() {
                             )
                         },
                     ) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            if (textRouteScrim.alpha > 0.001f) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(textRouteScrim)
-                                )
-                            }
-
-                            ClashNavHost(
-                                navController = navController,
-                                startDestination = startDestination,
-                                activity = this@MainActivity,
-                                uiStore = uiStore,
-                                toastHostState = toastHostState,
-                                onHideFromRecentsChanged = ::applyExcludeFromRecents,
-                            )
-                        }
+                        ClashNavHost(
+                            navController = navController,
+                            startDestination = startDestination,
+                            activity = this@MainActivity,
+                            uiStore = uiStore,
+                            toastHostState = toastHostState,
+                            onHideFromRecentsChanged = ::applyExcludeFromRecents,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
                 }
             }
@@ -337,6 +320,11 @@ class MainActivity : ComponentActivity() {
         syncApplicationNightMode(uiStore.darkMode)
         ClashRuntimeBus.detach()
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        AppBackgroundManager.removeListener(appearanceListener)
+        super.onDestroy()
     }
 
     private fun navigateAvoidingStaleTop(
@@ -375,6 +363,7 @@ class MainActivity : ComponentActivity() {
 
     private fun syncApplicationNightMode(darkMode: DarkMode) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        if (lastSyncedDarkMode == darkMode) return
         val uiModeManager = getSystemService<UiModeManager>() ?: return
         val targetMode = when (darkMode) {
             DarkMode.ForceDark -> UiModeManager.MODE_NIGHT_YES
@@ -383,6 +372,7 @@ class MainActivity : ComponentActivity() {
         }
         try {
             uiModeManager.setApplicationNightMode(targetMode)
+            lastSyncedDarkMode = darkMode
         } catch (e: Exception) {
             Log.w("Sync application night mode failed: $darkMode", e)
         }
@@ -395,7 +385,7 @@ class MainActivity : ComponentActivity() {
         window.isSystemBarsTranslucentCompat = true
         window.statusBarColor = AndroidColor.TRANSPARENT
         window.navigationBarColor = AndroidColor.TRANSPARENT
-        val windowBgColor = if (initialIsNight) 0xFF0B0E14.toInt() else 0xFFEEF1F5.toInt()
+        val windowBgColor = if (initialIsNight) WINDOW_BG_DARK else WINDOW_BG_LIGHT
         window.setBackgroundDrawable(ColorDrawable(windowBgColor))
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.isAppearanceLightStatusBars = !initialIsNight
@@ -452,5 +442,10 @@ class MainActivity : ComponentActivity() {
             .build()
 
         ShortcutManagerCompat.setDynamicShortcuts(this, listOf(toggle, start, stop))
+    }
+
+    companion object {
+        private const val WINDOW_BG_DARK = 0xFF0B0E14.toInt()
+        private const val WINDOW_BG_LIGHT = 0xFFEEF1F5.toInt()
     }
 }

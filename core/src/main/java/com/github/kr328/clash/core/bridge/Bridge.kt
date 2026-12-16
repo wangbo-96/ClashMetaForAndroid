@@ -47,6 +47,7 @@ object Bridge {
         ageSecretKey: String?
     )
     external fun nativePatchSelector(selector: String, name: String): Boolean
+    external fun nativeClearSelector(selector: String): Boolean
     external fun nativeFetchAndValid(
         completable: FetchCallback,
         path: String,
@@ -67,6 +68,13 @@ object Bridge {
     external fun nativeClearOverride(slot: Int)
     external fun nativeQueryConfiguration(): String
     external fun nativeSubscribeLogcat(callback: LogcatInterface)
+    external fun nativeCheckMediaUnlock(
+        callback: UnlockCheckCallback,
+        taskId: String,
+        proxyName: String?,
+        serviceIds: String?
+    )
+    external fun nativeCancelMediaUnlock(taskId: String)
     external fun nativeCoreVersion(): String
 
     external fun nativeSetAgeSecretKey(key: String?)

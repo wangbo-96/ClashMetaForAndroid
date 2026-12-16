@@ -76,6 +76,7 @@ fun buildAppSettingsPreferenceController(
     onHideIconChange: (hide: Boolean) -> Unit,
     onHideFromRecentsChange: (hide: Boolean) -> Unit,
     onStartBackgroundSettings: () -> Unit,
+    cachedSwitchStates: MutableMap<String, Boolean>? = null,
 ): AppSettingsPreferenceController {
     lateinit var backgroundPreference: ClickablePreference
     lateinit var dynamicNotificationPreference: SwitchPreference
@@ -88,6 +89,8 @@ fun buildAppSettingsPreferenceController(
             icon = R.drawable.ic_baseline_restore,
             title = R.string.auto_restart,
             summary = R.string.allow_clash_auto_restart,
+            initialValue = cachedSwitchStates?.get("auto_restart"),
+            onValueResolved = { cachedSwitchStates?.put("auto_restart", it) },
         )
 
         switch(
@@ -95,6 +98,7 @@ fun buildAppSettingsPreferenceController(
             icon = R.drawable.ic_baseline_update,
             title = R.string.auto_check_update,
             summary = R.string.auto_check_update_summary,
+            initialValue = uiStore.autoCheckUpdate,
         )
 
         category(R.string.interface_)
@@ -109,6 +113,7 @@ fun buildAppSettingsPreferenceController(
             ),
             icon = R.drawable.ic_baseline_brightness_4,
             title = R.string.dark_mode,
+            initialValue = uiStore.darkMode,
         ) {
             listener = OnChangedListener {
                 AppBackgroundManager.notifyAppearanceChanged()
@@ -130,46 +135,43 @@ fun buildAppSettingsPreferenceController(
             initialTitle = context.getString(R.string.hide_app_icon_title),
             initialIconRes = R.drawable.ic_baseline_hide,
             initialSummary = context.getString(R.string.hide_app_icon_desc),
+            initialChecked = uiStore.hideAppIcon,
+            initialInitialized = true,
         )
         addNode(hideIconNode)
         var confirmingHideIcon = false
-        launch(Dispatchers.Main) {
-            hideIconNode.checked = withContext(Dispatchers.IO) {
-                uiStore.hideAppIcon
-            }
-            hideIconNode.onToggle = {
-                if (confirmingHideIcon) {
-                    // 弹窗确认过程中忽略重复点击，避免叠加多层对话框
-                } else if (!hideIconNode.checked) {
-                    confirmingHideIcon = true
-                    launch(Dispatchers.Main) {
-                        try {
-                            val confirmed = context.showLiquidAlertDialog(
-                                title = context.getString(R.string.hide_app_icon_confirm_title),
-                                message = context.getString(R.string.hide_app_icon_confirm_message),
-                                positiveText = context.getString(R.string.hide_app_icon_confirm_action),
-                                negativeText = context.getString(R.string.cancel),
-                                cancelable = true,
-                            ) == AlertDialogAction.Positive
-                            if (confirmed) {
-                                hideIconNode.checked = true
-                                withContext(Dispatchers.IO) {
-                                    uiStore.hideAppIcon = true
-                                }
-                                onHideIconChange(true)
+        hideIconNode.onToggle = {
+            if (confirmingHideIcon) {
+                // 弹窗确认过程中忽略重复点击，避免叠加多层对话框
+            } else if (!hideIconNode.checked) {
+                confirmingHideIcon = true
+                launch(Dispatchers.Main) {
+                    try {
+                        val confirmed = context.showLiquidAlertDialog(
+                            title = context.getString(R.string.hide_app_icon_confirm_title),
+                            message = context.getString(R.string.hide_app_icon_confirm_message),
+                            positiveText = context.getString(R.string.hide_app_icon_confirm_action),
+                            negativeText = context.getString(R.string.cancel),
+                            cancelable = true,
+                        ) == AlertDialogAction.Positive
+                        if (confirmed) {
+                            hideIconNode.checked = true
+                            withContext(Dispatchers.IO) {
+                                uiStore.hideAppIcon = true
                             }
-                        } finally {
-                            confirmingHideIcon = false
+                            onHideIconChange(true)
                         }
+                    } finally {
+                        confirmingHideIcon = false
                     }
-                } else {
-                    hideIconNode.checked = false
-                    launch(Dispatchers.Main) {
-                        withContext(Dispatchers.IO) {
-                            uiStore.hideAppIcon = false
-                        }
-                        onHideIconChange(false)
+                }
+            } else {
+                hideIconNode.checked = false
+                launch(Dispatchers.Main) {
+                    withContext(Dispatchers.IO) {
+                        uiStore.hideAppIcon = false
                     }
+                    onHideIconChange(false)
                 }
             }
         }
@@ -179,6 +181,7 @@ fun buildAppSettingsPreferenceController(
             icon = R.drawable.ic_baseline_stack,
             title = R.string.hide_from_recents_title,
             summary = R.string.hide_from_recents_desc,
+            initialValue = uiStore.hideFromRecents,
         ) {
             listener = OnChangedListener {
                 onHideFromRecentsChange(uiStore.hideFromRecents)
@@ -192,6 +195,8 @@ fun buildAppSettingsPreferenceController(
             icon = R.drawable.ic_baseline_domain,
             title = R.string.show_traffic,
             summary = R.string.show_traffic_summary,
+            initialValue = cachedSwitchStates?.get("dynamic_notification"),
+            onValueResolved = { cachedSwitchStates?.put("dynamic_notification", it) },
         ) {
             enabled = !running
         }

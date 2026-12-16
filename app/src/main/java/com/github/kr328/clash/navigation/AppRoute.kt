@@ -28,6 +28,9 @@ sealed interface AppRoute {
     data object Providers : AppRoute
 
     @Serializable
+    data class UnlockTest(val proxyName: String? = null) : AppRoute
+
+    @Serializable
     data object AppSettings : AppRoute
 
     @Serializable

@@ -10,6 +10,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,17 +42,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
@@ -74,11 +72,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -95,25 +97,26 @@ import androidx.core.graphics.drawable.toBitmap
 import com.github.kr328.clash.common.compat.foreground
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.compose.components.LightweightGlassCard
+import com.github.kr328.clash.design.compose.components.LiquidAnchoredMenuDivider
+import com.github.kr328.clash.design.compose.components.LiquidAnchoredMenuHeader
+import com.github.kr328.clash.design.compose.components.LiquidAnchoredMenuItem
+import com.github.kr328.clash.design.compose.components.LiquidAnchoredMenuOverlay
 import com.github.kr328.clash.design.compose.components.LiquidBadgeShape
 import com.github.kr328.clash.design.compose.components.LiquidBadgeTone
 import com.github.kr328.clash.design.compose.components.LiquidGlassCard
 import com.github.kr328.clash.design.compose.components.LiquidGlassCheckbox
-import com.github.kr328.clash.design.compose.components.LiquidGlassDivider
 import com.github.kr328.clash.design.compose.components.LiquidGlassProgressBar
-import com.github.kr328.clash.design.compose.components.LiquidGlassRadioIndicator
 import com.github.kr328.clash.design.compose.components.LiquidIconBadge
 import com.github.kr328.clash.design.compose.components.LiquidIconButton
 import com.github.kr328.clash.design.compose.components.LiquidTopBar
-import com.github.kr328.clash.design.compose.components.LocalLiquidModalHostState
 import com.github.kr328.clash.design.compose.components.SquircleShape
 import com.github.kr328.clash.design.compose.components.liquidPressHighlight
+import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import com.github.kr328.clash.design.compose.glass.GlassRenderTier
-import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
-import com.github.kr328.clash.design.compose.glass.clashLiquidGlass
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
 import com.github.kr328.clash.design.compose.theme.LocalContentBackdrop
 import com.github.kr328.clash.design.compose.theme.LocalGlassRenderTier
+import com.github.kr328.clash.design.compose.theme.LocalIsNight
 import com.github.kr328.clash.design.compose.theme.LocalWallBackdrop
 import com.github.kr328.clash.design.model.AppInfoSort
 import com.kyant.backdrop.Backdrop
@@ -153,6 +156,7 @@ private class AppIconBitmapCache(maxEntries: Int = 120) {
 }
 
 private val AccessControlMaxContentWidth = 680.dp
+private val AccessControlMenuRowShape = ContinuousRoundedCornerShape(10.dp)
 
 @Immutable
 private sealed interface AppIconState {
@@ -166,7 +170,8 @@ private sealed interface AppIconState {
  *
  * - 列表项严格使用 [LightweightGlassCard] + 稳定 `key = { it.packageName }` + `LruCache<String, ImageBitmap>(120)` 后台解码；
  * - 树内 200ms 防抖搜索覆盖层与主列表共享勾选集合，状态实时同步；
- * - 树内液态玻璃菜单弹窗完整保留全选/全不选/反选、系统应用过滤（反向布尔语义）、4 项排序单选、倒序与剪贴板导入/导出。
+ * - 顶栏右上角「⋯」通过 [LiquidAnchoredMenuOverlay] 就近弹出液态玻璃悬浮菜单，完整保留全选/全不选/反选、
+ *   系统应用过滤、4 项排序单选、倒序与剪贴板导入/导出。
  */
 @Composable
 fun AccessControlScreen(
@@ -188,7 +193,6 @@ fun AccessControlScreen(
     onExportClipboard: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val modalHostState = LocalLiquidModalHostState.current
     val iconCache = remember { AppIconBitmapCache(maxEntries = 120) }
     val mainListState = rememberLazyListState()
 
@@ -196,10 +200,9 @@ fun AccessControlScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var filteredApps by remember { mutableStateOf<List<AccessControlAppItem>>(emptyList()) }
     var searchPending by remember { mutableStateOf(false) }
-
-    val filterState = rememberUpdatedState(filterSystemAppsChecked)
-    val sortState = rememberUpdatedState(sort)
-    val reverseState = rememberUpdatedState(reverse)
+    // 右上角「⋯」按钮根坐标矩形与当前展开锚点：非空即弹出锚点液态玻璃悬浮菜单
+    var moreButtonBounds by remember { mutableStateOf(Rect.Zero) }
+    var menuAnchorBounds by remember { mutableStateOf<Rect?>(null) }
 
     val layoutDirection = LocalLayoutDirection.current
     // 根部仅读取 systemBars + displayCutout（不含 ime），键盘避让下沉到列表容器的 imePadding()，避免键盘动画每帧重组整页
@@ -249,43 +252,10 @@ fun AccessControlScreen(
         searchPending = false
     }
 
-    fun openMenuModal() {
-        modalHostState.showCustom(cancellable = true) { backdrop, dismiss ->
-            AccessControlMenuSurface(
-                backdrop = backdrop,
-                filterSystemAppsChecked = filterState.value,
-                sort = sortState.value,
-                reverse = reverseState.value,
-                onSelectAll = {
-                    dismiss()
-                    onSelectAll()
-                },
-                onSelectNone = {
-                    dismiss()
-                    onSelectNone()
-                },
-                onSelectInvert = {
-                    dismiss()
-                    onSelectInvert()
-                },
-                onFilterSystemAppsChange = { checked ->
-                    onFilterSystemAppsChange(checked)
-                },
-                onSortChange = { selectedSort ->
-                    onSortChange(selectedSort)
-                },
-                onReverseChange = { reversed ->
-                    onReverseChange(reversed)
-                },
-                onImportClipboard = {
-                    dismiss()
-                    onImportClipboard()
-                },
-                onExportClipboard = {
-                    dismiss()
-                    onExportClipboard()
-                },
-            )
+    // 进入搜索态时顶栏切换为搜索栏，自动收起可能打开的悬浮菜单
+    LaunchedEffect(searchActive) {
+        if (searchActive) {
+            menuAnchorBounds = null
         }
     }
 
@@ -389,9 +359,15 @@ fun AccessControlScreen(
                         LiquidIconButton(
                             icon = Icons.Rounded.MoreVert,
                             contentDescription = stringResource(R.string.more),
-                            onClick = { openMenuModal() },
+                            onClick = { menuAnchorBounds = moreButtonBounds },
                             size = 40.dp,
                             useGlassBackground = false,
+                            // 挂在 LiquidIconButton 外层 48dp 容器上，处于内部按压缩放 graphicsLayer 之前
+                            modifier = Modifier.onGloballyPositioned { coords ->
+                                if (coords.isAttached) {
+                                    moreButtonBounds = coords.boundsInRoot()
+                                }
+                            },
                         )
                     },
                     backdrop = topBarBackdrop,
@@ -401,6 +377,24 @@ fun AccessControlScreen(
                 )
             }
         }
+
+        // 右上角「⋯」液态玻璃锚点悬浮菜单（挂载到 Layer 3，样式与 ProxyMenuOverlay 一致）
+        AccessControlMenuOverlay(
+            expanded = menuAnchorBounds != null,
+            anchorBounds = menuAnchorBounds,
+            filterSystemAppsChecked = filterSystemAppsChecked,
+            sort = sort,
+            reverse = reverse,
+            onDismiss = { menuAnchorBounds = null },
+            onSelectAll = onSelectAll,
+            onSelectNone = onSelectNone,
+            onSelectInvert = onSelectInvert,
+            onFilterSystemAppsChange = onFilterSystemAppsChange,
+            onSortChange = onSortChange,
+            onReverseChange = onReverseChange,
+            onImportClipboard = onImportClipboard,
+            onExportClipboard = onExportClipboard,
+        )
     }
 }
 
@@ -878,12 +872,19 @@ private fun CachedAppIcon(
     }
 }
 
+/**
+ * 访问控制页右上角「⋯」锚点液态玻璃悬浮菜单：
+ * - 复用 [LiquidAnchoredMenuOverlay]（内建滚动，不嵌套额外滚动容器），与 `ProxyMenuOverlay` 视觉参数一致；
+ * - 批量选择与剪贴板导入/导出执行后自动关闭；过滤、排序与倒序保持展开便于连续调节，状态随页面重组实时刷新。
+ */
 @Composable
-private fun AccessControlMenuSurface(
-    backdrop: Backdrop,
+private fun AccessControlMenuOverlay(
+    expanded: Boolean,
+    anchorBounds: Rect?,
     filterSystemAppsChecked: Boolean,
     sort: AppInfoSort,
     reverse: Boolean,
+    onDismiss: () -> Unit,
     onSelectAll: () -> Unit,
     onSelectNone: () -> Unit,
     onSelectInvert: () -> Unit,
@@ -893,257 +894,192 @@ private fun AccessControlMenuSurface(
     onImportClipboard: () -> Unit,
     onExportClipboard: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .padding(horizontal = 24.dp, vertical = 24.dp)
-            .widthIn(min = 280.dp, max = 380.dp)
-            .fillMaxWidth()
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {},
-            )
-            .clashLiquidGlass(
-                shape = ContinuousRoundedCornerShape(26.dp),
-                backdrop = backdrop,
-                spec = LiquidGlassSpecs.Modal,
-            )
-            .heightIn(max = 560.dp)
-            .verticalScroll(rememberScrollState())
-            .padding(vertical = 14.dp),
-    ) {
-        // 批量选择
-        MenuActionRow(
-            labelRes = R.string.select_all,
-            onClick = onSelectAll,
+    // 显式用 State 桥接实时筛选/排序状态与回调，确保菜单展开期间连续点击时在 Layer 3 立即触发快照重组
+    val filterState = rememberUpdatedState(filterSystemAppsChecked)
+    val sortState = rememberUpdatedState(sort)
+    val reverseState = rememberUpdatedState(reverse)
+    val onSelectAllState = rememberUpdatedState(onSelectAll)
+    val onSelectNoneState = rememberUpdatedState(onSelectNone)
+    val onSelectInvertState = rememberUpdatedState(onSelectInvert)
+    val onFilterChangeState = rememberUpdatedState(onFilterSystemAppsChange)
+    val onSortChangeState = rememberUpdatedState(onSortChange)
+    val onReverseChangeState = rememberUpdatedState(onReverseChange)
+    val onImportClipboardState = rememberUpdatedState(onImportClipboard)
+    val onExportClipboardState = rememberUpdatedState(onExportClipboard)
+
+    LiquidAnchoredMenuOverlay(
+        expanded = expanded,
+        anchorBounds = anchorBounds,
+        onDismiss = onDismiss,
+        minWidth = 228.dp,
+        maxWidth = 272.dp,
+    ) { dismiss ->
+        val currentFilterChecked = filterState.value
+        val currentSort = sortState.value
+        val currentReverse = reverseState.value
+
+        // 分组 1：批量选择（点击后关闭菜单）
+        LiquidAnchoredMenuItem(
+            text = stringResource(R.string.select_all),
+            onClick = {
+                dismiss()
+                onSelectAllState.value.invoke()
+            },
         )
-        MenuActionRow(
-            labelRes = R.string.select_none,
-            onClick = onSelectNone,
+        LiquidAnchoredMenuItem(
+            text = stringResource(R.string.select_none),
+            onClick = {
+                dismiss()
+                onSelectNoneState.value.invoke()
+            },
         )
-        MenuActionRow(
-            labelRes = R.string.select_invert,
-            onClick = onSelectInvert,
+        LiquidAnchoredMenuItem(
+            text = stringResource(R.string.select_invert),
+            onClick = {
+                dismiss()
+                onSelectInvertState.value.invoke()
+            },
         )
 
-        MenuSectionDivider()
+        LiquidAnchoredMenuDivider()
 
-        // 过滤：勾选表示隐藏系统应用，文案直接表达正向操作语义避免误解
-        MenuSectionTitle(labelRes = R.string.filter)
-        MenuCheckboxRow(
+        // 分组 2：过滤（勾选表示隐藏系统应用，保持菜单展开便于连续调节）
+        LiquidAnchoredMenuHeader(title = stringResource(R.string.filter))
+        AccessControlSelectableMenuRow(
             labelRes = R.string.hide_system_apps,
-            checked = filterSystemAppsChecked,
-            onToggle = { onFilterSystemAppsChange(!filterSystemAppsChecked) },
+            checked = currentFilterChecked,
+            role = Role.Checkbox,
+            onClick = { onFilterChangeState.value.invoke(!currentFilterChecked) },
         )
 
-        MenuSectionDivider()
+        LiquidAnchoredMenuDivider()
 
-        // 排序
-        MenuSectionTitle(labelRes = R.string.sort)
-        MenuRadioRow(
+        // 分组 3：排序与倒序（保持菜单展开便于连续调节）
+        LiquidAnchoredMenuHeader(title = stringResource(R.string.sort))
+        AccessControlSelectableMenuRow(
             labelRes = R.string.name,
-            selected = sort == AppInfoSort.Label,
-            onClick = { onSortChange(AppInfoSort.Label) },
+            checked = currentSort == AppInfoSort.Label,
+            role = Role.RadioButton,
+            onClick = { onSortChangeState.value.invoke(AppInfoSort.Label) },
         )
-        MenuRadioRow(
+        AccessControlSelectableMenuRow(
             labelRes = R.string.package_name,
-            selected = sort == AppInfoSort.PackageName,
-            onClick = { onSortChange(AppInfoSort.PackageName) },
+            checked = currentSort == AppInfoSort.PackageName,
+            role = Role.RadioButton,
+            onClick = { onSortChangeState.value.invoke(AppInfoSort.PackageName) },
         )
-        MenuRadioRow(
+        AccessControlSelectableMenuRow(
             labelRes = R.string.install_time,
-            selected = sort == AppInfoSort.InstallTime,
-            onClick = { onSortChange(AppInfoSort.InstallTime) },
+            checked = currentSort == AppInfoSort.InstallTime,
+            role = Role.RadioButton,
+            onClick = { onSortChangeState.value.invoke(AppInfoSort.InstallTime) },
         )
-        MenuRadioRow(
+        AccessControlSelectableMenuRow(
             labelRes = R.string.update_time,
-            selected = sort == AppInfoSort.UpdateTime,
-            onClick = { onSortChange(AppInfoSort.UpdateTime) },
+            checked = currentSort == AppInfoSort.UpdateTime,
+            role = Role.RadioButton,
+            onClick = { onSortChangeState.value.invoke(AppInfoSort.UpdateTime) },
         )
-        LiquidGlassDivider(
-            horizontalPadding = 20.dp,
-            modifier = Modifier.padding(vertical = 4.dp),
-        )
-        MenuCheckboxRow(
+        LiquidAnchoredMenuDivider()
+        AccessControlSelectableMenuRow(
             labelRes = R.string.reverse,
-            checked = reverse,
-            onToggle = { onReverseChange(!reverse) },
+            checked = currentReverse,
+            role = Role.Checkbox,
+            onClick = { onReverseChangeState.value.invoke(!currentReverse) },
         )
 
-        MenuSectionDivider()
+        LiquidAnchoredMenuDivider()
 
-        // 剪贴板导入 / 导出
-        MenuSectionTitle(labelRes = R.string.external)
-        MenuActionRow(
-            labelRes = R.string.import_from_clipboard,
-            onClick = onImportClipboard,
+        // 分组 4：剪贴板导入 / 导出（点击后关闭菜单）
+        LiquidAnchoredMenuHeader(title = stringResource(R.string.external))
+        LiquidAnchoredMenuItem(
+            text = stringResource(R.string.import_from_clipboard),
+            onClick = {
+                dismiss()
+                onImportClipboardState.value.invoke()
+            },
         )
-        MenuActionRow(
-            labelRes = R.string.export_to_clipboard,
-            onClick = onExportClipboard,
-        )
-    }
-}
-
-@Composable
-private fun MenuSectionDivider() {
-    LiquidGlassDivider(
-        horizontalPadding = 18.dp,
-        modifier = Modifier.padding(vertical = 6.dp),
-    )
-}
-
-@Composable
-private fun MenuSectionTitle(@StringRes labelRes: Int) {
-    val colors = ClashLiquidTheme.colors
-    Text(
-        text = stringResource(labelRes),
-        color = colors.primary,
-        style = MaterialTheme.typography.labelMedium.copy(
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.2.sp,
-        ),
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-    )
-}
-
-@Composable
-private fun MenuActionRow(
-    @StringRes labelRes: Int,
-    onClick: () -> Unit,
-) {
-    val colors = ClashLiquidTheme.colors
-    val rowShape = ContinuousRoundedCornerShape(14.dp)
-    val interactionSource = remember { MutableInteractionSource() }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp)
-            .defaultMinSize(minHeight = 46.dp)
-            .clip(rowShape)
-            .liquidPressHighlight(
-                interactionSource = interactionSource,
-                shape = rowShape,
-            )
-            .focusable(interactionSource = interactionSource)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(labelRes),
-            color = colors.textPrimary,
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        LiquidAnchoredMenuItem(
+            text = stringResource(R.string.export_to_clipboard),
+            onClick = {
+                dismiss()
+                onExportClipboardState.value.invoke()
+            },
         )
     }
 }
 
+/**
+ * 与 `ProxyMenuItemRow` 样式一致的勾选/单选菜单行（40dp 最小触控高度、10dp 圆角、右侧 16dp 对勾与 D-Pad 焦点反馈）。
+ */
 @Composable
-private fun MenuCheckboxRow(
+private fun AccessControlSelectableMenuRow(
     @StringRes labelRes: Int,
     checked: Boolean,
-    onToggle: () -> Unit,
-) {
-    val colors = ClashLiquidTheme.colors
-    val rowShape = ContinuousRoundedCornerShape(14.dp)
-    val interactionSource = remember { MutableInteractionSource() }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp)
-            .defaultMinSize(minHeight = 46.dp)
-            .clip(rowShape)
-            .liquidPressHighlight(
-                interactionSource = interactionSource,
-                shape = rowShape,
-            )
-            .focusable(interactionSource = interactionSource)
-            .toggleable(
-                value = checked,
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Checkbox,
-                onValueChange = { onToggle() },
-            )
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(labelRes),
-            color = if (checked) colors.primary else colors.textPrimary,
-            style = MaterialTheme.typography.bodyLarge.copy(
-                fontSize = 15.sp,
-                fontWeight = if (checked) FontWeight.Medium else FontWeight.Normal,
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        if (checked) {
-            Icon(
-                imageVector = Icons.Rounded.Check,
-                contentDescription = null,
-                tint = colors.primary,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun MenuRadioRow(
-    @StringRes labelRes: Int,
-    selected: Boolean,
+    role: Role,
     onClick: () -> Unit,
 ) {
     val colors = ClashLiquidTheme.colors
-    val rowShape = ContinuousRoundedCornerShape(14.dp)
+    val isNight = LocalIsNight.current
+    val accentColor = if (isNight) colors.onPrimaryContainer else colors.primary
     val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val focused by interactionSource.collectIsFocusedAsState()
+
+    val rowHighlight = when {
+        pressed -> accentColor.copy(alpha = if (isNight) 0.18f else 0.12f)
+        focused -> accentColor.copy(alpha = if (isNight) 0.14f else 0.08f)
+        else -> Color.Transparent
+    }
+
+    val selectionModifier = if (role == Role.Checkbox) {
+        Modifier.toggleable(
+            value = checked,
+            interactionSource = interactionSource,
+            indication = null,
+            role = Role.Checkbox,
+            onValueChange = { onClick() },
+        )
+    } else {
+        Modifier.selectable(
+            selected = checked,
+            interactionSource = interactionSource,
+            indication = null,
+            role = Role.RadioButton,
+            onClick = onClick,
+        )
+    }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp)
-            .defaultMinSize(minHeight = 46.dp)
-            .clip(rowShape)
-            .liquidPressHighlight(
-                interactionSource = interactionSource,
-                shape = rowShape,
-            )
+            .heightIn(min = 40.dp)
+            .clip(AccessControlMenuRowShape)
+            .background(rowHighlight)
             .focusable(interactionSource = interactionSource)
-            .selectable(
-                selected = selected,
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.RadioButton,
-                onClick = onClick,
-            )
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .then(selectionModifier)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = stringResource(labelRes),
-            color = if (selected) colors.primary else colors.textPrimary,
-            style = MaterialTheme.typography.bodyLarge.copy(
-                fontSize = 15.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            ),
+            color = if (checked) accentColor else colors.textPrimary,
+            fontSize = 13.sp,
+            fontWeight = if (checked) FontWeight.Bold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Spacer(modifier = Modifier.width(12.dp))
-        LiquidGlassRadioIndicator(selected = selected)
+        Spacer(modifier = Modifier.width(8.dp))
+        if (checked) {
+            Icon(
+                painter = painterResource(R.drawable.ic_ios_checkmark),
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(16.dp),
+            )
+        } else {
+            Spacer(modifier = Modifier.size(16.dp))
+        }
     }
 }

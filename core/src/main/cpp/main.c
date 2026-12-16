@@ -276,6 +276,21 @@ Java_com_github_kr328_clash_core_bridge_Bridge_nativePatchSelector(JNIEnv *env, 
     return (jboolean) patchSelector(_selector, _name);
 }
 
+// 取消策略组的手动固定节点，恢复自动选择
+JNIEXPORT jboolean JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeClearSelector(JNIEnv *env, jobject thiz,
+                                                                   jstring selector) {
+    TRACE_METHOD();
+
+    if (selector == NULL) {
+        return 0;
+    }
+
+    scoped_string _selector = get_string(selector);
+
+    return (jboolean) clearSelector(_selector);
+}
+
 JNIEXPORT void JNICALL
 Java_com_github_kr328_clash_core_bridge_Bridge_nativeLoad(JNIEnv *env, jobject thiz,
                                                           jobject completable, jstring path) {
@@ -454,6 +469,40 @@ Java_com_github_kr328_clash_core_bridge_Bridge_nativeSubscribeLogcat(JNIEnv *env
     subscribeLogcat(_callback);
 }
 
+// 发起流媒体与 AI 平台解锁检测，结果通过回调逐项上报
+JNIEXPORT void JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeCheckMediaUnlock(
+        JNIEnv *env, jobject thiz,
+        jobject callback,
+        jstring task_id,
+        jstring proxy_name,
+        jstring service_ids) {
+    TRACE_METHOD();
+
+    jobject _callback = new_global(callback);
+    scoped_string _task_id = task_id == NULL ? NULL : get_string(task_id);
+    scoped_string _proxy_name = proxy_name == NULL ? NULL : get_string(proxy_name);
+    scoped_string _service_ids = service_ids == NULL ? NULL : get_string(service_ids);
+
+    checkMediaUnlock(_callback, _task_id, _proxy_name, _service_ids);
+}
+
+// 按任务 ID 主动中止正在进行的流媒体解锁检测
+JNIEXPORT void JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeCancelMediaUnlock(
+        JNIEnv *env, jobject thiz,
+        jstring task_id) {
+    TRACE_METHOD();
+
+    if (task_id == NULL) {
+        return;
+    }
+
+    scoped_string _task_id = get_string(task_id);
+
+    cancelMediaUnlock(_task_id);
+}
+
 
 static jmethodID m_tun_interface_mark_socket;
 static jmethodID m_tun_interface_query_socket_uid;
@@ -463,6 +512,8 @@ static jmethodID m_logcat_interface_received;
 static jmethodID m_clash_exception;
 static jmethodID m_fetch_callback_report;
 static jmethodID m_fetch_callback_complete;
+static jmethodID m_unlock_callback_report;
+static jmethodID m_unlock_callback_complete;
 static jmethodID m_open;
 static jmethodID m_get_message;
 static jclass c_clash_exception;
@@ -546,6 +597,51 @@ static void call_fetch_callback_complete_impl(void *fetch_callback, const char *
                            (jstring) _error);
 }
 
+// 将 Go 层产出的单项解锁结果 JSON 回调给 Kotlin 层
+static void call_unlock_callback_report_impl(void *unlock_callback, const char *item_json) {
+    TRACE_METHOD();
+
+    if (item_json == NULL) {
+        return;
+    }
+
+    ATTACH_JNI();
+
+    jstring _item_json = new_string(item_json);
+
+    (*env)->CallVoidMethod(env,
+                           (jobject) unlock_callback,
+                           (jmethodID) m_unlock_callback_report,
+                           _item_json);
+
+    jni_catch_exception(env);
+    if (_item_json != NULL) {
+        (*env)->DeleteLocalRef(env, _item_json);
+    }
+}
+
+// 通知 Kotlin 层流媒体解锁任务结束（error 为 NULL 表示成功或取消结束）
+static void call_unlock_callback_complete_impl(void *unlock_callback, const char *error) {
+    TRACE_METHOD();
+
+    ATTACH_JNI();
+
+    jstring _error = NULL;
+    if (error != NULL) {
+        _error = new_string(error);
+    }
+
+    (*env)->CallVoidMethod(env,
+                           (jobject) unlock_callback,
+                           (jmethodID) m_unlock_callback_complete,
+                           _error);
+
+    jni_catch_exception(env);
+    if (_error != NULL) {
+        (*env)->DeleteLocalRef(env, _error);
+    }
+}
+
 static int call_logcat_interface_received_impl(void *callback, const char *payload) {
     TRACE_METHOD();
 
@@ -617,6 +713,7 @@ JNI_OnLoad(JavaVM *vm, void *reserved) {
     jclass c_tun_interface = find_class("com/github/kr328/clash/core/bridge/TunInterface");
     jclass c_completable = find_class("kotlinx/coroutines/CompletableDeferred");
     jclass c_fetch_callback = find_class("com/github/kr328/clash/core/bridge/FetchCallback");
+    jclass c_unlock_callback = find_class("com/github/kr328/clash/core/bridge/UnlockCheckCallback");
     jclass c_logcat_interface = find_class("com/github/kr328/clash/core/bridge/LogcatInterface");
     jclass _c_clash_exception = find_class("com/github/kr328/clash/core/bridge/ClashException");
     jclass _c_content = find_class("com/github/kr328/clash/core/bridge/Content");
@@ -633,6 +730,10 @@ JNI_OnLoad(JavaVM *vm, void *reserved) {
                                           "(Ljava/lang/String;)V");
     m_fetch_callback_complete = find_method(c_fetch_callback, "complete",
                                             "(Ljava/lang/String;)V");
+    m_unlock_callback_report = find_method(c_unlock_callback, "report",
+                                           "(Ljava/lang/String;)V");
+    m_unlock_callback_complete = find_method(c_unlock_callback, "complete",
+                                             "(Ljava/lang/String;)V");
     m_completable_complete_exceptionally = find_method(c_completable, "completeExceptionally",
                                                        "(Ljava/lang/Throwable;)Z");
     m_logcat_interface_received = find_method(c_logcat_interface, "received",
@@ -657,6 +758,8 @@ JNI_OnLoad(JavaVM *vm, void *reserved) {
     complete_func = &call_completable_complete_impl;
     fetch_report_func = &call_fetch_callback_report_impl;
     fetch_complete_func = &call_fetch_callback_complete_impl;
+    unlock_report_func = &call_unlock_callback_report_impl;
+    unlock_complete_func = &call_unlock_callback_complete_impl;
     logcat_received_func = &call_logcat_interface_received_impl;
     open_content_func = &open_content_impl;
     release_object_func = &release_jni_object_impl;

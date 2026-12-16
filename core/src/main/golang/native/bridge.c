@@ -11,6 +11,10 @@ void (*fetch_report_func)(void *fetch_callback, const char *status_json);
 
 void (*fetch_complete_func)(void *fetch_callback, const char *error);
 
+void (*unlock_report_func)(void *unlock_callback, const char *item_json);
+
+void (*unlock_complete_func)(void *unlock_callback, const char *error);
+
 int (*logcat_received_func)(void *logcat_interface, const char *payload);
 
 int (*open_content_func)(const char *url, char *error, int error_length);
@@ -56,6 +60,24 @@ void fetch_report(void *fetch_callback, char *json_status) {
     fetch_report_func(fetch_callback, json_status);
 
     free(json_status);
+}
+
+// 回调单项流媒体解锁结果并释放 Go 侧分配的 JSON 字符串
+void unlock_report(void *unlock_callback, char *item_json) {
+    TRACE_METHOD();
+
+    unlock_report_func(unlock_callback, item_json);
+
+    free(item_json);
+}
+
+// 回调流媒体解锁任务完成状态并释放 Go 侧分配的错误字符串
+void unlock_complete(void *unlock_callback, char *error) {
+    TRACE_METHOD();
+
+    unlock_complete_func(unlock_callback, error);
+
+    free(error);
 }
 
 int logcat_received(void *logcat_interface, char *payload) {

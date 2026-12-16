@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,6 +47,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -59,6 +61,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -83,6 +86,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -98,6 +102,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.getSystemService
 import com.github.kr328.clash.design.R
+import com.github.kr328.clash.design.compose.components.LightweightGlassCard
 import com.github.kr328.clash.design.compose.components.LiquidAlertResult
 import com.github.kr328.clash.design.compose.components.LiquidBadgeShape
 import com.github.kr328.clash.design.compose.components.LiquidBadgeTone
@@ -128,6 +133,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 private val OfflinePillShape = ContinuousRoundedCornerShape(10.dp)
+private val FixedBannerShape = ContinuousRoundedCornerShape(14.dp)
 private val HeaderButtonSize = 36.dp
 private val HeaderToolbarHeight = 56.dp
 private val HeaderSearchBarHeight = 50.dp
@@ -219,10 +225,20 @@ fun ProxyScreen(
         searchQuery = ""
     }
 
-    val groupSummaries = remember(state.pages) {
+    val configuration = LocalConfiguration.current
+    val groupPinnedFlags = remember(state.pages) {
+        state.pages.map { page -> !page.fixedNodeName.isNullOrBlank() }
+    }
+    val groupSummaries = remember(state.pages, configuration, context) {
         state.pages.map { page ->
-            page.selectedNodeName?.takeIf { it.isNotBlank() }
-                ?: page.nodes.firstOrNull { it.selected }?.title
+            val fixedNode = page.fixedNodeName?.takeIf { it.isNotBlank() }
+            if (fixedNode != null) {
+                // 已固定分组在快选菜单中展示“已固定 · 节点名”，一眼区分手动固定与自动组
+                context.getString(R.string.proxy_fixed_summary, fixedNode)
+            } else {
+                page.selectedNodeName?.takeIf { it.isNotBlank() }
+                    ?: page.nodes.firstOrNull { it.selected }?.title
+            }
         }
     }
 
@@ -233,6 +249,8 @@ fun ProxyScreen(
             else -> context.getString(R.string.proxy_delay_untested)
         }
         val typeLabel = node.proxyType.ifBlank { node.subtitle }
+        val unlockTestCallback = actions.onUnlockTestNode
+        val showUnlockTestAction = unlockTestCallback != null && !node.isBuiltInVirtual
         coroutineScope.launch {
             val result = modalHostState.showAlert(
                 title = context.getString(R.string.proxy_node_detail_title),
@@ -244,16 +262,29 @@ fun ProxyScreen(
                 ),
                 confirmLabel = context.getString(R.string.proxy_copy_node_name),
                 dismissLabel = context.getString(R.string.close),
+                neutralLabel = if (showUnlockTestAction) {
+                    context.getString(R.string.unlock_test)
+                } else {
+                    null
+                },
                 cancellable = true,
             )
-            if (result == LiquidAlertResult.Confirmed) {
-                context.getSystemService<ClipboardManager>()?.setPrimaryClip(
-                    ClipData.newPlainText("proxy_node", node.name)
-                )
-                toastHostState.enqueue(
-                    message = context.getString(R.string.copied),
-                    duration = ToastDuration.Short,
-                )
+            when (result) {
+                LiquidAlertResult.Confirmed -> {
+                    context.getSystemService<ClipboardManager>()?.setPrimaryClip(
+                        ClipData.newPlainText("proxy_node", node.name)
+                    )
+                    toastHostState.enqueue(
+                        message = context.getString(R.string.copied),
+                        duration = ToastDuration.Short,
+                    )
+                }
+
+                LiquidAlertResult.Neutral -> {
+                    unlockTestCallback?.invoke(node.name)
+                }
+
+                else -> Unit
             }
         }
     }
@@ -401,6 +432,7 @@ fun ProxyScreen(
                     ) { pageIndex ->
                         val page = state.pages.getOrNull(pageIndex)
                         val groupName = state.groupNames.getOrNull(pageIndex).orEmpty()
+                        val fixedNodeName = page?.fixedNodeName?.takeIf { it.isNotBlank() }
                         val rawNodes = page?.nodes.orEmpty()
                         val groupTested = page?.tested == true || groupName in state.testedGroups
                         // 仅当当前组已测速或包含有效延迟数据时才隐藏超时节点，防止未测速组被整页清空
@@ -461,12 +493,13 @@ fun ProxyScreen(
                             }
                         }
 
-                        // 一键定位到当前选中节点
+                        // 一键定位到当前选中节点（列表顶部存在固定状态条时补齐 1 个头部索引偏移）
                         LaunchedEffect(locateSelectedToken) {
                             if (locateSelectedToken > 0 && pageIndex == pagerState.currentPage) {
                                 val selectedIdx = filteredNodes.indexOfFirst { it.selected }
                                 if (selectedIdx >= 0) {
-                                    gridState.animateScrollToItem(selectedIdx)
+                                    val headerOffset = if (fixedNodeName != null) 1 else 0
+                                    gridState.animateScrollToItem(selectedIdx + headerOffset)
                                 } else if (rawNodes.any { it.selected }) {
                                     toastHostState.enqueue(
                                         message = context.getString(R.string.proxy_selected_node_filtered_out),
@@ -535,7 +568,24 @@ fun ProxyScreen(
                                     .fillMaxSize()
                                     .imePadding(),
                             ) {
+                                // 仅已手动固定的策略组在网格顶部插入跨整行轻量状态条，未固定与 Selector 组零占位
+                                if (fixedNodeName != null) {
+                                    item(
+                                        key = "__proxy_fixed_banner__$groupName",
+                                        span = { GridItemSpan(maxLineSpan) },
+                                        contentType = "proxy_fixed_banner",
+                                    ) {
+                                        ProxyFixedNodeBanner(
+                                            fixedNodeName = fixedNodeName,
+                                            selectedNodeName = page?.selectedNodeName,
+                                            isOfflineMode = state.isOfflineMode,
+                                            onRestoreAuto = { actions.onClearFixedNode(pageIndex) },
+                                        )
+                                    }
+                                }
+
                                 val pageSelectable = page?.selectable == true
+                                val isLoadBalanceGroup = page?.groupType.equals("LoadBalance", ignoreCase = true)
                                 items(
                                     items = filteredNodes,
                                     key = { it.stableKey },
@@ -547,11 +597,19 @@ fun ProxyScreen(
                                         selectable = pageSelectable,
                                         groupTested = groupTested,
                                         onClick = {
-                                            actions.onSelectNode(pageIndex, node.name)
+                                            // 再次点击当前已固定节点直接忽略，避免误触取消固定或重复提交
+                                            if (fixedNodeName == null || node.name != fixedNodeName) {
+                                                actions.onSelectNode(pageIndex, node.name)
+                                            }
                                         },
                                         onUnselectableClick = {
+                                            val tipRes = if (isLoadBalanceGroup) {
+                                                R.string.proxy_group_load_balance_not_selectable_tip
+                                            } else {
+                                                R.string.proxy_group_not_selectable_tip
+                                            }
                                             toastHostState.enqueue(
-                                                message = context.getString(R.string.proxy_group_not_selectable_tip),
+                                                message = context.getString(tipRes),
                                                 duration = ToastDuration.Short,
                                             )
                                         },
@@ -730,6 +788,7 @@ fun ProxyScreen(
                         backdrop = chromeBackdrop,
                         onTabReselected = { localScrollToTopToken++ },
                         groupSummaries = groupSummaries,
+                        groupPinnedFlags = groupPinnedFlags,
                         modifier = Modifier.padding(
                             start = 20.dp,
                             end = 20.dp,
@@ -780,8 +839,192 @@ fun ProxyScreen(
                 onSelectOverrideMode = actions.onSelectOverrideMode,
                 onSelectProxyLine = actions.onSelectProxyLine,
                 onSelectProxySort = actions.onSelectProxySort,
+                onOpenUnlockTest = actions.onOpenUnlockTest,
             )
         }
+    }
+}
+
+/**
+ * 自动策略组（URLTest / Fallback）手动固定后的列表顶部轻量状态条：
+ * - 基于 [LightweightGlassCard] 纯轻量绘制，严禁使用重型 `drawBackdrop`，保障 120Hz 滚动流畅并适配 4 档 [GlassRenderTier]；
+ * - 在线模式下若 `fixedNodeName != selectedNodeName` 且当前节点非空，切换为降级提醒态，告知用户已自动回落到备用节点；
+ * - 右侧提供一键“恢复自动”胶囊按钮，回调清除固定节点。
+ */
+@Composable
+private fun ProxyFixedNodeBanner(
+    fixedNodeName: String,
+    selectedNodeName: String?,
+    isOfflineMode: Boolean,
+    onRestoreAuto: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ClashLiquidTheme.colors
+    val isNight = LocalIsNight.current
+    val activeSelected = selectedNodeName?.takeIf { it.isNotBlank() }
+    val degradedFallbackNode = if (!isOfflineMode && activeSelected != null && activeSelected != fixedNodeName) {
+        activeSelected
+    } else {
+        null
+    }
+    val isDegraded = degradedFallbackNode != null
+
+    val normalAccent = if (isNight) colors.onPrimaryContainer else colors.primary
+    val warningAccent = colors.delayMedium
+    val badgeIconTint = if (isDegraded) warningAccent else normalAccent
+    val badgeBgColor = if (isDegraded) {
+        warningAccent.copy(alpha = if (isNight) 0.18f else 0.12f)
+    } else {
+        normalAccent.copy(alpha = if (isNight) 0.14f else 0.08f)
+    }
+
+    val bannerMessage = if (degradedFallbackNode != null) {
+        stringResource(R.string.proxy_fixed_banner_degraded, fixedNodeName, degradedFallbackNode)
+    } else {
+        stringResource(R.string.proxy_fixed_banner_pinned, fixedNodeName)
+    }
+
+    LightweightGlassCard(
+        shape = FixedBannerShape,
+        contentPadding = PaddingValues(start = 11.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (isDegraded) {
+                    Modifier.border(
+                        width = 1.dp,
+                        color = warningAccent.copy(alpha = if (isNight) 0.55f else 0.42f),
+                        shape = FixedBannerShape,
+                    )
+                } else {
+                    Modifier
+                }
+            ),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(badgeBgColor),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isDegraded) {
+                    Icon(
+                        imageVector = Icons.Rounded.WarningAmber,
+                        contentDescription = null,
+                        tint = badgeIconTint,
+                        modifier = Modifier.size(14.dp),
+                    )
+                } else {
+                    // 正常固定态复用与顶部策略组 Tab 一致的 iOS 斜角大头钉，保持视觉统一
+                    Icon(
+                        painter = painterResource(R.drawable.ic_ios_pin),
+                        contentDescription = null,
+                        tint = badgeIconTint,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Text(
+                text = bannerMessage,
+                color = colors.textPrimary,
+                fontSize = 12.5.sp,
+                lineHeight = 16.5.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = if (isDegraded) 3 else 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            ProxyRestoreAutoPillButton(
+                text = stringResource(R.string.proxy_fixed_restore_auto),
+                onClick = onRestoreAuto,
+            )
+        }
+    }
+}
+
+/**
+ * 固定状态条右侧的轻量“恢复自动”胶囊按钮（纯轻量绘制，不使用 `drawBackdrop`，兼容全档位玻璃与 D-Pad 焦点）。
+ */
+@Composable
+private fun ProxyRestoreAutoPillButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ClashLiquidTheme.colors
+    val isNight = LocalIsNight.current
+    val glassTier = LocalGlassRenderTier.current
+    val useGlassLook = glassTier != GlassRenderTier.Off && !colors.isAmoledPureBlack
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val focused by interactionSource.collectIsFocusedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 580f),
+        label = "proxy_restore_auto_scale",
+    )
+
+    val textColor = if (useGlassLook) {
+        if (isNight) colors.onPrimaryContainer else colors.primary
+    } else {
+        colors.onPrimaryContainer
+    }
+    val bgColor = if (useGlassLook) {
+        if (isNight) {
+            Color.White.copy(alpha = if (pressed) 0.22f else 0.14f)
+        } else {
+            Color(0xFF0F172A).copy(alpha = if (pressed) 0.13f else 0.08f)
+        }
+    } else {
+        colors.primaryContainer
+    }
+    val borderColor = when {
+        focused -> colors.primary.copy(alpha = if (isNight) 0.90f else 0.85f)
+        useGlassLook -> if (isNight) Color.White.copy(alpha = 0.24f) else Color(0xFF0F172A).copy(alpha = 0.14f)
+        else -> colors.cardBorder
+    }
+    val borderWidth = if (focused) 1.5.dp else 0.7.dp
+
+    Box(
+        modifier = modifier
+            .defaultMinSize(minHeight = 32.dp)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clip(ContinuousCapsuleShape)
+            .background(bgColor)
+            .border(width = borderWidth, color = borderColor, shape = ContinuousCapsuleShape)
+            .focusable(interactionSource = interactionSource)
+            .clickable(
+                role = Role.Button,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 11.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = textColor,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

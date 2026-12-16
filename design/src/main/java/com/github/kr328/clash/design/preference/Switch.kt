@@ -21,6 +21,8 @@ fun PreferenceScreen.switch(
     @DrawableRes icon: Int? = null,
     @StringRes title: Int? = null,
     @StringRes summary: Int? = null,
+    initialValue: Boolean? = null,
+    onValueResolved: ((Boolean) -> Unit)? = null,
     configure: SwitchPreference.() -> Unit = {},
 ): SwitchPreference {
     val node = SwitchNode(
@@ -28,6 +30,8 @@ fun PreferenceScreen.switch(
         initialTitle = title?.let { context.getString(it) },
         initialIconRes = icon,
         initialSummary = summary?.let { context.getString(it) },
+        initialChecked = initialValue ?: false,
+        initialInitialized = initialValue != null,
     )
 
     val impl = object : SwitchPreference {
@@ -60,14 +64,17 @@ fun PreferenceScreen.switch(
     addNode(node)
 
     launch(Dispatchers.Main) {
-        val initialValue = withContext(Dispatchers.IO) {
+        val loadedValue = withContext(Dispatchers.IO) {
             value.get()
         }
-        node.checked = initialValue
+        node.checked = loadedValue
+        node.initialized = true
+        onValueResolved?.invoke(loadedValue)
 
         node.onToggle = {
             val next = !node.checked
             node.checked = next
+            onValueResolved?.invoke(next)
 
             this@switch.launch(Dispatchers.Main) {
                 withContext(Dispatchers.IO) {

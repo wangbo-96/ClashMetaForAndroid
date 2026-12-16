@@ -70,7 +70,13 @@
     <string name="proxy_delay_test_cancelled">Тест задержки отменён</string>
     <string name="proxy_delay_test_summary">Тест завершён: %1$d доступно / %2$d тайм-аут</string>
     <string name="proxy_group_not_selectable_tip">Эта группа управляется автоматически и не выбирается вручную</string>
-    <string name="proxy_hide_unselectable_groups">Скрыть невыбираемые группы</string>
+    <string name="proxy_group_load_balance_not_selectable_tip">В группах балансировки нагрузки нельзя выбирать узлы вручную</string>
+    <string name="proxy_group_restored_auto">Восстановлен автовыбор</string>
+    <string name="proxy_fixed_banner_pinned">Закреплено вручную: %1$s</string>
+    <string name="proxy_fixed_banner_degraded">Закреплённый узел «%1$s» недоступен; автовыбор: «%2$s»</string>
+    <string name="proxy_fixed_restore_auto">Автовыбор</string>
+    <string name="proxy_fixed_summary">Закреплено · %1$s</string>
+    <string name="proxy_hide_unselectable_groups">Скрыть автогруппы</string>
     <string name="proxy_hide_timeout_nodes">Скрыть узлы с тайм-аутом</string>
     <string name="proxy_all_groups">Выбрать группу прокси</string>
     <string name="proxy_groups_count">Групп: %1$d</string>

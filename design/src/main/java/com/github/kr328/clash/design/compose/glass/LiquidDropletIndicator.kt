@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -93,9 +94,11 @@ import kotlin.math.sin
 @Stable
 class LiquidDropletState(
     internal val density: Float,
-    var restInsetVerticalDp: Float = 5f,
-    var maxCornerRadiusDp: Float = 20f,
+    restInsetVerticalDp: Float = 5f,
+    maxCornerRadiusDp: Float = 20f,
 ) {
+    var restInsetVerticalDp by mutableFloatStateOf(restInsetVerticalDp)
+    var maxCornerRadiusDp by mutableFloatStateOf(maxCornerRadiusDp)
     private enum class MotionMode {
         Idle,
         RollingTransition,
@@ -460,13 +463,23 @@ fun rememberLiquidDropletState(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val density = LocalDensity.current.density
-    val state = remember(density, restInsetVertical, maxCornerRadius) {
+    val state = remember(density) {
         LiquidDropletState(
             density = density,
             restInsetVerticalDp = restInsetVertical.value,
             maxCornerRadiusDp = maxCornerRadius.value,
         ).apply {
             animatorDurationScale = readAnimatorDurationScale(context)
+        }
+    }
+
+    // 随屏幕物理圆角、分屏或旋屏动态更新内边距与圆角上限，不重建状态机以避免丢失位置与动画
+    SideEffect {
+        if (state.restInsetVerticalDp != restInsetVertical.value) {
+            state.restInsetVerticalDp = restInsetVertical.value
+        }
+        if (state.maxCornerRadiusDp != maxCornerRadius.value) {
+            state.maxCornerRadiusDp = maxCornerRadius.value
         }
     }
 
@@ -487,7 +500,7 @@ fun rememberLiquidDropletState(
 }
 
 /**
- * 独立的三次贝塞尔液态水滴指示器绘制层：
+ * 独立的液态水滴指示器绘制层（与外框及 AGSL 透镜统一采用 Apple iOS G2 连续曲率圆角轮廓）：
  * 既可单独挂载在自定义槽位轨道（如策略组横向滚动标签栏）中，也可配合 [LiquidDropletTrack] 叠加内层透镜折射。
  */
 @Composable
@@ -551,7 +564,6 @@ fun LiquidDropletIndicator(
                 bottom = bottom,
                 radius = radius,
                 bead = bead,
-                velocityBias = velocityBias,
                 density = density,
                 isNight = isNight,
                 isClearHighlight = isClearHighlight,
@@ -559,17 +571,14 @@ fun LiquidDropletIndicator(
             )
         }
 
-        // 2. 主三次贝塞尔液滴轮廓与极清澈高通透水晶体（去除厚重白雾与灰暗晕染）
-        buildLiquidDropletPath(
+        // 2. 与外框及 AGSL 透镜一致的 Apple iOS G2 连续曲率液滴轮廓与极清澈高通透水晶体
+        buildIosContinuousRoundedRectPath(
             outPath = dropletPath,
             left = left,
             top = top,
             right = right,
             bottom = bottom,
-            cornerRadius = radius,
-            bead = bead,
-            velocityBias = velocityBias,
-            density = density,
+            topLeftRadius = radius,
         )
 
         val bodyTop: Color
@@ -708,19 +717,16 @@ fun LiquidDropletIndicator(
             }
         }
 
-        // 5. 单层发丝级菲涅尔玻璃描边（浅色模式下使用通透冷岩灰折光边，勾勒清晰玻璃边缘且绝不发白发厚）
+        // 5. 单层发丝级菲涅尔玻璃描边（内缩半线宽并同步缩小圆角半径，与连续曲率外轮廓严格同心贴合）
         val outerStrokeWidth = density * (if (isClearHighlight && !isNight) 0.74f else if (isClearHighlight && emphasized) 0.72f else 0.64f)
         val halfStroke = outerStrokeWidth * 0.5f
-        buildLiquidDropletPath(
+        buildIosContinuousRoundedRectPath(
             outPath = outerRimPath,
             left = left + halfStroke,
             top = top + halfStroke,
             right = right - halfStroke,
             bottom = bottom - halfStroke,
-            cornerRadius = (radius - halfStroke).coerceAtLeast(2f),
-            bead = bead,
-            velocityBias = velocityBias,
-            density = density,
+            topLeftRadius = (radius - halfStroke).coerceAtLeast(2f),
         )
         val outerRimBrush = if (isClearHighlight && !isNight) {
             Brush.linearGradient(
@@ -788,7 +794,6 @@ internal fun LiquidDropletContactShadow(
         val restRadius = min(pillHeight * 0.5f, density * state.maxCornerRadiusDp)
         val beadRadius = min(pillWidth, pillHeight) * 0.5f
         val radius = lerpFloat(restRadius, beadRadius, bead)
-        val velocityBias = (state.smoothedVelocityX / (density * 1100f)).coerceIn(-1f, 1f)
 
         drawDropletContactShadow(
             shadowPath = shadowPath,
@@ -798,7 +803,6 @@ internal fun LiquidDropletContactShadow(
             bottom = bottom,
             radius = radius,
             bead = bead,
-            velocityBias = velocityBias,
             density = density,
             isNight = isNight,
             isClearHighlight = isClearHighlight,
@@ -815,24 +819,20 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDropletContactS
     bottom: Float,
     radius: Float,
     bead: Float,
-    velocityBias: Float,
     density: Float,
     isNight: Boolean,
     isClearHighlight: Boolean,
     primaryColor: Color,
 ) {
-    // 外层极轻柔环境悬浮影（小圆珠态微缩投影偏移，贴合半尺寸圆珠比例不显松散）
+    // 外层极轻柔环境悬浮影（与液滴共用连续曲率轮廓，小圆珠态微缩投影偏移）
     val outerOffsetY = density * (2.0f - 0.3f * bead)
-    buildLiquidDropletPath(
+    buildIosContinuousRoundedRectPath(
         outPath = shadowPath,
         left = left - density * 0.3f,
         top = top + outerOffsetY - density * 0.4f,
         right = right + density * 0.3f,
         bottom = bottom + outerOffsetY + density * 0.5f,
-        cornerRadius = radius + density * 0.4f,
-        bead = bead,
-        velocityBias = velocityBias,
-        density = density,
+        topLeftRadius = radius + density * 0.4f,
     )
     val outerColor = when {
         isNight -> Color.Black.copy(alpha = (26f + 12f * bead) / 255f)
@@ -843,16 +843,13 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDropletContactS
 
     // 内层紧贴玻璃下缘的轻接触影，让全透明水滴在浅底上也有清晰浮起轮廓
     val innerOffsetY = density * (1.1f - 0.2f * bead)
-    buildLiquidDropletPath(
+    buildIosContinuousRoundedRectPath(
         outPath = shadowPath,
         left = left + density * 0.7f,
         top = top + innerOffsetY,
         right = right - density * 0.7f,
         bottom = bottom + innerOffsetY + density * 0.2f,
-        cornerRadius = radius,
-        bead = bead,
-        velocityBias = velocityBias,
-        density = density,
+        topLeftRadius = (radius - density * 0.7f).coerceAtLeast(2f),
     )
     val innerColor = when {
         isNight -> Color.Black.copy(alpha = (34f + 16f * bead) / 255f)
@@ -1249,7 +1246,10 @@ private fun DropletBackdropLens(
                 backdrop = backdrop,
                 shape = {
                     val bead = state.beadFactor
-                    val pillW = state.currentWidth.coerceAtLeast(2f)
+                    val halfWidth = state.currentWidth * 0.5f
+                    val left = (state.currentCenterX - halfWidth).coerceAtLeast(density * 2.5f)
+                    val right = (state.currentCenterX + halfWidth).coerceAtMost(w - density * 2.5f)
+                    val pillW = (right - left).coerceAtLeast(2f)
                     val pillH = state.computeCurrentHeightPx(h)
                     val restRadius = min(pillH * 0.5f, density * state.maxCornerRadiusDp)
                     val beadRadius = min(pillW, pillH) * 0.5f
@@ -1309,121 +1309,4 @@ internal fun evaluateCubicBezierY(x: Float, x1: Float, y1: Float, x2: Float, y2:
         u = (u - currentX / derivative).coerceIn(0f, 1f)
     }
     return ((ay * u + by) * u + cy) * u
-}
-
-/**
- * 6 段三次贝塞尔有机液滴轮廓（严格 G1 水平切线连续，消除聚珠成圆时 12/6 点钟方向尖刺）：
- * - 移除此前破坏切线连续性的顶/底 `topBottomArch` 竖向拱起，保证顶/底段与左右圆弧严格水平相切，并与 AGSL 透镜轮廓 1:1 对齐；
- * - 聚珠接近正圆（顶/底水平跨度 `flatSpan <= 0.5f`）时衰减尾部捏合并跳过零长度顶/底段，退化为严格光滑的 4 段圆弧正圆。
- */
-private fun buildLiquidDropletPath(
-    outPath: Path,
-    left: Float,
-    top: Float,
-    right: Float,
-    bottom: Float,
-    cornerRadius: Float,
-    bead: Float,
-    velocityBias: Float,
-    density: Float,
-) {
-    outPath.reset()
-    val width = (right - left).coerceAtLeast(2f)
-    val height = (bottom - top).coerceAtLeast(2f)
-    val midY = (top + bottom) * 0.5f
-    val r = cornerRadius.coerceIn(1f, min(width, height) * 0.5f)
-
-    val kappa = 0.5522848f
-    val k = r * kappa
-
-    val rawTopLeftX = left + r
-    val rawTopRightX = right - r
-    val flatSpan = (rawTopRightX - rawTopLeftX).coerceAtLeast(0f)
-    val hasFlatSpan = flatSpan > 0.5f
-    val topMidX = (rawTopLeftX + rawTopRightX) * 0.5f
-    val topLeftX = if (hasFlatSpan) rawTopLeftX else topMidX
-    val topRightX = if (hasFlatSpan) rawTopRightX else topMidX
-
-    val absBias = abs(velocityBias).coerceIn(0f, 1f)
-    val movingRight = velocityBias >= 0f
-    // 平直段趋近 0（圆珠态）时同步衰减尾部捏合，避免 12/6 点钟方向跨零水平距离出现台阶折角
-    val flatSpanFactor = if (hasFlatSpan) {
-        (flatSpan / (height * 0.35f)).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-    val tailPinchY = height * 0.10f * absBias * bead * flatSpanFactor
-    val frontBulgeX = min(width * 0.06f, density * 3.0f) * absBias * bead
-
-    val leftApexX = if (movingRight) left else left - frontBulgeX
-    val rightApexX = if (movingRight) right + frontBulgeX else right
-
-    val leftTopY = top + if (movingRight) tailPinchY else 0f
-    val leftBottomY = bottom - if (movingRight) tailPinchY else 0f
-    val rightTopY = top + if (!movingRight) tailPinchY else 0f
-    val rightBottomY = bottom - if (!movingRight) tailPinchY else 0f
-
-    outPath.moveTo(topLeftX, leftTopY)
-
-    // 顶部过渡段：控制点 y 与端点齐平，保证与左右圆弧严格 G1 水平相切
-    if (hasFlatSpan) {
-        outPath.cubicTo(
-            lerpFloat(topLeftX, topMidX, 0.55f),
-            leftTopY,
-            lerpFloat(topRightX, topMidX, 0.55f),
-            rightTopY,
-            topRightX,
-            rightTopY,
-        )
-    }
-
-    outPath.cubicTo(
-        topRightX + k,
-        rightTopY,
-        rightApexX,
-        midY - (midY - rightTopY) * (1f - kappa),
-        rightApexX,
-        midY,
-    )
-
-    outPath.cubicTo(
-        rightApexX,
-        midY + (rightBottomY - midY) * (1f - kappa),
-        topRightX + k,
-        rightBottomY,
-        topRightX,
-        rightBottomY,
-    )
-
-    // 底部过渡段：控制点 y 与端点齐平，保证与左右圆弧严格 G1 水平相切
-    if (hasFlatSpan) {
-        outPath.cubicTo(
-            lerpFloat(topRightX, topMidX, 0.55f),
-            rightBottomY,
-            lerpFloat(topLeftX, topMidX, 0.55f),
-            leftBottomY,
-            topLeftX,
-            leftBottomY,
-        )
-    }
-
-    outPath.cubicTo(
-        topLeftX - k,
-        leftBottomY,
-        leftApexX,
-        midY + (leftBottomY - midY) * (1f - kappa),
-        leftApexX,
-        midY,
-    )
-
-    outPath.cubicTo(
-        leftApexX,
-        midY - (midY - leftTopY) * (1f - kappa),
-        topLeftX - k,
-        leftTopY,
-        topLeftX,
-        leftTopY,
-    )
-
-    outPath.close()
 }

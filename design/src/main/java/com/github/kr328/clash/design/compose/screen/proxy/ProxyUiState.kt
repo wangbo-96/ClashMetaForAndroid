@@ -52,11 +52,13 @@ data class ProxyNodeUiModel(
 @Immutable
 data class ProxyGroupPageUiState(
     val groupName: String,
+    val groupType: String = "",
     val selectable: Boolean = false,
     val urlTesting: Boolean = false,
     val nodes: List<ProxyNodeUiModel> = emptyList(),
     val tested: Boolean = false,
     val selectedNodeName: String? = null,
+    val fixedNodeName: String? = null,
 )
 
 /**
@@ -96,6 +98,9 @@ data class ProxyScreenActions(
     val onSelectProxySort: (ProxySort) -> Unit,
     val onToggleHideTimeoutNodes: (Boolean) -> Unit = {},
     val onOpenProfiles: (() -> Unit)? = null,
+    val onUnlockTestNode: ((proxyName: String) -> Unit)? = null,
+    val onOpenUnlockTest: (() -> Unit)? = null,
+    val onClearFixedNode: (groupIndex: Int) -> Unit = {},
 )
 
 /**

@@ -14,6 +14,7 @@ interface IClashManager {
     fun queryProviders(): ProviderList
 
     fun patchSelector(group: String, name: String): Boolean
+    fun clearSelector(group: String): Boolean
 
     suspend fun healthCheck(group: String)
     suspend fun updateProvider(type: Provider.Type, name: String)
@@ -27,5 +28,15 @@ interface IClashManager {
     fun queryOfflineProxyGroupNames(excludeNotSelectable: Boolean): List<String>
     fun queryOfflineProxyGroup(name: String, proxySort: ProxySort): ProxyGroup
     fun patchOfflineSelector(group: String, name: String): Boolean
+    fun clearOfflineSelector(group: String): Boolean
     suspend fun offlineHealthCheck(group: String)
+
+    suspend fun checkMediaUnlock(
+        taskId: String,
+        proxyName: String?,
+        serviceIds: List<String>,
+        observer: IUnlockObserver?
+    )
+
+    fun cancelMediaUnlock(taskId: String)
 }

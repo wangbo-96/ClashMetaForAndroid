@@ -161,6 +161,8 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
     private var proxyNeedsSync: Boolean = false
     private val testedProxyGroups = HashSet<String>()
     private val proxyUrlTestJobs = HashMap<String, Job>()
+    // 记录正在取消固定态的自动策略组名，防止快速连点触发重复 IPC 与重复 Toast
+    private val clearingFixedProxyGroups = HashSet<String>()
 
     // 配置页运行时状态（追踪后台真实更新中的配置 UUID 集合，驱动全部更新与单卡实时转圈）
     private var profilesByUuid: Map<UUID, Profile> = emptyMap()
@@ -696,14 +698,29 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
         reloadAllProxyGroups()
     }
 
+    /**
+     * 判断策略组是否为支持手动固定与恢复自动的自动策略组（URLTest / Fallback）。
+     */
+    private fun isPinnableAutoGroup(groupType: String): Boolean {
+        return groupType == "URLTest" || groupType == "Fallback"
+    }
+
     fun onProxySelectNode(
         groupIndex: Int,
         proxyName: String,
         showToast: (message: String, duration: ToastDuration, actionLabel: String?, onAction: (() -> Unit)?) -> Unit,
     ) {
         viewModelScope.launch {
+            val generation = proxyGeneration
             val groupName = proxyGroupNames.getOrNull(groupIndex) ?: return@launch
             val state = proxyStates.getOrNull(groupIndex) ?: return@launch
+            val currentPage = proxyState.pages.getOrNull(groupIndex) ?: return@launch
+            if (!currentPage.selectable) return@launch
+
+            val isAutoPinnable = isPinnableAutoGroup(currentPage.groupType)
+            // 已固定的自动策略组再次点击当前已固定节点直接忽略，防重复提交与误触
+            if (isAutoPinnable && proxyName == currentPage.fixedNodeName) return@launch
+
             val online = proxyOnlineMode
 
             try {
@@ -714,10 +731,47 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
                         patchOfflineSelector(groupName, proxyName)
                     }
                 }
-                if (patched) {
+                if (!patched || generation != proxyGeneration) return@launch
+
+                if (!isAutoPinnable) {
+                    // Selector 分组维持原有极速局部重绘逻辑
                     state.now = proxyName
                     // 仅局部重建当前策略组及引用了该组的父策略组快照，避免全量重建全部 20 个分组
                     redrawProxyAfterSelection(changedGroupIndex = groupIndex, changedGroupName = groupName)
+                    refreshHomeNodeSummary()
+                    return@launch
+                }
+
+                if (online) {
+                    // URLTest / Fallback 在线点选后重新拉取该组，确保超时降级态（fixed != now）或自动解锁与内核真实状态一致
+                    val reloaded = reloadProxyGroup(index = groupIndex, expectedGeneration = generation)
+                    if (generation != proxyGeneration) return@launch
+                    if (reloaded) {
+                        // 当前组已由 reloadProxyGroup 刷新，只需联动重绘引用该组的父策略组
+                        redrawProxyAfterSelection(
+                            changedGroupIndex = groupIndex,
+                            changedGroupName = groupName,
+                            includeChangedGroup = false,
+                        )
+                    } else {
+                        state.now = proxyName
+                        redrawProxyAfterSelection(
+                            changedGroupIndex = groupIndex,
+                            changedGroupName = groupName,
+                            updateFixedNode = true,
+                            fixedNodeName = proxyName,
+                        )
+                    }
+                    refreshHomeNodeSummary()
+                } else {
+                    // 离线模式直接写入预选节点与固定态，并局部重绘当前组、关联父组及首页摘要
+                    state.now = proxyName
+                    redrawProxyAfterSelection(
+                        changedGroupIndex = groupIndex,
+                        changedGroupName = groupName,
+                        updateFixedNode = true,
+                        fixedNodeName = proxyName,
+                    )
                     refreshHomeNodeSummary()
                 }
             } catch (e: CancellationException) {
@@ -730,6 +784,73 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
                     null,
                     null,
                 )
+            }
+        }
+    }
+
+    /**
+     * 取消 URLTest / Fallback 策略组的手动固定节点，恢复为内核自动选择并刷新联动视图。
+     */
+    fun onProxyClearFixedNode(
+        groupIndex: Int,
+        showToast: (message: String, duration: ToastDuration, actionLabel: String?, onAction: (() -> Unit)?) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val generation = proxyGeneration
+            val groupName = proxyGroupNames.getOrNull(groupIndex) ?: return@launch
+            val currentPage = proxyState.pages.getOrNull(groupIndex) ?: return@launch
+            if (!isPinnableAutoGroup(currentPage.groupType) || currentPage.fixedNodeName == null) {
+                return@launch
+            }
+            if (!clearingFixedProxyGroups.add(groupName)) return@launch
+
+            val online = proxyOnlineMode
+            try {
+                val cleared = withClash {
+                    if (online) {
+                        clearSelector(groupName)
+                    } else {
+                        clearOfflineSelector(groupName)
+                    }
+                }
+                if (!cleared || generation != proxyGeneration) return@launch
+
+                // 重新拉取该组以同步内核自动选出的最新 now 与清空后的 fixed 状态
+                val reloaded = reloadProxyGroup(index = groupIndex, expectedGeneration = generation)
+                if (generation != proxyGeneration) return@launch
+                if (reloaded) {
+                    redrawProxyAfterSelection(
+                        changedGroupIndex = groupIndex,
+                        changedGroupName = groupName,
+                        includeChangedGroup = false,
+                    )
+                } else {
+                    redrawProxyAfterSelection(
+                        changedGroupIndex = groupIndex,
+                        changedGroupName = groupName,
+                        updateFixedNode = true,
+                        fixedNodeName = null,
+                    )
+                }
+                refreshHomeNodeSummary()
+                showToast(
+                    appContext.getString(DesignR.string.proxy_group_restored_auto),
+                    ToastDuration.Short,
+                    null,
+                    null,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Clear fixed proxy node failed: $groupName (online=$online)", e)
+                showToast(
+                    e.message ?: appContext.getString(DesignR.string.error),
+                    ToastDuration.Short,
+                    null,
+                    null,
+                )
+            } finally {
+                clearingFixedProxyGroups.remove(groupName)
             }
         }
     }
@@ -1435,6 +1556,7 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
             } else {
                 for (name in allGroupNames) {
                     val group = loadGroup(name)
+                    // 首页主分组优先定位首个手动 Selector 分组，避免误选前置的 URLTest/Fallback 自动分组
                     if (group.type == "Selector") {
                         resolvedPrimaryGroup = name
                         break
@@ -1631,7 +1753,14 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
         if (expectedGeneration != proxyGeneration) return false
 
         state.now = group.now
-        val selectable = group.type == "Selector"
+        val isAutoPinnable = isPinnableAutoGroup(group.type)
+        // Selector 与 URLTest/Fallback 均允许手动点选，LoadBalance 等其他自动组保持不可选
+        val selectable = group.type == "Selector" || isAutoPinnable
+        val fixedNodeName = if (isAutoPinnable) {
+            group.fixed.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
         val nodes = withContext(Dispatchers.Default) {
             snapshotProxyNodes(group.proxies, state, links)
         }
@@ -1651,11 +1780,13 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
         val updatedPages = currentPages.toMutableList()
         val groupTested = groupName in testedProxyGroups
         updatedPages[index] = updatedPages[index].copy(
+            groupType = group.type,
             selectable = selectable,
             urlTesting = false,
             nodes = nodes,
             tested = groupTested,
             selectedNodeName = group.now.takeIf { it.isNotBlank() },
+            fixedNodeName = fixedNodeName,
         )
         proxyState = proxyState.copy(
             pages = updatedPages,
@@ -1674,18 +1805,21 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /**
-     * 切换单个节点后仅局部重建受影响的策略组（当前组 + 引用该组的父策略组），避免重建全部策略组。
+     * 切换单个节点或取消固定后仅局部重建受影响的策略组（可选含当前组 + 引用该组的父策略组），避免重建全部策略组。
      */
     private suspend fun redrawProxyAfterSelection(
         changedGroupIndex: Int,
         changedGroupName: String,
+        includeChangedGroup: Boolean = true,
+        updateFixedNode: Boolean = false,
+        fixedNodeName: String? = null,
     ) {
         val generationAtStart = proxyGeneration
         val snapshotsCopy = proxyGroupSnapshots.copyOf()
         val affectedIndices = ArrayList<Int>(4)
         for (index in snapshotsCopy.indices) {
             val snap = snapshotsCopy[index] ?: continue
-            val isChangedGroup = index == changedGroupIndex
+            val isChangedGroup = includeChangedGroup && index == changedGroupIndex
             val referencesChangedGroup = snap.proxies.any { it.isGroup && it.name == changedGroupName }
             if (isChangedGroup || referencesChangedGroup) {
                 affectedIndices.add(index)
@@ -1710,11 +1844,21 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
         val updatedPages = currentPages.toMutableList()
         for ((index, nodes) in rebuiltByIndex) {
             if (index !in updatedPages.indices) continue
+            val currentPage = updatedPages[index]
             val selectedNow = proxyStates.getOrNull(index)?.now?.takeIf { it.isNotBlank() && it != "?" }
-            if (updatedPages[index].nodes != nodes || updatedPages[index].selectedNodeName != selectedNow) {
-                updatedPages[index] = updatedPages[index].copy(
+            val nextFixedNodeName = if (updateFixedNode && index == changedGroupIndex) {
+                fixedNodeName
+            } else {
+                currentPage.fixedNodeName
+            }
+            if (currentPage.nodes != nodes ||
+                currentPage.selectedNodeName != selectedNow ||
+                currentPage.fixedNodeName != nextFixedNodeName
+            ) {
+                updatedPages[index] = currentPage.copy(
                     nodes = nodes,
                     selectedNodeName = selectedNow,
+                    fixedNodeName = nextFixedNodeName,
                 )
                 changed = true
             }

@@ -1,5 +1,6 @@
 package com.github.kr328.clash.core
 
+import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.bridge.*
 import com.github.kr328.clash.core.model.*
 import com.github.kr328.clash.core.util.parseInetSocketAddress
@@ -22,6 +23,11 @@ object Clash {
     private val ConfigurationOverrideJson = Json {
         ignoreUnknownKeys = true
         encodeDefaults = false
+    }
+
+    // 解锁结果反序列化配置，忽略未来可能新增的扩展字段
+    private val UnlockJson = Json {
+        ignoreUnknownKeys = true
     }
 
     fun reset() {
@@ -192,6 +198,13 @@ object Clash {
         return Bridge.nativePatchSelector(selector, name)
     }
 
+    /**
+     * 取消指定策略组的手动固定节点，使其恢复自动选择状态。
+     */
+    fun clearSelector(group: String): Boolean {
+        return Bridge.nativeClearSelector(group)
+    }
+
     fun fetchAndValid(
         path: File,
         url: String,
@@ -285,6 +298,62 @@ object Clash {
                 }
             })
         }
+    }
+
+    /**
+     * 发起流媒体与 AI 平台解锁检测。
+     * proxyName 为空时走当前运行模式和分流规则；serviceIds 为空时检测全部默认平台。
+     */
+    fun checkMediaUnlock(
+        taskId: String,
+        proxyName: String?,
+        serviceIds: List<String>,
+        onItem: (UnlockItem) -> Unit
+    ): CompletableDeferred<Unit> {
+        val joinedServiceIds = serviceIds
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .takeIf { it.isNotEmpty() }
+            ?.joinToString(separator = ",")
+
+        return CompletableDeferred<Unit>().apply {
+            Bridge.nativeCheckMediaUnlock(
+                object : UnlockCheckCallback {
+                    override fun report(itemJson: String) {
+                        val item = try {
+                            UnlockJson.decodeFromString(UnlockItem.serializer(), itemJson)
+                        } catch (e: Exception) {
+                            Log.w("Decode unlock item failed: $itemJson", e)
+                            return
+                        }
+
+                        try {
+                            onItem(item)
+                        } catch (e: Exception) {
+                            Log.w("Dispatch unlock item callback failed", e)
+                        }
+                    }
+
+                    override fun complete(error: String?) {
+                        if (error != null) {
+                            completeExceptionally(ClashException(error))
+                        } else {
+                            complete(Unit)
+                        }
+                    }
+                },
+                taskId,
+                proxyName,
+                joinedServiceIds
+            )
+        }
+    }
+
+    /**
+     * 按任务 ID 主动中止正在进行的流媒体解锁检测。
+     */
+    fun cancelMediaUnlock(taskId: String) {
+        Bridge.nativeCancelMediaUnlock(taskId)
     }
 
     fun setAgeSecretKey(key: String?) {

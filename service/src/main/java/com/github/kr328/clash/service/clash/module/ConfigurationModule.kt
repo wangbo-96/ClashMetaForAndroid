@@ -55,15 +55,23 @@ class ConfigurationModule(service: Service) : Module<ConfigurationModule.LoadExc
                 val active = ImportedDao().queryByUUID(current)
                     ?: throw NullPointerException("No profile selected")
 
-                Clash.setAgeSecretKey(active.ageSecretKey?.takeIf { it.isNotBlank() })
+                isRestoringSelections = true
+                try {
+                    Clash.setAgeSecretKey(active.ageSecretKey?.takeIf { it.isNotBlank() })
 
-                Clash.load(service.importedDir.resolve(active.uuid.toString())).await()
+                    Clash.load(service.importedDir.resolve(active.uuid.toString())).await()
 
-                val remove = SelectionDao().querySelections(active.uuid)
-                    .filterNot { Clash.patchSelector(it.proxy, it.selected) }
-                    .map { it.proxy }
+                    // 恢复各策略组的持久化选择；若分组/节点已失效（含不可选分组），patchSelector 会返回 false 并自动清理
+                    val remove = SelectionDao().querySelections(active.uuid)
+                        .filterNot { Clash.patchSelector(it.proxy, it.selected) }
+                        .map { it.proxy }
 
-                SelectionDao().removeSelections(active.uuid, remove)
+                    if (remove.isNotEmpty()) {
+                        SelectionDao().removeSelections(active.uuid, remove)
+                    }
+                } finally {
+                    isRestoringSelections = false
+                }
 
                 StatusProvider.currentProfile = active.name
 
@@ -74,5 +82,11 @@ class ConfigurationModule(service: Service) : Module<ConfigurationModule.LoadExc
                 return enqueueEvent(LoadException(e.message ?: "Unknown"))
             }
         }
+    }
+
+    companion object {
+        // 标记正在加载配置并恢复持久化节点选择，期间禁止外部查询误清理尚未恢复的 Fallback 记录
+        @Volatile
+        var isRestoringSelections: Boolean = false
     }
 }

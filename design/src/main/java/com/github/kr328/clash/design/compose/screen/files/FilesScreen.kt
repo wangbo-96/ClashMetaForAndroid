@@ -1,7 +1,5 @@
 package com.github.kr328.clash.design.compose.screen.files
 
-import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
@@ -43,10 +41,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -59,17 +63,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.compose.components.LightweightGlassCard
+import com.github.kr328.clash.design.compose.components.LiquidAnchoredMenuDivider
+import com.github.kr328.clash.design.compose.components.LiquidAnchoredMenuHeader
+import com.github.kr328.clash.design.compose.components.LiquidAnchoredMenuItem
+import com.github.kr328.clash.design.compose.components.LiquidAnchoredMenuOverlay
 import com.github.kr328.clash.design.compose.components.LiquidBadgeShape
 import com.github.kr328.clash.design.compose.components.LiquidBadgeTone
 import com.github.kr328.clash.design.compose.components.LiquidCapsuleButton
 import com.github.kr328.clash.design.compose.components.LiquidGlassCard
 import com.github.kr328.clash.design.compose.components.LiquidGlassCircleActionButton
-import com.github.kr328.clash.design.compose.components.LiquidGlassDivider
 import com.github.kr328.clash.design.compose.components.LiquidGlassVerticalDivider
 import com.github.kr328.clash.design.compose.components.LiquidIconBadge
 import com.github.kr328.clash.design.compose.components.LiquidIconButton
 import com.github.kr328.clash.design.compose.components.LiquidTopBar
-import com.github.kr328.clash.design.compose.components.LocalLiquidModalHostState
 import com.github.kr328.clash.design.compose.components.liquidPressHighlight
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
 import com.github.kr328.clash.design.compose.theme.LocalContentBackdrop
@@ -94,12 +100,19 @@ data class FileBreadcrumbSegment(
     val name: String,
 )
 
-private data class FileSheetAction(
-    @DrawableRes val iconRes: Int,
-    @StringRes val labelRes: Int,
-    val danger: Boolean,
-    val onClick: () -> Unit,
-)
+/**
+ * 判断文件条目在当前目录层级与编辑权限下是否存在可展示的菜单操作。
+ */
+private fun hasFileMenuActions(
+    file: File,
+    currentInBaseDir: Boolean,
+    configurationEditable: Boolean,
+): Boolean {
+    val canImport = !file.isDirectory && (!currentInBaseDir || configurationEditable)
+    val canExport = !file.isDirectory && file.size > 0L
+    val canModify = !currentInBaseDir
+    return canImport || canExport || canModify
+}
 
 /**
  * 可复用的 Compose “配置文件浏览” 页面入口（供 [com.github.kr328.clash.design.FilesDesign] 桥接与 Phase 6 `NavHost` 直接调用）。
@@ -107,7 +120,7 @@ private data class FileSheetAction(
  * - 顶栏下方展示可横向滚动与一键多级跳转的路径面包屑，让用户始终明确当前所在目录层级；
  * - 顶栏 `+` 按钮与空目录直达导入按钮仅在子目录（`!currentInBaseDir`）时显示；
  * - 列表项严格采用 [LightweightGlassCard]、680dp 宽屏最大阅读宽度与稳定 `key = { it.id }` 保护 120Hz 滚动性能；
- * - 右侧 `⋯` 按钮通过树内 [LocalLiquidModalHostState] 弹出液态玻璃底部操作抽屉，完整保留
+ * - 右侧 `⋯` 按钮通过 Layer 3 [LiquidAnchoredMenuOverlay] 弹出锚点液态玻璃悬浮菜单，完整保留
  *   `Import` / `Export` / `Rename` / `Delete` 的原始可见性谓词。
  */
 @Composable
@@ -129,7 +142,6 @@ fun FilesScreen(
     onBreadcrumbClick: (Int) -> Unit = {},
 ) {
     val colors = ClashLiquidTheme.colors
-    val modalHostState = LocalLiquidModalHostState.current
     val layoutDirection = LocalLayoutDirection.current
     val safePadding = WindowInsets.safeDrawing.asPaddingValues()
     val hasBreadcrumbs = breadcrumbs.isNotEmpty()
@@ -148,71 +160,19 @@ fun FilesScreen(
         wallBackdrop
     }
 
-    fun openFileActionsSheet(file: File) {
-        val actions = buildList {
-            if (!file.isDirectory && (!currentInBaseDir || configurationEditable)) {
-                add(
-                    FileSheetAction(
-                        iconRes = R.drawable.ic_baseline_get_app,
-                        labelRes = R.string.import_,
-                        danger = false,
-                        onClick = { onImportFile(file) },
-                    )
-                )
-            }
-            if (!file.isDirectory && file.size > 0L) {
-                add(
-                    FileSheetAction(
-                        iconRes = R.drawable.ic_baseline_publish,
-                        labelRes = R.string.export,
-                        danger = false,
-                        onClick = { onExportFile(file) },
-                    )
-                )
-            }
-            if (!currentInBaseDir) {
-                add(
-                    FileSheetAction(
-                        iconRes = R.drawable.ic_baseline_edit,
-                        labelRes = R.string.rename,
-                        danger = false,
-                        onClick = { onRenameFile(file) },
-                    )
-                )
-                add(
-                    FileSheetAction(
-                        iconRes = R.drawable.ic_outline_delete,
-                        labelRes = R.string.delete,
-                        danger = true,
-                        onClick = { onDeleteFile(file) },
-                    )
-                )
-            }
+    // 单行「⋯」操作菜单状态：仅记录文件 ID 与锚点矩形，渲染时动态读取最新文件快照
+    var activeFileMenu by remember { mutableStateOf<Pair<String, Rect>?>(null) }
+    val activeMenuFile = remember(activeFileMenu, files, currentInBaseDir, configurationEditable) {
+        val targetId = activeFileMenu?.first ?: return@remember null
+        files.firstOrNull { it.id == targetId }?.takeIf {
+            hasFileMenuActions(it, currentInBaseDir, configurationEditable)
         }
-        if (actions.isEmpty()) return
+    }
 
-        modalHostState.showBottomSheet(
-            title = file.name,
-            subtitle = if (file.isDirectory) null else file.size.toBytesString(),
-        ) { dismiss ->
-            Column(modifier = Modifier.fillMaxWidth()) {
-                actions.forEachIndexed { index, action ->
-                    FileActionSheetRow(
-                        action = action,
-                        onClick = {
-                            dismiss()
-                            action.onClick()
-                        },
-                    )
-                    if (index < actions.lastIndex) {
-                        LiquidGlassDivider(
-                            horizontalPadding = 0.dp,
-                            modifier = Modifier.padding(start = 52.dp, end = 6.dp),
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-            }
+    // 若当前展开菜单对应的文件被删除、切换目录或已无可用操作，自动收起菜单
+    LaunchedEffect(activeFileMenu, activeMenuFile) {
+        if (activeFileMenu != null && activeMenuFile == null) {
+            activeFileMenu = null
         }
     }
 
@@ -293,9 +253,11 @@ fun FilesScreen(
                         items = files,
                         key = { it.id },
                     ) { file ->
-                        val hasMenuActions = (!file.isDirectory && (!currentInBaseDir || configurationEditable)) ||
-                            (!file.isDirectory && file.size > 0L) ||
-                            !currentInBaseDir
+                        val hasMenuActions = hasFileMenuActions(
+                            file = file,
+                            currentInBaseDir = currentInBaseDir,
+                            configurationEditable = configurationEditable,
+                        )
 
                         FileRowCard(
                             file = file,
@@ -308,7 +270,11 @@ fun FilesScreen(
                                     onOpenFile(file)
                                 }
                             },
-                            onMoreClick = { openFileActionsSheet(file) },
+                            onMoreClick = { anchorBounds ->
+                                if (hasMenuActions) {
+                                    activeFileMenu = file.id to anchorBounds
+                                }
+                            },
                             modifier = Modifier
                                 .widthIn(max = FilesContentMaxWidth)
                                 .fillMaxWidth(),
@@ -363,6 +329,19 @@ fun FilesScreen(
                 }
             }
         }
+
+        // 文件条目「⋯」锚点液态玻璃悬浮操作菜单（经由 Layer 3 渲染，靠近底部自动向上翻转）
+        FileItemMenuOverlay(
+            file = activeMenuFile,
+            currentInBaseDir = currentInBaseDir,
+            configurationEditable = configurationEditable,
+            anchorBounds = activeFileMenu?.second,
+            onDismiss = { activeFileMenu = null },
+            onImportFile = onImportFile,
+            onExportFile = onExportFile,
+            onRenameFile = onRenameFile,
+            onDeleteFile = onDeleteFile,
+        )
     }
 }
 
@@ -455,7 +434,7 @@ private fun FileRowCard(
     currentTimeMs: Long,
     showMenuButton: Boolean,
     onOpenClick: () -> Unit,
-    onMoreClick: () -> Unit,
+    onMoreClick: (Rect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = ClashLiquidTheme.colors
@@ -560,10 +539,18 @@ private fun FileRowCard(
             if (showMenuButton) {
                 LiquidGlassVerticalDivider()
 
+                var moreButtonBounds by remember { mutableStateOf(Rect.Zero) }
                 LiquidGlassCircleActionButton(
-                    onClick = onMoreClick,
+                    onClick = { onMoreClick(moreButtonBounds) },
                     size = 38.dp,
-                    modifier = Modifier.padding(horizontal = 8.dp),
+                    modifier = Modifier
+                        .padding(horizontal = 8.dp)
+                        // 在按钮内部按压缩放 graphicsLayer 之前采集 38dp 视觉圆球的根坐标，确保菜单精准对齐
+                        .onGloballyPositioned { coords ->
+                            if (coords.isAttached) {
+                                moreButtonBounds = coords.boundsInRoot()
+                            }
+                        },
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.MoreVert,
@@ -577,53 +564,131 @@ private fun FileRowCard(
     }
 }
 
+/**
+ * 单个文件/目录条目「⋯」按钮的锚点液态玻璃悬浮操作菜单（经由 Layer 3 [LiquidAnchoredMenuOverlay] 弹出）：
+ * - 按原有条件保留全部操作：导入、导出、重命名与危险红删除；
+ * - 缓存退场快照保障 150ms 淡出平滑，并在触发后续弹窗（重命名/删除确认）前先关闭悬浮菜单避免 Layer 3 叠层。
+ */
 @Composable
-private fun FileActionSheetRow(
-    action: FileSheetAction,
-    onClick: () -> Unit,
+private fun FileItemMenuOverlay(
+    file: File?,
+    currentInBaseDir: Boolean,
+    configurationEditable: Boolean,
+    anchorBounds: Rect?,
+    onDismiss: () -> Unit,
+    onImportFile: (File) -> Unit,
+    onExportFile: (File) -> Unit,
+    onRenameFile: (File) -> Unit,
+    onDeleteFile: (File) -> Unit,
 ) {
-    val colors = ClashLiquidTheme.colors
-    val rowShape = ContinuousRoundedCornerShape(14.dp)
-    val interactionSource = remember { MutableInteractionSource() }
+    // 缓存最后一次非空文件与目录上下文，确保关闭时的 150ms 退场淡出动画内容不突然消失
+    var lastRenderedFile by remember { mutableStateOf<File?>(null) }
+    var lastRenderedInBaseDir by remember { mutableStateOf(currentInBaseDir) }
+    var lastRenderedEditable by remember { mutableStateOf(configurationEditable) }
+    if (file != null) {
+        lastRenderedFile = file
+        lastRenderedInBaseDir = currentInBaseDir
+        lastRenderedEditable = configurationEditable
+    }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 54.dp)
-            .clip(rowShape)
-            .liquidPressHighlight(
-                interactionSource = interactionSource,
-                shape = rowShape,
-            )
-            .focusable(interactionSource = interactionSource)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(horizontal = 6.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        LiquidIconBadge(
-            painter = painterResource(action.iconRes),
-            size = 34.dp,
-            glyphScale = 0.54f,
-            tone = if (action.danger) LiquidBadgeTone.Danger else LiquidBadgeTone.Primary,
-            shape = LiquidBadgeShape.Squircle,
+    LiquidAnchoredMenuOverlay(
+        expanded = file != null,
+        anchorBounds = anchorBounds,
+        onDismiss = onDismiss,
+    ) { dismiss ->
+        val target = file ?: lastRenderedFile ?: return@LiquidAnchoredMenuOverlay
+        val inBaseDir = if (file != null) currentInBaseDir else lastRenderedInBaseDir
+        val editable = if (file != null) configurationEditable else lastRenderedEditable
+        val sizeSubtitle = remember(target.isDirectory, target.size) {
+            if (target.isDirectory) null else target.size.toBytesString()
+        }
+
+        val canImport = !target.isDirectory && (!inBaseDir || editable)
+        val canExport = !target.isDirectory && target.size > 0L
+        val canRename = !inBaseDir
+        val canDelete = !inBaseDir
+        val hasNormalActions = canImport || canExport || canRename
+
+        LiquidAnchoredMenuHeader(
+            title = target.name,
+            subtitle = sizeSubtitle,
         )
+        LiquidAnchoredMenuDivider()
 
-        Spacer(modifier = Modifier.width(14.dp))
+        if (canImport) {
+            LiquidAnchoredMenuItem(
+                text = stringResource(R.string.import_),
+                leadingIcon = { tint ->
+                    Icon(
+                        painter = painterResource(R.drawable.ic_baseline_get_app),
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                onClick = {
+                    dismiss()
+                    onImportFile(target)
+                },
+            )
+        }
 
-        Text(
-            text = stringResource(action.labelRes),
-            color = if (action.danger) colors.error else colors.textPrimary,
-            style = MaterialTheme.typography.bodyLarge.copy(
-                fontSize = 15.5.sp,
-                fontWeight = FontWeight.Medium,
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (canExport) {
+            LiquidAnchoredMenuItem(
+                text = stringResource(R.string.export),
+                leadingIcon = { tint ->
+                    Icon(
+                        painter = painterResource(R.drawable.ic_baseline_publish),
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                onClick = {
+                    dismiss()
+                    onExportFile(target)
+                },
+            )
+        }
+
+        if (canRename) {
+            LiquidAnchoredMenuItem(
+                text = stringResource(R.string.rename),
+                leadingIcon = { tint ->
+                    Icon(
+                        painter = painterResource(R.drawable.ic_baseline_edit),
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                onClick = {
+                    dismiss()
+                    onRenameFile(target)
+                },
+            )
+        }
+
+        if (canDelete) {
+            if (hasNormalActions) {
+                LiquidAnchoredMenuDivider()
+            }
+            LiquidAnchoredMenuItem(
+                text = stringResource(R.string.delete),
+                danger = true,
+                leadingIcon = { tint ->
+                    Icon(
+                        painter = painterResource(R.drawable.ic_outline_delete),
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                onClick = {
+                    dismiss()
+                    onDeleteFile(target)
+                },
+            )
+        }
     }
 }

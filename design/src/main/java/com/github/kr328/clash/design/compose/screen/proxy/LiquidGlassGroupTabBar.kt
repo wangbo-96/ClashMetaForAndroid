@@ -6,10 +6,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -27,7 +29,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Icon
@@ -49,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -57,8 +59,9 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -76,7 +79,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.kr328.clash.design.R
-import com.github.kr328.clash.design.compose.components.LocalLiquidModalHostState
+import com.github.kr328.clash.design.compose.components.LiquidAnchoredMenuDivider
+import com.github.kr328.clash.design.compose.components.LiquidAnchoredMenuHeader
+import com.github.kr328.clash.design.compose.components.LiquidAnchoredMenuOverlay
 import com.github.kr328.clash.design.compose.glass.ContinuousCapsuleShape
 import com.github.kr328.clash.design.compose.glass.ContinuousRoundedCornerShape
 import com.github.kr328.clash.design.compose.glass.GlassRenderTier
@@ -107,14 +112,14 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 private val GroupTabBarShape = ContinuousCapsuleShape
-private val GroupPickerRowShape = ContinuousRoundedCornerShape(14.dp)
+private val GroupPickerRowShape = ContinuousRoundedCornerShape(10.dp)
 
 /**
- * 悬浮液态玻璃分段策略组标签栏（支持 RTL 镜像、横向边缘渐变淡出与多策略组快选底部面板）：
+ * 悬浮液态玻璃分段策略组标签栏（支持 RTL 镜像、横向边缘渐变淡出与多策略组锚点快选菜单）：
  * - 外层胶囊采样 [backdrop]（背景壁纸 + 滚动代理卡片）；
  * - 少量分组自动撑满居中均布，多分组支持横向顺滑滚动、边缘淡出渐变并自动居中当前选中标签；
  * - 跨多页（> 1 页）点击使用 `scrollToPage` 直接落位避免闪过沿途页，同时保留液滴滚滑过渡；
- * - 当策略组数量较多（>= 4）时右侧展示快选按钮，弹出底部列表面板查看全部策略组与当前选中节点。
+ * - 当策略组数量较多（>= 4）时右侧展示快选按钮，通过 [LiquidAnchoredMenuOverlay] 就近弹出液态玻璃菜单查看全部策略组与当前选中节点。
  */
 @Composable
 internal fun LiquidGlassGroupTabBar(
@@ -124,11 +129,10 @@ internal fun LiquidGlassGroupTabBar(
     onTabReselected: (Int) -> Unit,
     modifier: Modifier = Modifier,
     groupSummaries: List<String?> = emptyList(),
+    groupPinnedFlags: List<Boolean> = emptyList(),
 ) {
     if (titles.isEmpty()) return
 
-    val context = LocalContext.current
-    val modalHostState = LocalLiquidModalHostState.current
     val colors = ClashLiquidTheme.colors
     val isNight = LocalIsNight.current
     val themePalette = LocalLiquidPalette.current
@@ -174,6 +178,11 @@ internal fun LiquidGlassGroupTabBar(
     val tabMeasureBufferPx = with(densityObj) { 4.dp.toPx() }
     val minTabWidthPx = with(densityObj) { 56.dp.toPx() }
     val maxTabWidthPx = with(densityObj) { 180.dp.toPx() }
+    // 已固定自动策略组在标题旁渲染 11dp iOS 风格斜角大头钉及 3dp 间距，测量阶段同步计入避免裁切
+    val pinnedIconSizeDp = 11.dp
+    val pinnedIconGapDp = 3.dp
+    val pinnedIndicatorExtraPx = with(densityObj) { (pinnedIconSizeDp + pinnedIconGapDp).toPx() }
+    val pinnedAccentColor = colors.delayMedium
     // 提升至 44dp 触控高度，兼顾纤薄液态胶囊视觉、拇指点按精度与大字号防裁切
     val barHeightDp = 44.dp
     val barHeightPx = with(densityObj) { barHeightDp.toPx() }
@@ -191,106 +200,26 @@ internal fun LiquidGlassGroupTabBar(
     }
 
     val scrollState = rememberScrollState()
+    // 与 44dp 外层胶囊（半径 22dp）同心（22dp - 3.5dp 垂直间距 = 18.5dp），消除拐角缝隙收窄
     val dropletState = rememberLiquidDropletState(
         restInsetVertical = 3.5.dp,
-        maxCornerRadius = 16.dp,
+        maxCornerRadius = 18.5.dp,
     )
     var animatingFromTabClick by remember { mutableStateOf(false) }
     var tabClickToken by remember { mutableIntStateOf(0) }
     val showQuickSelector = titles.size >= 4
+    var pickerMenuExpanded by remember { mutableStateOf(false) }
+    var pickerMenuAnchor by remember { mutableStateOf<Rect?>(null) }
 
-    // 提供一个可从外部（如快选底部面板）调用的跳转回调引用
-    var jumpToTabCallback by remember { mutableStateOf<(Int) -> Unit>({}) }
-
-    fun openGroupPickerSheet() {
-        val currentIdx = pagerState.currentPage.coerceIn(0, titles.lastIndex)
-        modalHostState.showBottomSheet(
-            title = context.getString(R.string.proxy_all_groups),
-            subtitle = context.getString(R.string.proxy_groups_count, titles.size),
-        ) { dismiss ->
-            val accentColor = if (isNight) colors.onPrimaryContainer else colors.primary
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 400.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                for (index in titles.indices) {
-                    val isSelected = index == currentIdx
-                    val summary = groupSummaries.getOrNull(index)?.takeIf { it.isNotBlank() }
-                    val rowInteraction = remember(index) { MutableInteractionSource() }
-                    val rowPressed by rowInteraction.collectIsPressedAsState()
-                    val rowFocused by rowInteraction.collectIsFocusedAsState()
-                    val rowBg = when {
-                        isSelected -> accentColor.copy(alpha = if (isNight) 0.16f else 0.10f)
-                        rowPressed -> accentColor.copy(alpha = if (isNight) 0.14f else 0.08f)
-                        rowFocused -> accentColor.copy(alpha = if (isNight) 0.12f else 0.06f)
-                        else -> Color.Transparent
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .clip(GroupPickerRowShape)
-                            .background(rowBg)
-                            .then(
-                                if (rowFocused) {
-                                    Modifier.border(
-                                        width = 1.5.dp,
-                                        color = colors.primary.copy(alpha = 0.8f),
-                                        shape = GroupPickerRowShape,
-                                    )
-                                } else {
-                                    Modifier
-                                }
-                            )
-                            .clickable(
-                                role = Role.Tab,
-                                interactionSource = rowInteraction,
-                                indication = null,
-                            ) {
-                                dismiss()
-                                jumpToTabCallback(index)
-                            }
-                            .semantics { selected = isSelected }
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = titles[index],
-                                color = if (isSelected) accentColor else colors.textPrimary,
-                                fontSize = 14.5.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (summary != null) {
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = summary,
-                                    color = colors.textSecondary,
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        if (isSelected) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_ios_checkmark),
-                                contentDescription = null,
-                                tint = accentColor,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
-            }
+    // 策略组数量动态缩减至不足 4 个时主动收起菜单，避免后续重现快选按钮时意外自弹
+    LaunchedEffect(showQuickSelector) {
+        if (!showQuickSelector) {
+            pickerMenuExpanded = false
         }
     }
+
+    // 提供一个可从快选锚点菜单调用的跳转回调引用
+    var jumpToTabCallback by remember { mutableStateOf<(Int) -> Unit>({}) }
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -310,7 +239,7 @@ internal fun LiquidGlassGroupTabBar(
         ) {
             val barWidthPx = with(densityObj) { maxWidth.toPx() }.coerceAtLeast(1f)
 
-            val naturalWidthsPx = remember(titles, density, fontScale, measureStyle) {
+            val naturalWidthsPx = remember(titles, groupPinnedFlags, density, fontScale, measureStyle) {
                 FloatArray(titles.size) { idx ->
                     val measuredW = textMeasurer.measure(
                         text = titles[idx],
@@ -318,7 +247,14 @@ internal fun LiquidGlassGroupTabBar(
                         maxLines = 1,
                         softWrap = false,
                     ).size.width.toFloat()
-                    ceil(measuredW + tabPadHPx * 2f + tabMeasureBufferPx).coerceIn(minTabWidthPx, maxTabWidthPx)
+                    // 为已固定分组预留 11dp 斜角大头钉与 3dp 间距宽度，确保液滴胶囊槽位与文字严格对齐
+                    val pinnedExtraPx = if (groupPinnedFlags.getOrNull(idx) == true) {
+                        pinnedIndicatorExtraPx
+                    } else {
+                        0f
+                    }
+                    ceil(measuredW + pinnedExtraPx + tabPadHPx * 2f + tabMeasureBufferPx)
+                        .coerceIn(minTabWidthPx, maxTabWidthPx)
                 }
             }
 
@@ -373,8 +309,9 @@ internal fun LiquidGlassGroupTabBar(
                 return (centerX - barWidthPx * 0.5f).roundToInt().coerceIn(0, maxScroll.roundToInt())
             }
 
-            // 初次布局、方向切换或策略组/宽度变化时立即落位液滴与滚动居中位置
-            LaunchedEffect(titles, barWidthPx, isRtl) {
+            // 初次布局、方向切换或策略组/固定状态/宽度变化时立即落位液滴与滚动居中位置
+            LaunchedEffect(titles, groupPinnedFlags, barWidthPx, isRtl) {
+                if (pagerState.isScrollInProgress) return@LaunchedEffect
                 val idx = pagerState.currentPage.coerceIn(0, titles.lastIndex)
                 dropletState.snapTo(visualLeftsPx[idx], visualRightsPx[idx])
                 val logicalCenter = (logicalLeftsPx[idx] + logicalRightsPx[idx]) * 0.5f
@@ -567,6 +504,7 @@ internal fun LiquidGlassGroupTabBar(
                                 1f + proximity * (0.02f + 0.04f * dropletState.beadFactor)
                             }
                             val isSelected = index == pagerState.currentPage
+                            val isPinned = groupPinnedFlags.getOrNull(index) == true
                             val interactionSource = remember(index) { MutableInteractionSource() }
                             val focused by interactionSource.collectIsFocusedAsState()
 
@@ -599,20 +537,52 @@ internal fun LiquidGlassGroupTabBar(
                                     .padding(horizontal = 12.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(
-                                    text = titles[index],
-                                    color = textColor,
-                                    style = baseTabTextStyle.copy(
-                                        fontWeight = if (proximity >= 0.5f) FontWeight.Bold else FontWeight.Medium,
-                                    ),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.graphicsLayer {
-                                        scaleX = textScale
-                                        scaleY = textScale
-                                    },
-                                )
+                                if (isPinned) {
+                                    // 已固定分组在标题旁展示 11dp 斜角大头钉，超长标题优先省略文字而不挤掉图标
+                                    val pinnedIconColor = pinnedAccentColor.copy(alpha = 0.82f + 0.18f * proximity)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center,
+                                        modifier = Modifier.graphicsLayer {
+                                            scaleX = textScale
+                                            scaleY = textScale
+                                        },
+                                    ) {
+                                        Text(
+                                            text = titles[index],
+                                            color = textColor,
+                                            style = baseTabTextStyle.copy(
+                                                fontWeight = if (proximity >= 0.5f) FontWeight.Bold else FontWeight.Medium,
+                                            ),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        Spacer(modifier = Modifier.width(pinnedIconGapDp))
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_ios_pin),
+                                            contentDescription = null,
+                                            tint = pinnedIconColor,
+                                            modifier = Modifier.size(pinnedIconSizeDp),
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = titles[index],
+                                        color = textColor,
+                                        style = baseTabTextStyle.copy(
+                                            fontWeight = if (proximity >= 0.5f) FontWeight.Bold else FontWeight.Medium,
+                                        ),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.graphicsLayer {
+                                            scaleX = textScale
+                                            scaleY = textScale
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -641,26 +611,134 @@ internal fun LiquidGlassGroupTabBar(
                 backdrop = backdrop,
                 palette = trackPalette,
                 spec = pickerBtnSpec,
-                onClick = ::openGroupPickerSheet,
+                onClick = { bounds ->
+                    if (bounds != null && !bounds.isEmpty) {
+                        pickerMenuAnchor = bounds
+                    }
+                    pickerMenuExpanded = !pickerMenuExpanded
+                },
             )
+        }
+    }
+
+    // 策略组快选锚点悬浮菜单：复用 Layer 3 LiquidAnchoredMenuOverlay（内置 verticalScroll，严禁再嵌套 LazyColumn）
+    LiquidAnchoredMenuOverlay(
+        expanded = showQuickSelector && pickerMenuExpanded,
+        anchorBounds = pickerMenuAnchor,
+        onDismiss = { pickerMenuExpanded = false },
+        minWidth = 228.dp,
+        maxWidth = 272.dp,
+        maxHeight = 480.dp,
+    ) { dismiss ->
+        val currentIdx = if (titles.isNotEmpty()) {
+            pagerState.currentPage.coerceIn(0, titles.lastIndex)
+        } else {
+            -1
+        }
+        val accentColor = if (isNight) colors.onPrimaryContainer else colors.primary
+
+        LiquidAnchoredMenuHeader(
+            title = stringResource(R.string.proxy_all_groups),
+            subtitle = stringResource(R.string.proxy_groups_count, titles.size),
+        )
+        LiquidAnchoredMenuDivider()
+
+        titles.forEachIndexed { index, title ->
+            val isSelected = index == currentIdx
+            val isPinned = groupPinnedFlags.getOrNull(index) == true
+            val summary = groupSummaries.getOrNull(index)?.takeIf { it.isNotBlank() }
+            val rowInteraction = remember(index) { MutableInteractionSource() }
+            val rowPressed by rowInteraction.collectIsPressedAsState()
+            val rowFocused by rowInteraction.collectIsFocusedAsState()
+            val rowBg = when {
+                rowPressed -> accentColor.copy(alpha = if (isNight) 0.18f else 0.12f)
+                isSelected -> accentColor.copy(alpha = if (isNight) 0.14f else 0.09f)
+                rowFocused -> accentColor.copy(alpha = if (isNight) 0.14f else 0.08f)
+                else -> Color.Transparent
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 42.dp)
+                    .clip(GroupPickerRowShape)
+                    .background(rowBg)
+                    .then(
+                        if (rowFocused) {
+                            Modifier.border(
+                                width = 1.5.dp,
+                                color = colors.primary.copy(alpha = 0.8f),
+                                shape = GroupPickerRowShape,
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .focusable(interactionSource = rowInteraction)
+                    .clickable(
+                        role = Role.Tab,
+                        interactionSource = rowInteraction,
+                        indication = null,
+                    ) {
+                        dismiss()
+                        jumpToTabCallback(index)
+                    }
+                    .semantics { selected = isSelected }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        color = if (isSelected) accentColor else colors.textPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (summary != null) {
+                        Spacer(modifier = Modifier.height(1.5.dp))
+                        Text(
+                            text = summary,
+                            color = if (isPinned) pinnedAccentColor else colors.textSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = if (isPinned) FontWeight.Medium else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                if (isSelected) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_ios_checkmark),
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(16.dp),
+                    )
+                } else {
+                    Spacer(modifier = Modifier.size(16.dp))
+                }
+            }
         }
     }
 }
 
 /**
- * 策略组栏右侧快选圆形液态玻璃按钮（44dp 视觉胶囊 + 48dp 触控高度 + D-Pad 焦点环）。
+ * 策略组栏右侧快选圆形液态玻璃按钮（44dp 视觉胶囊 + 根坐标锚点采集 + D-Pad 焦点环）。
  */
 @Composable
 private fun GroupQuickSelectorButton(
     backdrop: Backdrop,
     palette: LiquidGlassPalette,
     spec: com.github.kr328.clash.design.compose.glass.LiquidGlassSpec,
-    onClick: () -> Unit,
+    onClick: (Rect?) -> Unit,
 ) {
     val colors = ClashLiquidTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val focused by interactionSource.collectIsFocusedAsState()
+    var buttonBounds by remember { mutableStateOf<Rect?>(null) }
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.90f else 1f,
         animationSpec = spring(dampingRatio = 0.68f, stiffness = 580f),
@@ -670,6 +748,12 @@ private fun GroupQuickSelectorButton(
     Box(
         modifier = Modifier
             .size(width = 44.dp, height = 44.dp)
+            // 在按压缩放 graphicsLayer 之前采集根坐标，避免按钮按下微缩导致菜单锚点偏移
+            .onGloballyPositioned { coords ->
+                if (coords.isAttached) {
+                    buttonBounds = coords.boundsInRoot()
+                }
+            }
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -696,7 +780,7 @@ private fun GroupQuickSelectorButton(
                 role = Role.Button,
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onClick,
+                onClick = { onClick(buttonBounds) },
             ),
         contentAlignment = Alignment.Center,
     ) {

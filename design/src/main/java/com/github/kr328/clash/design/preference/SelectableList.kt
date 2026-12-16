@@ -19,6 +19,7 @@ fun <T> PreferenceScreen.selectableList(
     valuesText: Array<Int>,
     @StringRes title: Int,
     @DrawableRes icon: Int? = null,
+    initialValue: T? = null,
     configure: SelectableListPreference<T>.() -> Unit = {},
 ): SelectableListPreference<T> {
     val impl = object : SelectableListPreference<T>, ClickablePreference by clickable(title, icon) {
@@ -31,6 +32,13 @@ fun <T> PreferenceScreen.selectableList(
                 }
             }
         override var listener: OnChangedListener? = null
+    }
+
+    if (initialValue != null) {
+        val preloadedIndex = values.indexOf(initialValue)
+        if (preloadedIndex in valuesText.indices) {
+            impl.selected = preloadedIndex
+        }
     }
 
     impl.configure()

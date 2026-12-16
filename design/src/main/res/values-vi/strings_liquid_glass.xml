@@ -70,7 +70,13 @@
     <string name="proxy_delay_test_cancelled">Đã hủy kiểm tra độ trễ</string>
     <string name="proxy_delay_test_summary">Kiểm tra xong: %1$d khả dụng / %2$d quá thời gian</string>
     <string name="proxy_group_not_selectable_tip">Nhóm này được quản lý tự động và không thể chọn thủ công</string>
-    <string name="proxy_hide_unselectable_groups">Ẩn nhóm không thể chọn</string>
+    <string name="proxy_group_load_balance_not_selectable_tip">Nhóm cân bằng tải không thể chọn nút thủ công</string>
+    <string name="proxy_group_restored_auto">Đã khôi phục chọn tự động</string>
+    <string name="proxy_fixed_banner_pinned">Đã ghim thủ công: %1$s</string>
+    <string name="proxy_fixed_banner_degraded">Nút đã ghim \"%1$s\" tạm không khả dụng; đang tự dùng \"%2$s\"</string>
+    <string name="proxy_fixed_restore_auto">Về tự động</string>
+    <string name="proxy_fixed_summary">Đã ghim · %1$s</string>
+    <string name="proxy_hide_unselectable_groups">Ẩn nhóm tự động</string>
     <string name="proxy_hide_timeout_nodes">Ẩn nút quá thời gian</string>
     <string name="proxy_all_groups">Chọn nhóm proxy</string>
     <string name="proxy_groups_count">%1$d nhóm</string>

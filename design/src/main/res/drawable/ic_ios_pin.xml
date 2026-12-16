@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- iOS 风格 42° 斜角实心大头钉（用于已手动固定自动策略组标识） -->
+    <group
+        android:pivotX="12"
+        android:pivotY="12"
+        android:rotation="42">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M8.5,3 L15.5,3 A1.5,1.5 0 0,1 15.5,6 L14.8,6 L14.8,10.6 L17.2,12.9 A1.3,1.3 0 0,1 16.3,15.1 L13.1,15.1 L12,21.8 L10.9,15.1 L7.7,15.1 A1.3,1.3 0 0,1 6.8,12.9 L9.2,10.6 L9.2,6 L8.5,6 A1.5,1.5 0 0,1 8.5,3 Z" />
+    </group>
+</vector>

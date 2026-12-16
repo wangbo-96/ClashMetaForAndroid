@@ -1,6 +1,7 @@
 package tunnel
 
 import (
+	"encoding/json"
 	"sort"
 	"strings"
 
@@ -33,6 +34,7 @@ type Proxy struct {
 type ProxyGroup struct {
 	Type    string   `json:"type"`
 	Now     string   `json:"now"`
+	Fixed   string   `json:"fixed"`
 	Proxies []*Proxy `json:"proxies"`
 }
 
@@ -121,9 +123,25 @@ func QueryProxyGroup(name string, sortMode SortMode, uiSubtitlePattern *regexp2.
 	default:
 	}
 
+	// 先查询当前实际生效节点；对 Fallback 分组，Now() 会在固定节点失效时同步将其清空
+	now := g.Now()
+	fixed := ""
+	if g.Type() == C.URLTest || g.Type() == C.Fallback {
+		// 在不修改 mihomo 子模块的前提下，利用 MarshalJSON 读取内部 fixed 固定节点名
+		if raw, err := g.MarshalJSON(); err == nil {
+			var payload struct {
+				Fixed string `json:"fixed"`
+			}
+			if jsonErr := json.Unmarshal(raw, &payload); jsonErr == nil {
+				fixed = payload.Fixed
+			}
+		}
+	}
+
 	return &ProxyGroup{
 		Type:    g.Type().String(),
-		Now:     g.Now(),
+		Now:     now,
+		Fixed:   fixed,
 		Proxies: proxies,
 	}
 }
@@ -153,9 +171,44 @@ func PatchSelector(selector, name string) bool {
 
 	if err := s.Set(name); err != nil {
 		log.Warnln("Patch selector `%s`: %s", selector, err.Error())
+
+		return false
 	}
 
 	log.Infoln("Patch selector %s -> %s", selector, name)
+
+	closeConnByGroup(selector)
+
+	return true
+}
+
+// ClearSelector 取消策略组的手动固定节点，使其恢复自动选择，并断开该分组的既有连接。
+func ClearSelector(selector string) bool {
+	p := tunnel.Proxies()[selector]
+
+	if p == nil {
+		log.Warnln("Clear selector `%s`: not found", selector)
+
+		return false
+	}
+
+	g, ok := p.Adapter().(outboundgroup.ProxyGroup)
+	if !ok {
+		log.Warnln("Clear selector `%s`: invalid type %s", selector, p.Type().String())
+
+		return false
+	}
+
+	s, ok := g.(outboundgroup.SelectAble)
+	if !ok {
+		log.Warnln("Clear selector `%s`: invalid type %s", selector, p.Type().String())
+
+		return false
+	}
+
+	s.ForceSet("")
+
+	log.Infoln("Clear selector %s", selector)
 
 	closeConnByGroup(selector)
 

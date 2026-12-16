@@ -70,7 +70,13 @@
     <string name="proxy_delay_test_cancelled">Delay test cancelled</string>
     <string name="proxy_delay_test_summary">Test finished: %1$d available / %2$d timed out</string>
     <string name="proxy_group_not_selectable_tip">This group is auto-managed and cannot be selected manually</string>
-    <string name="proxy_hide_unselectable_groups">Hide unselectable groups</string>
+    <string name="proxy_group_load_balance_not_selectable_tip">Load-balance groups cannot be selected manually</string>
+    <string name="proxy_group_restored_auto">Restored to automatic selection</string>
+    <string name="proxy_fixed_banner_pinned">Pinned manually: %1$s</string>
+    <string name="proxy_fixed_banner_degraded">Pinned node \"%1$s\" is unavailable; auto-using \"%2$s\"</string>
+    <string name="proxy_fixed_restore_auto">Restore auto</string>
+    <string name="proxy_fixed_summary">Pinned · %1$s</string>
+    <string name="proxy_hide_unselectable_groups">Hide auto groups</string>
     <string name="proxy_hide_timeout_nodes">Hide timed-out nodes</string>
     <string name="proxy_all_groups">Select proxy group</string>
     <string name="proxy_groups_count">%1$d groups</string>
@@ -101,4 +107,41 @@
     <string name="editor_duplicate_key_title">Duplicate Key</string>
     <string name="editor_duplicate_key_message">Key \"%1$s\" already exists. Replace its existing value?</string>
     <string name="editor_replace">Replace</string>
+
+    <!-- Streaming &amp; AI Unlock Test -->
+    <string name="unlock_test">Unlock Test</string>
+    <string name="unlock_test_home_subtitle">Check Netflix, YouTube, ChatGPT &amp; more</string>
+    <string name="unlock_target_label">Test Target</string>
+    <string name="unlock_target_current_exit">Current Exit</string>
+    <string name="unlock_target_current_exit_desc">Follow current tunnel mode &amp; routing rules</string>
+    <string name="unlock_target_sheet_title">Select Test Target</string>
+    <string name="unlock_target_sheet_subtitle">Test via current routing or pick a specific node</string>
+    <string name="unlock_target_search_hint">Search nodes or groups…</string>
+    <string name="unlock_target_search_empty">No matching targets found</string>
+    <string name="unlock_target_refresh">Refresh</string>
+    <string name="unlock_clear_search">Clear search</string>
+    <string name="unlock_clash_not_running_hint">Proxy service is not running. Start Clash on the Home screen before testing.</string>
+    <string name="unlock_start_all">Start All Tests</string>
+    <string name="unlock_stop_test">Stop Test</string>
+    <string name="unlock_recheck_single">Recheck</string>
+    <string name="unlock_checking_progress">Testing (%1$d/%2$d)</string>
+    <string name="unlock_checking_in_progress">Testing…</string>
+    <string name="unlock_summary_unlocked">Unlocked %1$d</string>
+    <string name="unlock_summary_limited">Limited %1$d</string>
+    <string name="unlock_summary_unavailable">Unavailable %1$d</string>
+    <string name="unlock_status_pending">Pending</string>
+    <string name="unlock_status_yes">Unlocked</string>
+    <string name="unlock_status_originals_only">Originals Only</string>
+    <string name="unlock_status_soon">Coming Soon</string>
+    <string name="unlock_status_no">Not Supported</string>
+    <string name="unlock_status_failed">Failed</string>
+    <string name="unlock_platform_netflix">Netflix</string>
+    <string name="unlock_platform_youtube">YouTube Premium</string>
+    <string name="unlock_platform_disney_plus">Disney+</string>
+    <string name="unlock_platform_chatgpt">ChatGPT</string>
+    <string name="unlock_platform_gemini">Gemini</string>
+    <string name="unlock_platform_claude">Claude</string>
+    <string name="unlock_platform_tiktok">TikTok</string>
+    <string name="unlock_platform_spotify">Spotify</string>
+    <string name="unlock_platform_bilibili_hk_mc_tw">Bilibili (HK/MO/TW)</string>
 </resources>

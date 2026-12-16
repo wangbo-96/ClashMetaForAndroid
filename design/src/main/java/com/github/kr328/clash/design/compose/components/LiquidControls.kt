@@ -1,6 +1,7 @@
 package com.github.kr328.clash.design.compose.components
 
 import android.content.ClipboardManager
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -39,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -167,6 +169,7 @@ fun LiquidGlassSwitch(
     onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    animate: Boolean = true,
 ) {
     val colors = ClashLiquidTheme.colors
     val isNight = LocalIsNight.current
@@ -176,11 +179,23 @@ fun LiquidGlassSwitch(
     val pressed by interactionSource.collectIsPressedAsState()
     val focused by interactionSource.collectIsFocusedAsState()
 
-    val thumbFractionState = animateFloatAsState(
-        targetValue = if (checked) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.70f, stiffness = 540f),
-        label = "liquid_switch_fraction",
-    )
+    val thumbFractionAnimatable = remember { Animatable(if (checked) 1f else 0f) }
+    var hasInitializedOnce by remember { mutableStateOf(animate) }
+    LaunchedEffect(checked, animate) {
+        val target = if (checked) 1f else 0f
+        if (!animate || !hasInitializedOnce) {
+            // 异步初始值刚回填时直接落位，不播放“从关滑到开”的假动画
+            thumbFractionAnimatable.snapTo(target)
+            if (animate) {
+                hasInitializedOnce = true
+            }
+        } else {
+            thumbFractionAnimatable.animateTo(
+                targetValue = target,
+                animationSpec = spring(dampingRatio = 0.70f, stiffness = 540f),
+            )
+        }
+    }
     val pressStretchState = animateFloatAsState(
         targetValue = if (pressed && enabled) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 620f),
@@ -214,7 +229,11 @@ fun LiquidGlassSwitch(
             val h = size.height
             if (w <= 0f || h <= 0f) return@Canvas
 
-            val thumbFraction = thumbFractionState.value
+            val thumbFraction = if (!animate || !hasInitializedOnce) {
+                if (checked) 1f else 0f
+            } else {
+                thumbFractionAnimatable.value
+            }
             val pressStretch = pressStretchState.value
             val isRtl = layoutDirection == LayoutDirection.Rtl
             val trackRadius = h * 0.5f

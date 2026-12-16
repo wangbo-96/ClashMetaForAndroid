@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,7 +78,7 @@ private val LayoutSegmentShape = ContinuousRoundedCornerShape(9.dp)
  * 代理页右上角液态玻璃悬浮菜单宿主桥接（挂载到 Layer 3 [LocalLiquidModalHostState]）：
  * - 渲染层级高于 `MainShellScreen` 的底部悬浮导航栏，避免被底栏遮挡；
  * - 菜单以右上角 `TransformOrigin(1f, 0f)`（RTL 下为左上角）展开，单/双/三列收拢为一行三段胶囊，一屏展示无需滚动；
- * - 过滤文案直白清晰（“隐藏不可选组”、“隐藏超时节点”），点击过滤/列数/排序后保持菜单展开便于连续调节。
+ * - 过滤文案直白清晰（“隐藏自动策略组”、“隐藏超时节点”），点击过滤/列数/排序后保持菜单展开便于连续调节。
  */
 @Composable
 internal fun ProxyMenuOverlay(
@@ -92,6 +94,7 @@ internal fun ProxyMenuOverlay(
     onSelectProxySort: (ProxySort) -> Unit,
     hideTimeoutNodes: Boolean = false,
     onToggleHideTimeoutNodes: (Boolean) -> Unit = {},
+    onOpenUnlockTest: (() -> Unit)? = null,
 ) {
     val modalHostState = LocalLiquidModalHostState.current
 
@@ -107,6 +110,7 @@ internal fun ProxyMenuOverlay(
     val onSelectOverrideModeState = rememberUpdatedState(onSelectOverrideMode)
     val onSelectProxyLineState = rememberUpdatedState(onSelectProxyLine)
     val onSelectProxySortState = rememberUpdatedState(onSelectProxySort)
+    val onOpenUnlockTestState = rememberUpdatedState(onOpenUnlockTest)
 
     DisposableEffect(expanded, modalHostState) {
         if (!expanded) {
@@ -145,6 +149,7 @@ internal fun ProxyMenuOverlay(
                     onSelectOverrideMode = onSelectOverrideModeState.value,
                     onSelectProxyLine = onSelectProxyLineState.value,
                     onSelectProxySort = onSelectProxySortState.value,
+                    onOpenUnlockTest = onOpenUnlockTestState.value,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(top = 56.dp, end = 20.dp, bottom = 20.dp),
@@ -172,6 +177,7 @@ private fun ProxyMenuPanel(
     onSelectOverrideMode: (TunnelState.Mode?) -> Unit,
     onSelectProxyLine: (Int) -> Unit,
     onSelectProxySort: (ProxySort) -> Unit,
+    onOpenUnlockTest: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = ClashLiquidTheme.colors
@@ -327,6 +333,18 @@ private fun ProxyMenuPanel(
                 onSelectProxySort(ProxySort.Delay)
             },
         )
+
+        if (onOpenUnlockTest != null) {
+            ProxyMenuDivider()
+            ProxyMenuActionRow(
+                text = stringResource(R.string.unlock_test),
+                accentColor = accentColor,
+                onClick = {
+                    onDismiss()
+                    onOpenUnlockTest()
+                },
+            )
+        }
     }
 }
 
@@ -491,5 +509,60 @@ private fun ProxyMenuItemRow(
         } else {
             Spacer(modifier = Modifier.size(16.dp))
         }
+    }
+}
+
+/**
+ * 菜单内导航/动作项（无选中勾标，右侧配前进箭头，点击后立即执行动作并关闭菜单）。
+ */
+@Composable
+private fun ProxyMenuActionRow(
+    text: String,
+    accentColor: Color,
+    onClick: () -> Unit,
+) {
+    val colors = ClashLiquidTheme.colors
+    val isNight = LocalIsNight.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val focused by interactionSource.collectIsFocusedAsState()
+
+    val rowHighlight = when {
+        pressed -> accentColor.copy(alpha = if (isNight) 0.18f else 0.12f)
+        focused -> accentColor.copy(alpha = if (isNight) 0.14f else 0.08f)
+        else -> Color.Transparent
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 40.dp)
+            .clip(ProxyMenuRowShape)
+            .background(rowHighlight)
+            .clickable(
+                role = Role.Button,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = text,
+            color = colors.textPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = colors.textSecondary,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }

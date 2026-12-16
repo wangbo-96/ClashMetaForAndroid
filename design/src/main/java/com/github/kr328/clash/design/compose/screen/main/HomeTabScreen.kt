@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
@@ -89,7 +90,7 @@ import java.util.concurrent.TimeUnit
 /**
  * 首页签（Tab 0）全量 Jetpack Compose + iOS 26 液态玻璃实现：
  * 包含品牌头栏、宝石/液态核心开关大卡（含启停过渡态与 1Hz 独立流量订阅）、3 段液态水滴模式切换胶囊、
- * 当前节点摘要卡、配置订阅流量进度卡（含超额与临期/过期警示）、条件展示的外部资源卡与日志状态卡。
+ * 当前节点摘要卡、配置订阅流量进度卡（含超额与临期/过期警示）、条件展示的外部资源卡、解锁测试入口卡与日志状态卡。
  */
 @Composable
 fun HomeTabScreen(
@@ -175,6 +176,13 @@ fun HomeTabScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                 }
             }
+
+            HomeUnlockTestCard(
+                clashRunning = state.clashRunning,
+                onClick = { onRequest(MainHomeRequest.OpenUnlockTest) },
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
 
             HomeLogsCard(
                 summary = state.logsSummary,
@@ -640,9 +648,10 @@ private fun HomeModeSwitcherCard(
         TunnelState.Mode.Direct -> 2
         else -> 0
     }
+    // 与外框 22dp 连续曲率圆角同心（22dp - 4dp 垂直间距 = 18dp），保持一致的连续曲率观感
     val dropletState = rememberLiquidDropletState(
         restInsetVertical = 4.dp,
-        maxCornerRadius = 20.dp,
+        maxCornerRadius = 18.dp,
     )
 
     fun indexToRequest(index: Int): MainHomeRequest {
@@ -1121,6 +1130,73 @@ private fun HomeProvidersCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeUnlockTestCard(
+    clashRunning: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = ClashLiquidTheme.colors
+
+    LiquidGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = ContinuousRoundedCornerShape(20.dp),
+        contentPadding = PaddingValues(16.dp),
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LiquidIconBadge(
+                icon = Icons.Rounded.LiveTv,
+                contentDescription = stringResource(R.string.unlock_test),
+                size = 38.dp,
+                glyphScale = 21f / 38f,
+                tone = LiquidBadgeTone.Primary,
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 14.dp, end = 10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.unlock_test),
+                    color = colors.textPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.unlock_test_home_subtitle),
+                    color = colors.textSecondary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            if (!clashRunning) {
+                LiquidGlassPillBadge(
+                    text = stringResource(R.string.offline),
+                    tintColor = Color.Unspecified,
+                    contentColor = colors.textSecondary,
+                )
+                Spacer(modifier = Modifier.width(6.dp))
             }
 
             Icon(

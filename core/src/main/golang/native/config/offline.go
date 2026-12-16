@@ -181,9 +181,12 @@ func QueryOfflineProxyGroup(profilePath, groupName string, sortMode tunnel.SortM
 		})
 	}
 
-	// 记录默认顺序下的首个节点名，排序后若数据库无用户选择记录则回退该默认值。
+	groupType := canonicalGroupType(groupOpt.Type)
+
+	// 记录默认顺序下的首个节点名，排序后若数据库无用户选择记录则回退该默认值；
+	// LoadBalance 在线模式没有单一生效节点，离线模式同样保持空 now。
 	defaultNow := ""
-	if len(proxies) > 0 {
+	if len(proxies) > 0 && groupType != "LoadBalance" {
 		defaultNow = proxies[0].Name
 	}
 
@@ -201,8 +204,9 @@ func QueryOfflineProxyGroup(profilePath, groupName string, sortMode tunnel.SortM
 	}
 
 	return &tunnel.ProxyGroup{
-		Type:    canonicalGroupType(groupOpt.Type),
+		Type:    groupType,
 		Now:     defaultNow,
+		Fixed:   "",
 		Proxies: proxies,
 	}
 }

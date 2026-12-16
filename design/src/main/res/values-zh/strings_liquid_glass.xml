@@ -70,7 +70,13 @@
     <string name="proxy_delay_test_cancelled">已取消延迟测试</string>
     <string name="proxy_delay_test_summary">测速完成：%1$d 可用 / %2$d 超时</string>
     <string name="proxy_group_not_selectable_tip">当前策略组由内核自动选择，不支持手动切换</string>
-    <string name="proxy_hide_unselectable_groups">隐藏不可选组</string>
+    <string name="proxy_group_load_balance_not_selectable_tip">负载均衡策略组不支持手动选择节点</string>
+    <string name="proxy_group_restored_auto">已恢复自动选择</string>
+    <string name="proxy_fixed_banner_pinned">已手动固定：%1$s</string>
+    <string name="proxy_fixed_banner_degraded">固定节点「%1$s」暂不可用，当前自动使用「%2$s」</string>
+    <string name="proxy_fixed_restore_auto">恢复自动</string>
+    <string name="proxy_fixed_summary">已固定 · %1$s</string>
+    <string name="proxy_hide_unselectable_groups">隐藏自动策略组</string>
     <string name="proxy_hide_timeout_nodes">隐藏超时节点</string>
     <string name="proxy_all_groups">选择策略组</string>
     <string name="proxy_groups_count">共 %1$d 个策略组</string>
@@ -101,4 +107,41 @@
     <string name="editor_duplicate_key_title">键名重复</string>
     <string name="editor_duplicate_key_message">键「%1$s」已存在，是否用新值替换原有条目？</string>
     <string name="editor_replace">替换</string>
+
+    <!-- 流媒体与 AI 解锁测试 -->
+    <string name="unlock_test">解锁测试</string>
+    <string name="unlock_test_home_subtitle">检测流媒体与 AI 平台解锁状态</string>
+    <string name="unlock_target_label">测试出口</string>
+    <string name="unlock_target_current_exit">当前出口</string>
+    <string name="unlock_target_current_exit_desc">按当前模式与分流规则</string>
+    <string name="unlock_target_sheet_title">选择测试出口</string>
+    <string name="unlock_target_sheet_subtitle">使用当前分流出口，或指定任意节点直接测试</string>
+    <string name="unlock_target_search_hint">搜索节点名称、策略组或协议…</string>
+    <string name="unlock_target_search_empty">未找到匹配的节点</string>
+    <string name="unlock_target_refresh">刷新节点</string>
+    <string name="unlock_clear_search">清空搜索</string>
+    <string name="unlock_clash_not_running_hint">代理服务尚未启动，请先返回首页启动服务后再进行解锁测试</string>
+    <string name="unlock_start_all">开始全部测试</string>
+    <string name="unlock_stop_test">停止测试</string>
+    <string name="unlock_recheck_single">重新测试</string>
+    <string name="unlock_checking_progress">正在检测 (%1$d/%2$d)</string>
+    <string name="unlock_checking_in_progress">正在检测…</string>
+    <string name="unlock_summary_unlocked">已解锁 %1$d</string>
+    <string name="unlock_summary_limited">受限 %1$d</string>
+    <string name="unlock_summary_unavailable">未解锁 %1$d</string>
+    <string name="unlock_status_pending">待测试</string>
+    <string name="unlock_status_yes">已解锁</string>
+    <string name="unlock_status_originals_only">仅限自制剧</string>
+    <string name="unlock_status_soon">即将上线</string>
+    <string name="unlock_status_no">不支持</string>
+    <string name="unlock_status_failed">测试失败</string>
+    <string name="unlock_platform_netflix">Netflix</string>
+    <string name="unlock_platform_youtube">YouTube Premium</string>
+    <string name="unlock_platform_disney_plus">Disney+</string>
+    <string name="unlock_platform_chatgpt">ChatGPT</string>
+    <string name="unlock_platform_gemini">Gemini</string>
+    <string name="unlock_platform_claude">Claude</string>
+    <string name="unlock_platform_tiktok">TikTok</string>
+    <string name="unlock_platform_spotify">Spotify</string>
+    <string name="unlock_platform_bilibili_hk_mc_tw">哔哩哔哩港澳台</string>
 </resources>

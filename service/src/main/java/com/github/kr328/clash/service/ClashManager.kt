@@ -8,12 +8,14 @@ import androidx.core.content.getSystemService
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.model.*
+import com.github.kr328.clash.service.clash.module.ConfigurationModule
 import com.github.kr328.clash.service.data.Imported
 import com.github.kr328.clash.service.data.ImportedDao
 import com.github.kr328.clash.service.data.Selection
 import com.github.kr328.clash.service.data.SelectionDao
 import com.github.kr328.clash.service.remote.IClashManager
 import com.github.kr328.clash.service.remote.ILogObserver
+import com.github.kr328.clash.service.remote.IUnlockObserver
 import com.github.kr328.clash.service.store.ServiceStore
 import com.github.kr328.clash.service.util.importedDir
 import com.github.kr328.clash.service.util.resolveDns
@@ -49,7 +51,26 @@ class ClashManager(private val context: Context) : IClashManager,
     }
 
     override fun queryProxyGroup(name: String, proxySort: ProxySort): ProxyGroup {
-        return Clash.queryGroup(name, proxySort)
+        val group = Clash.queryGroup(name, proxySort)
+
+        // Fallback 分组在固定节点失效后会被内核自动解锁（fixed 为空）；
+        // 仅在服务运行且非配置加载恢复期间同步清理数据库残留记录，防止重启后复活死节点
+        if (StatusProvider.serviceRunning &&
+            !ConfigurationModule.isRestoringSelections &&
+            group.type == "Fallback" &&
+            group.fixed.isEmpty()
+        ) {
+            val current = store.activeProfile
+            if (current != null) {
+                try {
+                    SelectionDao().removeSelected(current, name)
+                } catch (e: Exception) {
+                    Log.w("Cleanup unlocked fallback selection failed: $name", e)
+                }
+            }
+        }
+
+        return group
     }
 
     override fun queryConfiguration(): UiConfiguration {
@@ -74,6 +95,27 @@ class ClashManager(private val context: Context) : IClashManager,
                 SelectionDao().removeSelected(current, group)
             }
         }
+    }
+
+    /**
+     * 取消策略组的手动固定节点并恢复自动选择，成功时同步清理数据库中的持久化记录。
+     */
+    override fun clearSelector(group: String): Boolean {
+        if (group.isBlank()) {
+            return false
+        }
+
+        val cleared = Clash.clearSelector(group)
+        if (!cleared) {
+            return false
+        }
+
+        val current = store.activeProfile
+        if (current != null) {
+            SelectionDao().removeSelected(current, group)
+        }
+
+        return true
     }
 
     override fun patchOverride(slot: Clash.OverrideSlot, configuration: ConfigurationOverride) {
@@ -144,7 +186,7 @@ class ClashManager(private val context: Context) : IClashManager,
     }
 
     /**
-     * 离线查询当前激活配置的指定代理分组，并结合数据库已保存记录填回当前选中的节点名。
+     * 离线查询当前激活配置的指定代理分组，并按分组类型回填数据库已保存的选择与固定状态。
      */
     override fun queryOfflineProxyGroup(name: String, proxySort: ProxySort): ProxyGroup {
         return runBlocking(Dispatchers.IO) {
@@ -158,20 +200,45 @@ class ClashManager(private val context: Context) : IClashManager,
                 active.ageSecretKey
             )
             if (group.proxies.isEmpty()) {
-                return@runBlocking group
+                return@runBlocking group.copy(fixed = "")
             }
 
-            // 优先使用用户已持久化的选择记录；若无记录或节点已不存在，回退到分组默认首个节点。
-            val savedNow = SelectionDao().querySelections(active.imported.uuid)
-                .firstOrNull { it.proxy == name }
-                ?.selected
-            val resolvedNow = when {
-                savedNow != null && group.proxies.any { it.name == savedNow } -> savedNow
+            // 负载均衡策略组不支持手动固定，保持默认 now 且 fixed 为空，不用 SelectionDao 覆盖
+            if (group.type == "LoadBalance") {
+                return@runBlocking group.copy(fixed = "")
+            }
+
+            val defaultNow = when {
                 group.now.isNotBlank() && group.proxies.any { it.name == group.now } -> group.now
                 else -> group.proxies.first().name
             }
 
-            group.copy(now = resolvedNow)
+            val savedNow = SelectionDao().querySelections(active.imported.uuid)
+                .firstOrNull { it.proxy == name }
+                ?.selected
+            val validSavedNow = savedNow?.takeIf { candidate ->
+                group.proxies.any { it.name == candidate }
+            }
+
+            when (group.type) {
+                "URLTest", "Fallback" -> {
+                    // 自动策略组存在有效持久化节点时，离线视图回填为已固定状态；否则保持自动默认节点
+                    if (validSavedNow != null) {
+                        group.copy(now = validSavedNow, fixed = validSavedNow)
+                    } else {
+                        group.copy(now = defaultNow, fixed = "")
+                    }
+                }
+
+                "Selector" -> {
+                    // 手动策略组维持现有逻辑，fixed 保持空串
+                    group.copy(now = validSavedNow ?: defaultNow, fixed = "")
+                }
+
+                else -> {
+                    group.copy(now = defaultNow, fixed = "")
+                }
+            }
         }
     }
 
@@ -197,6 +264,27 @@ class ClashManager(private val context: Context) : IClashManager,
     }
 
     /**
+     * 离线取消策略组的手动固定节点：从 SelectionDao 删除对应持久化记录。
+     */
+    override fun clearOfflineSelector(group: String): Boolean {
+        if (group.isBlank()) {
+            return false
+        }
+
+        return runBlocking(Dispatchers.IO) {
+            val current = store.activeProfile ?: return@runBlocking false
+
+            try {
+                SelectionDao().removeSelected(current, group)
+                true
+            } catch (e: Exception) {
+                Log.w("Clear offline selector failed: $group", e)
+                false
+            }
+        }
+    }
+
+    /**
      * 离线对当前激活配置的指定分组发起直连代理协议 URLTest 测速。
      */
     override suspend fun offlineHealthCheck(group: String) {
@@ -216,6 +304,40 @@ class ClashManager(private val context: Context) : IClashManager,
             group,
             active.ageSecretKey
         ).await()
+    }
+
+    /**
+     * 发起流媒体与 AI 平台解锁检测，并通过 observer 实时回推单项检测结果。
+     */
+    override suspend fun checkMediaUnlock(
+        taskId: String,
+        proxyName: String?,
+        serviceIds: List<String>,
+        observer: IUnlockObserver?
+    ) {
+        if (!StatusProvider.serviceRunning) {
+            throw IllegalStateException("Clash service is not running")
+        }
+
+        try {
+            Clash.checkMediaUnlock(taskId, proxyName, serviceIds) { item ->
+                try {
+                    observer?.onItem(item)
+                } catch (e: Exception) {
+                    Log.w("Dispatch unlock item failed", e)
+                }
+            }.await()
+        } catch (e: CancellationException) {
+            Clash.cancelMediaUnlock(taskId)
+            throw e
+        }
+    }
+
+    /**
+     * 按任务 ID 主动中止正在进行的流媒体解锁检测。
+     */
+    override fun cancelMediaUnlock(taskId: String) {
+        Clash.cancelMediaUnlock(taskId)
     }
 
     private data class ActiveOfflineProfile(
