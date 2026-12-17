@@ -9,6 +9,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.github.kr328.clash.common.log.Log
+import com.github.kr328.clash.core.model.ProxyGroup
 import com.github.kr328.clash.core.model.ProxySort
 import com.github.kr328.clash.core.model.TunnelState
 import com.github.kr328.clash.core.model.UnlockItem
@@ -70,6 +71,7 @@ class UnlockTestViewModel(
                 uiState = uiState.copy(
                     clashRunning = false,
                     tunnelModeLabel = "",
+                    currentExitNodeName = "",
                     availableTargets = listOf(buildCurrentExitOption()),
                 )
                 return@launch
@@ -79,11 +81,13 @@ class UnlockTestViewModel(
                 val snapshot = withClash {
                     val mode = queryTunnelState().mode
                     val groupNames = queryProxyGroupNames(false)
-                    val options = mutableListOf(buildCurrentExitOption())
+                    val groupCache = HashMap<String, ProxyGroup>(groupNames.size)
+                    val nodeOptions = mutableListOf<UnlockTestTargetOption>()
                     val seenNames = HashSet<String>()
 
                     for (groupName in groupNames) {
                         val group = queryProxyGroup(groupName, ProxySort.Default)
+                        groupCache[groupName] = group
                         for (proxy in group.proxies) {
                             if (proxy.name.isBlank() || isBuiltInVirtualNode(proxy.name)) {
                                 continue
@@ -91,7 +95,7 @@ class UnlockTestViewModel(
                             if (!seenNames.add(proxy.name)) {
                                 continue
                             }
-                            options.add(
+                            nodeOptions.add(
                                 UnlockTestTargetOption(
                                     proxyName = proxy.name,
                                     groupName = groupName,
@@ -102,11 +106,29 @@ class UnlockTestViewModel(
                         }
                     }
 
-                    mode to options
+                    val currentExitNodeName = resolveCurrentExitNodeName(
+                        mode = mode,
+                        groupNames = groupNames,
+                        loadGroup = { name ->
+                            groupCache.getOrPut(name) {
+                                queryProxyGroup(name, ProxySort.Default)
+                            }
+                        },
+                    )
+
+                    TargetRefreshSnapshot(
+                        mode = mode,
+                        currentExitNodeName = currentExitNodeName,
+                        nodeOptions = nodeOptions,
+                    )
                 }
 
-                val modeLabel = resolveModeLabel(snapshot.first)
-                val targetOptions = snapshot.second
+                val modeLabel = resolveModeLabel(snapshot.mode)
+                val currentExitOption = buildCurrentExitOption(
+                    currentExitNodeName = snapshot.currentExitNodeName,
+                    modeLabel = modeLabel,
+                )
+                val targetOptions = listOf(currentExitOption) + snapshot.nodeOptions
                 val selectedName = uiState.selectedProxyName
                 val matchedLabel = targetOptions
                     .firstOrNull { it.proxyName == selectedName }
@@ -116,6 +138,7 @@ class UnlockTestViewModel(
                 uiState = uiState.copy(
                     clashRunning = true,
                     tunnelModeLabel = modeLabel,
+                    currentExitNodeName = snapshot.currentExitNodeName,
                     selectedTargetLabel = if (selectedName == null) "" else matchedLabel,
                     availableTargets = targetOptions,
                 )
@@ -130,6 +153,8 @@ class UnlockTestViewModel(
             } catch (e: Exception) {
                 Log.w("Refresh unlock test targets failed", e)
                 uiState = uiState.copy(
+                    tunnelModeLabel = "",
+                    currentExitNodeName = "",
                     availableTargets = listOf(buildCurrentExitOption()),
                     lastError = e.message,
                 )
@@ -344,6 +369,7 @@ class UnlockTestViewModel(
                     uiState = uiState.copy(
                         clashRunning = false,
                         tunnelModeLabel = "",
+                        currentExitNodeName = "",
                         availableTargets = listOf(buildCurrentExitOption()),
                     )
                 } else {
@@ -368,6 +394,7 @@ class UnlockTestViewModel(
                         uiState = uiState.copy(
                             clashRunning = false,
                             tunnelModeLabel = "",
+                            currentExitNodeName = "",
                             availableTargets = listOf(buildCurrentExitOption()),
                         )
                     }
@@ -388,12 +415,84 @@ class UnlockTestViewModel(
         }
     }
 
-    private fun buildCurrentExitOption(): UnlockTestTargetOption {
+    /**
+     * 沿当前生效的主策略组向下追踪嵌套子组，解析最终落地的当前节点名称（与首页当前节点卡片口径一致）。
+     * 直连模式下流量不经过代理节点，返回空串。
+     */
+    private fun resolveCurrentExitNodeName(
+        mode: TunnelState.Mode,
+        groupNames: List<String>,
+        loadGroup: (String) -> ProxyGroup,
+    ): String {
+        if (mode == TunnelState.Mode.Direct || groupNames.isEmpty()) {
+            return ""
+        }
+
+        var primaryGroupName: String? = null
+        if (mode == TunnelState.Mode.Global && "GLOBAL" in groupNames) {
+            primaryGroupName = "GLOBAL"
+        } else {
+            for (name in groupNames) {
+                val group = loadGroup(name)
+                // 优先定位首个手动 Selector 分组，避免误选前置的 URLTest/Fallback 自动分组
+                if (group.type == "Selector") {
+                    primaryGroupName = name
+                    break
+                }
+            }
+        }
+
+        var traceGroupName = primaryGroupName ?: groupNames.first()
+        val groupNameSet = groupNames.toHashSet()
+        val visited = HashSet<String>()
+        var resolvedNodeName = ""
+
+        for (depth in 0 until MAX_NESTED_GROUP_DEPTH) {
+            if (!visited.add(traceGroupName)) {
+                break
+            }
+
+            val group = loadGroup(traceGroupName)
+            val selectedName = group.now.takeIf { it.isNotBlank() }
+                ?: group.proxies.firstOrNull()?.name
+                ?: break
+            val selectedProxy = group.proxies.firstOrNull { it.name == selectedName }
+
+            resolvedNodeName = selectedProxy?.title?.takeIf { it.isNotBlank() } ?: selectedName
+
+            val isNestedGroup = (selectedProxy?.isGroup == true || selectedName in groupNameSet) &&
+                selectedName !in visited
+            if (isNestedGroup) {
+                traceGroupName = selectedName
+            } else {
+                break
+            }
+        }
+
+        return resolvedNodeName
+    }
+
+    private fun buildCurrentExitOption(
+        currentExitNodeName: String = "",
+        modeLabel: String = "",
+    ): UnlockTestTargetOption {
+        val defaultDesc = appContext.getString(DesignR.string.unlock_target_current_exit_desc)
+        val subtitle = when {
+            currentExitNodeName.isNotBlank() && modeLabel.isNotBlank() ->
+                "$currentExitNodeName · $modeLabel"
+            currentExitNodeName.isNotBlank() ->
+                currentExitNodeName
+            modeLabel.isNotBlank() ->
+                "$modeLabel · $defaultDesc"
+            else ->
+                defaultDesc
+        }
+
         return UnlockTestTargetOption(
             proxyName = null,
             groupName = null,
             label = appContext.getString(DesignR.string.unlock_target_current_exit),
-            subtitle = appContext.getString(DesignR.string.unlock_target_current_exit_desc),
+            subtitle = subtitle,
         )
     }
 
@@ -414,7 +513,16 @@ class UnlockTestViewModel(
             name.equals("COMPATIBLE", ignoreCase = true)
     }
 
+    private data class TargetRefreshSnapshot(
+        val mode: TunnelState.Mode,
+        val currentExitNodeName: String,
+        val nodeOptions: List<UnlockTestTargetOption>,
+    )
+
     private companion object {
+        // 嵌套策略组向下追踪的最大层数，防止异常配置形成环路
+        const val MAX_NESTED_GROUP_DEPTH = 8
+
         // 仅用于页面销毁后向 Service 发送轻量的取消信号，避免受 viewModelScope 取消影响。
         val cancelScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }

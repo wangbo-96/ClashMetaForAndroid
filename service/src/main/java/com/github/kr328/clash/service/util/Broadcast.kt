@@ -48,6 +48,13 @@ fun Context.sendOverrideChanged() {
     sendBroadcastSelf(intent)
 }
 
+/**
+ * 通知运行中的服务进程代理节点或策略组选择已变化，供通知栏立即刷新当前节点名称。
+ */
+fun Context.sendProxyChanged() {
+    sendBroadcastSelf(Intent(Intents.ACTION_PROXY_CHANGED))
+}
+
 fun Context.sendServiceRecreated() {
     sendBroadcastSelf(Intent(Intents.ACTION_SERVICE_RECREATED))
 }

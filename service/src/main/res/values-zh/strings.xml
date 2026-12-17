@@ -9,6 +9,8 @@
     <string name="configuration_yaml">配置文件.yaml</string>
     <string name="provider_files">外部资源文件列表</string>
     <string name="loading">载入中</string>
+    <string name="notification_direct_mode">直连模式</string>
+    <string name="notification_not_selected">未选择</string>
     <string name="profile_process_status">配置文件处理状态</string>
     <string name="update_successfully">更新成功</string>
     <string name="update_failure">更新失败</string>

@@ -149,6 +149,7 @@ fun UnlockTestScreen(
     val latestTargetsState = rememberUpdatedState(state.availableTargets)
     val latestSelectedProxyState = rememberUpdatedState(state.selectedProxyName)
     val latestModeLabelState = rememberUpdatedState(state.tunnelModeLabel)
+    val latestCurrentExitNodeState = rememberUpdatedState(state.currentExitNodeName)
     val latestOnSelectTargetState = rememberUpdatedState(actions.onSelectTarget)
     val latestOnRefreshTargetsState = rememberUpdatedState(actions.onRefreshTargets)
 
@@ -163,6 +164,7 @@ fun UnlockTestScreen(
                 targets = latestTargetsState.value,
                 selectedProxyName = latestSelectedProxyState.value,
                 tunnelModeLabel = latestModeLabelState.value,
+                currentExitNodeName = latestCurrentExitNodeState.value,
                 onSelectTarget = { proxyName ->
                     latestOnSelectTargetState.value.invoke(proxyName)
                     dismiss()
@@ -294,10 +296,18 @@ private fun UnlockControlOverviewCard(
         GlassRenderTier.Lightweight
     }
 
+    val targetLabel = stringResource(R.string.unlock_target_label)
     val currentExitLabel = stringResource(R.string.unlock_target_current_exit)
     val currentExitDesc = stringResource(R.string.unlock_target_current_exit_desc)
+    val isCurrentExit = state.selectedProxyName == null
     val matchedOption = remember(state.availableTargets, state.selectedProxyName) {
         state.availableTargets.firstOrNull { it.proxyName == state.selectedProxyName }
+    }
+
+    val displayTargetLabel = if (isCurrentExit && state.tunnelModeLabel.isNotBlank()) {
+        "$targetLabel · ${state.tunnelModeLabel}"
+    } else {
+        targetLabel
     }
 
     val matchedLabel = matchedOption?.label?.takeIf { it.isNotBlank() }
@@ -308,12 +318,15 @@ private fun UnlockControlOverviewCard(
         else -> currentExitLabel
     }
 
-    val displayTargetSubtitle = if (state.selectedProxyName == null) {
-        val parts = buildList {
-            add(matchedOption?.subtitle?.takeIf { it.isNotBlank() } ?: currentExitDesc)
-            state.tunnelModeLabel.takeIf { it.isNotBlank() }?.let(::add)
-        }
-        parts.joinToString(" · ")
+    val displayCurrentExitNode = if (isCurrentExit) {
+        state.currentExitNodeName.trim()
+    } else {
+        ""
+    }
+
+    val displayTargetSubtitle = if (isCurrentExit) {
+        // 已解析到当前落地节点时直接展示节点名称行；直连模式或服务未启动时回落展示模式与分流说明
+        if (displayCurrentExitNode.isNotEmpty()) "" else currentExitDesc
     } else {
         val parts = buildList {
             matchedOption?.groupName?.takeIf { it.isNotBlank() }?.let(::add)
@@ -353,9 +366,11 @@ private fun UnlockControlOverviewCard(
         Column(modifier = Modifier.fillMaxWidth()) {
             // 1. 测试出口目标选择行
             TargetSelectorRow(
+                label = displayTargetLabel,
                 title = displayTargetTitle,
                 subtitle = displayTargetSubtitle,
-                isCurrentExit = state.selectedProxyName == null,
+                currentExitNodeName = displayCurrentExitNode,
+                isCurrentExit = isCurrentExit,
                 onClick = onOpenTargetPicker,
             )
 
@@ -463,8 +478,10 @@ private fun UnlockControlOverviewCard(
  */
 @Composable
 private fun TargetSelectorRow(
+    label: String,
     title: String,
     subtitle: String,
+    currentExitNodeName: String,
     isCurrentExit: Boolean,
     onClick: () -> Unit,
 ) {
@@ -515,7 +532,7 @@ private fun TargetSelectorRow(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = stringResource(R.string.unlock_target_label),
+                text = label,
                 color = colors.textSecondary,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Medium,
@@ -531,13 +548,35 @@ private fun TargetSelectorRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (subtitle.isNotBlank()) {
+            if (currentExitNodeName.isNotBlank()) {
+                Spacer(modifier = Modifier.height(3.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Dns,
+                        contentDescription = null,
+                        tint = colors.primary.copy(alpha = 0.78f),
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = currentExitNodeName,
+                        color = colors.textPrimary.copy(alpha = 0.86f),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else if (subtitle.isNotBlank()) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
                     color = colors.textSecondary,
                     fontSize = 12.sp,
-                    maxLines = 1,
+                    lineHeight = 16.sp,
+                    maxLines = if (isCurrentExit) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -744,6 +783,7 @@ private fun UnlockTargetPickerSheetContent(
     targets: List<UnlockTestTargetOption>,
     selectedProxyName: String?,
     tunnelModeLabel: String,
+    currentExitNodeName: String,
     onSelectTarget: (proxyName: String?) -> Unit,
     onRefreshTargets: () -> Unit,
     onClose: () -> Unit,
@@ -755,15 +795,26 @@ private fun UnlockTargetPickerSheetContent(
     val currentExitLabel = stringResource(R.string.unlock_target_current_exit)
     val currentExitDesc = stringResource(R.string.unlock_target_current_exit_desc)
 
-    val allOptions = remember(targets, currentExitLabel, currentExitDesc, tunnelModeLabel) {
+    val allOptions = remember(
+        targets,
+        currentExitLabel,
+        currentExitDesc,
+        tunnelModeLabel,
+        currentExitNodeName,
+    ) {
         val hasCurrentExit = targets.any { it.proxyName == null }
         if (hasCurrentExit) {
             targets
         } else {
-            val defaultSubtitle = if (tunnelModeLabel.isNotBlank()) {
-                "$currentExitDesc · $tunnelModeLabel"
-            } else {
-                currentExitDesc
+            val defaultSubtitle = when {
+                currentExitNodeName.isNotBlank() && tunnelModeLabel.isNotBlank() ->
+                    "$currentExitNodeName · $tunnelModeLabel"
+                currentExitNodeName.isNotBlank() ->
+                    currentExitNodeName
+                tunnelModeLabel.isNotBlank() ->
+                    "$tunnelModeLabel · $currentExitDesc"
+                else ->
+                    currentExitDesc
             }
             listOf(
                 UnlockTestTargetOption(

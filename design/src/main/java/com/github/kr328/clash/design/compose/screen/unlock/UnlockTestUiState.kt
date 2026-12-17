@@ -21,6 +21,7 @@ data class UnlockTestTargetOption(
 data class UnlockTestUiState(
     val clashRunning: Boolean = false,
     val tunnelModeLabel: String = "",
+    val currentExitNodeName: String = "",
     val selectedProxyName: String? = null,
     val selectedTargetLabel: String = "",
     val availableTargets: List<UnlockTestTargetOption> = emptyList(),

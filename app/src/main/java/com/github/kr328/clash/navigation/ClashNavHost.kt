@@ -1329,6 +1329,14 @@ fun ClashNavHost(
         // ==================== 17. UnlockTest（流媒体与 AI 解锁测试） ====================
         secondaryRoute<AppRoute.UnlockTest> { backStackEntry ->
             val vm: UnlockTestViewModel = viewModel(backStackEntry)
+            var hasResumedOnce by remember { mutableStateOf(false) }
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+                if (hasResumedOnce) {
+                    vm.refreshTargets()
+                } else {
+                    hasResumedOnce = true
+                }
+            }
             val actions = remember(vm, navController) {
                 UnlockTestScreenActions(
                     onBack = ::navigateUpOrFinish,

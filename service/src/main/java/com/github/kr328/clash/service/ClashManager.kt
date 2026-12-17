@@ -20,6 +20,7 @@ import com.github.kr328.clash.service.store.ServiceStore
 import com.github.kr328.clash.service.util.importedDir
 import com.github.kr328.clash.service.util.resolveDns
 import com.github.kr328.clash.service.util.sendOverrideChanged
+import com.github.kr328.clash.service.util.sendProxyChanged
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.ReceiveChannel
 import java.io.File
@@ -86,15 +87,22 @@ class ClashManager(private val context: Context) : IClashManager,
     }
 
     override fun patchSelector(group: String, name: String): Boolean {
-        return Clash.patchSelector(group, name).also {
-            val current = store.activeProfile ?: return@also
-
-            if (it) {
+        val patched = Clash.patchSelector(group, name)
+        val current = store.activeProfile
+        if (current != null) {
+            if (patched) {
                 SelectionDao().setSelected(Selection(current, group, name))
             } else {
                 SelectionDao().removeSelected(current, group)
             }
         }
+
+        // 服务运行时同步发送节点变更广播，使通知栏立即刷新节点名称
+        if (patched && StatusProvider.serviceRunning) {
+            context.sendProxyChanged()
+        }
+
+        return patched
     }
 
     /**
@@ -115,6 +123,11 @@ class ClashManager(private val context: Context) : IClashManager,
             SelectionDao().removeSelected(current, group)
         }
 
+        // 恢复自动选择后节点可能立即切换，通知通知栏刷新
+        if (StatusProvider.serviceRunning) {
+            context.sendProxyChanged()
+        }
+
         return true
     }
 
@@ -129,11 +142,21 @@ class ClashManager(private val context: Context) : IClashManager,
     }
 
     override suspend fun healthCheck(group: String) {
-        return Clash.healthCheck(group).await()
+        Clash.healthCheck(group).await()
+
+        // 延迟测速可能触发 URLTest/Fallback 自动切换节点，完成后通知通知栏刷新
+        if (StatusProvider.serviceRunning) {
+            context.sendProxyChanged()
+        }
     }
 
     override suspend fun updateProvider(type: Provider.Type, name: String) {
-        return Clash.updateProvider(type, name).await()
+        Clash.updateProvider(type, name).await()
+
+        // 更新外部资源后可用节点可能变化，完成后通知通知栏刷新
+        if (StatusProvider.serviceRunning) {
+            context.sendProxyChanged()
+        }
     }
 
     override fun setLogObserver(observer: ILogObserver?) {

@@ -12,6 +12,8 @@
     <string name="format_update_failure">Обновление %1$s: %2$s</string>
     <string name="running">Работает</string>
     <string name="loading">Загружается</string>
+    <string name="notification_direct_mode">Прямой режим</string>
+    <string name="notification_not_selected">Не выбран</string>
     <string name="clash_meta_for_android">Clash Meta Liquid</string>
     <string name="profiles_and_providers">Профили и провайдеры</string>
     <string name="configuration_yaml">Configuration.yaml</string>

@@ -74,6 +74,7 @@ class ConfigurationModule(service: Service) : Module<ConfigurationModule.LoadExc
                 }
 
                 StatusProvider.currentProfile = active.name
+                loadVersion += 1L
 
                 service.sendProfileLoaded(current)
 
@@ -88,5 +89,9 @@ class ConfigurationModule(service: Service) : Module<ConfigurationModule.LoadExc
         // 标记正在加载配置并恢复持久化节点选择，期间禁止外部查询误清理尚未恢复的 Fallback 记录
         @Volatile
         var isRestoringSelections: Boolean = false
+
+        // 每次配置成功加载并恢复节点选择后递增，供通知模块兜底检测启动阶段是否已完成加载
+        @Volatile
+        var loadVersion: Long = 0L
     }
 }

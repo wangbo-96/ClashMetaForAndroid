@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_direct_mode">Chế độ trực tiếp</string>
+    <string name="notification_not_selected">Chưa chọn</string>
+</resources>
