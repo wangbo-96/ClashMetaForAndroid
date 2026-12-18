@@ -100,7 +100,7 @@ import com.github.kr328.clash.design.compose.screen.preference.OverrideSettingsS
 import com.github.kr328.clash.design.compose.screen.preference.buildApkBrokenPreferenceState
 import com.github.kr328.clash.design.compose.screen.preference.buildAppSettingsPreferenceController
 import com.github.kr328.clash.design.compose.screen.preference.buildHelpPreferenceState
-import com.github.kr328.clash.design.compose.screen.preference.buildMetaFeatureSettingsPreferenceState
+import com.github.kr328.clash.design.compose.screen.preference.buildMetaFeatureSettingsPreferenceController
 import com.github.kr328.clash.design.compose.screen.preference.buildNetworkSettingsPreferenceController
 import com.github.kr328.clash.design.compose.screen.preference.buildOverrideSettingsPreferenceState
 import com.github.kr328.clash.design.compose.screen.profiles.ProfilesScreen
@@ -129,6 +129,9 @@ import com.github.kr328.clash.ui.unlock.UnlockTestViewModel
 import com.github.kr328.clash.ui.logs.LogcatViewModel
 import com.github.kr328.clash.ui.logs.LogsViewModel
 import com.github.kr328.clash.ui.main.MainTabViewModel
+import com.github.kr328.clash.ui.network.ConnectionsRoute
+import com.github.kr328.clash.ui.network.DnsQueryRoute
+import com.github.kr328.clash.ui.network.RulesRoute
 import com.github.kr328.clash.ui.profile.FilesViewModel
 import com.github.kr328.clash.ui.profile.NewProfileViewModel
 import com.github.kr328.clash.ui.profile.PropertiesViewModel
@@ -145,9 +148,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 
 /**
- * 全应用单 Activity 类型安全导航图（承载 17 个 [AppRoute] / 全部 20 个界面）：
+ * 全应用单 Activity 类型安全导航图（承载 4 页签主壳与全部 [AppRoute] 二级路由）：
  * 共享单一静止壁纸层与单一 Layer 3 模态/Toast 宿主，使用 Compose `rememberLauncherForActivityResult`
- * 与 `PredictiveBackHandler` 完整承接原 19 个 Activity 的全部系统交互与返回动效。
+ * 与 `PredictiveBackHandler` 统一承接全部系统交互与返回动效。
  */
 @Composable
 fun ClashNavHost(
@@ -534,6 +537,12 @@ fun ClashNavHost(
                                     navController.navigate(AppRoute.OverrideSettings)
                                 SettingsRequest.StartMetaFeature ->
                                     navController.navigate(AppRoute.MetaFeatureSettings)
+                                SettingsRequest.StartDnsQuery ->
+                                    navController.navigate(AppRoute.DnsQuery())
+                                SettingsRequest.FlushFakeIpCache ->
+                                    vm.flushFakeIpCache(showToast = ::enqueueToast)
+                                SettingsRequest.ClearDnsCache ->
+                                    vm.clearDnsCache(showToast = ::enqueueToast)
                                 SettingsRequest.StartHelp ->
                                     navController.navigate(AppRoute.Help)
                                 SettingsRequest.CheckUpdate ->
@@ -569,6 +578,10 @@ fun ClashNavHost(
                             vm.selectTab(MainTab.Settings, smoothScroll = true)
                         MainHomeRequest.OpenProviders ->
                             navController.navigate(AppRoute.Providers)
+                        MainHomeRequest.OpenConnections ->
+                            navController.navigate(AppRoute.Connections)
+                        MainHomeRequest.OpenRules ->
+                            navController.navigate(AppRoute.Rules)
                         MainHomeRequest.OpenUnlockTest ->
                             navController.navigate(AppRoute.UnlockTest(proxyName = null))
                         MainHomeRequest.OpenLogs -> {
@@ -1124,14 +1137,19 @@ fun ClashNavHost(
 
             val configuration = vm.configuration
             if (configuration != null) {
-                val screenState = remember(configuration, activity) {
-                    buildMetaFeatureSettingsPreferenceState(
+                val controller = remember(configuration, activity) {
+                    buildMetaFeatureSettingsPreferenceController(
                         scope = scope,
                         context = activity,
                         configuration = configuration,
                         onImportGeoFile = { type ->
                             pendingGeoType = type
                             geoImportLauncher.launch("*/*")
+                        },
+                        onUpdateGeoDatabase = { target ->
+                            vm.updateGeoDatabases(target) { message ->
+                                enqueueToast(message, ToastDuration.Long)
+                            }
                         },
                         onCopiedToast = {
                             enqueueToast(activity.getString(DesignR.string.copied), ToastDuration.Short)
@@ -1140,14 +1158,32 @@ fun ClashNavHost(
                     )
                 }
 
+                LaunchedEffect(
+                    controller,
+                    vm.geoDatabaseItems,
+                    vm.isLoadingGeoStatus,
+                    vm.updatingGeoTarget,
+                ) {
+                    controller.syncGeoDatabaseState(
+                        items = vm.geoDatabaseItems,
+                        isLoading = vm.isLoadingGeoStatus,
+                        updatingTarget = vm.updatingGeoTarget,
+                    )
+                }
+
                 MetaFeatureSettingsScreen(
-                    screenState = screenState,
+                    screenState = controller.state,
                     onBackClick = { navigateUpOrFinish() },
                     onResetClick = {
-                        vm.requestReset(activity) {
-                            navigateUpOrFinish()
-                        }
+                        vm.requestReset(
+                            activityContext = activity,
+                            onConfirmed = { navigateUpOrFinish() },
+                            onShowToast = { message ->
+                                enqueueToast(message, ToastDuration.Short)
+                            },
+                        )
                     },
+                    isUpdatingGeo = vm.updatingGeoTarget != null,
                 )
             } else {
                 SettingsLoadingOrErrorScreen(
@@ -1350,6 +1386,32 @@ fun ClashNavHost(
             UnlockTestScreen(
                 state = vm.uiState,
                 actions = actions,
+            )
+        }
+
+        // ==================== 18. Connections（实时连接监控） ====================
+        secondaryRoute<AppRoute.Connections> {
+            ConnectionsRoute(
+                onBack = ::navigateUpOrFinish,
+                onOpenDnsQuery = { domain ->
+                    navController.navigate(AppRoute.DnsQuery(initialDomain = domain.trim()))
+                },
+            )
+        }
+
+        // ==================== 19. Rules（分流规则查看与单条启停） ====================
+        secondaryRoute<AppRoute.Rules> {
+            RulesRoute(
+                onBack = ::navigateUpOrFinish,
+            )
+        }
+
+        // ==================== 20. DnsQuery（内置 DNS 查询诊断） ====================
+        secondaryRoute<AppRoute.DnsQuery> { backStackEntry ->
+            val route = backStackEntry.toRoute<AppRoute.DnsQuery>()
+            DnsQueryRoute(
+                initialDomain = route.initialDomain,
+                onBack = ::navigateUpOrFinish,
             )
         }
     }

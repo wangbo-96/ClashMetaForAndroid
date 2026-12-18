@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 首页实时连接与分流规则快捷入口 -->
+    <string name="home_connections_title">实时连接</string>
+    <string name="home_connections_subtitle_running">查看活跃连接与流量</string>
+    <string name="home_rules_title">分流规则</string>
+    <string name="home_rules_subtitle_running">查看规则与命中状态</string>
+    <string name="home_network_tools_offline_hint">启动服务后查看</string>
+
+    <!-- 设置页网络诊断与缓存清理 -->
+    <string name="settings_network_diagnostics_section">网络诊断与缓存</string>
+    <string name="settings_dns_query_title">DNS 查询诊断</string>
+    <string name="settings_dns_query_summary">查询域名解析结果</string>
+    <string name="settings_flush_fakeip_title">清理 FakeIP 缓存</string>
+    <string name="settings_flush_fakeip_success">已清理 FakeIP 缓存</string>
+    <string name="settings_flush_fakeip_failed">清理 FakeIP 缓存失败</string>
+    <string name="settings_clear_dns_cache_title">清理 DNS 缓存</string>
+    <string name="settings_clear_dns_cache_success">已清理 DNS 缓存</string>
+    <string name="settings_clear_dns_cache_failed">清理 DNS 缓存失败</string>
+    <string name="settings_service_not_running_hint">请先启动 Clash 服务</string>
+
+    <!-- Meta 特性页 Geo 数据库状态与在线更新 -->
+    <string name="geo_db_category">Geo 数据库管理</string>
+    <string name="geo_db_update_all_title">在线一键更新全部 Geo 数据库</string>
+    <string name="geo_db_update_all_summary">从上游下载最新 GeoIP / GeoSite / MMDB / ASN 数据库</string>
+    <string name="geo_db_updating_summary">正在更新 Geo 数据库…</string>
+    <string name="geo_db_updating_single_summary">正在更新…</string>
+    <string name="geo_db_item_geoip">GeoIP 数据库</string>
+    <string name="geo_db_item_geosite">GeoSite 数据库</string>
+    <string name="geo_db_item_mmdb">Country MMDB 数据库</string>
+    <string name="geo_db_item_asn">ASN 数据库</string>
+    <string name="geo_db_status_installed">%1$s · %2$s · %3$s</string>
+    <string name="geo_db_status_installed_no_time">%1$s · %2$s</string>
+    <string name="geo_db_status_not_installed">%1$s · 未安装</string>
+    <string name="geo_db_tap_to_update">点击在线更新</string>
+    <string name="geo_db_update_all_success">已更新全部 Geo 数据库</string>
+    <string name="geo_db_update_single_success">已更新 %1$s</string>
+    <string name="geo_db_update_failed">更新 Geo 数据库失败：%1$s</string>
+
+    <!-- Meta 特性页安全重置 -->
+    <string name="reset_meta_feature_settings">重置 Meta 特性设置</string>
+    <string name="reset_meta_feature_settings_message">仅将当前页面的 Meta 特性与域名嗅探选项恢复为默认，不会影响覆写设置中的端口、DNS 等其他配置。</string>
+    <string name="reset_meta_feature_settings_success">已重置 Meta 特性设置</string>
+</resources>

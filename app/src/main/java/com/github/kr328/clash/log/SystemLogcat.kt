@@ -1,5 +1,7 @@
 package com.github.kr328.clash.log
 
+import com.github.kr328.clash.common.util.redactSensitiveText
+
 object SystemLogcat {
     private val command = arrayOf(
         "logcat",
@@ -24,7 +26,8 @@ object SystemLogcat {
 
             process.waitFor()
 
-            result.trim()
+            // 对系统崩溃日志脱敏，防止订阅链接参数或私钥随崩溃诊断泄露
+            redactSensitiveText(result.trim())
         } catch (e: Exception) {
             ""
         }

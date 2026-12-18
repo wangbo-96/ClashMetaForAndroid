@@ -6,7 +6,9 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import androidx.core.content.getSystemService
 import com.github.kr328.clash.common.log.Log
+import com.github.kr328.clash.common.util.redactSensitiveText
 import com.github.kr328.clash.core.Clash
+import com.github.kr328.clash.core.bridge.ClashException
 import com.github.kr328.clash.core.model.*
 import com.github.kr328.clash.service.clash.module.ConfigurationModule
 import com.github.kr328.clash.service.data.Imported
@@ -17,13 +19,16 @@ import com.github.kr328.clash.service.remote.IClashManager
 import com.github.kr328.clash.service.remote.ILogObserver
 import com.github.kr328.clash.service.remote.IUnlockObserver
 import com.github.kr328.clash.service.store.ServiceStore
+import com.github.kr328.clash.service.util.clashDir
 import com.github.kr328.clash.service.util.importedDir
 import com.github.kr328.clash.service.util.resolveDns
 import com.github.kr328.clash.service.util.sendOverrideChanged
 import com.github.kr328.clash.service.util.sendProxyChanged
+import com.github.kr328.clash.service.util.sendTunnelModeChanged
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.ReceiveChannel
 import java.io.File
+import java.util.Locale
 
 class ClashManager(private val context: Context) : IClashManager,
     CoroutineScope by CoroutineScope(Dispatchers.IO) {
@@ -41,6 +46,43 @@ class ClashManager(private val context: Context) : IClashManager,
                 resolveOfflineMode()
             }
         )
+    }
+
+    /**
+     * 热切换代理运行模式并持久化到 Persist 覆写：
+     * - 服务运行时直接调用内核热切换并通知通知栏刷新，刻意不发送 ACTION_OVERRIDE_CHANGED 以避免全量重载配置；
+     * - 服务未运行时仅持久化覆写供下次启动与离线展示使用。
+     */
+    override fun setTunnelMode(mode: TunnelState.Mode): Boolean {
+        val running = StatusProvider.serviceRunning
+        if (running && !Clash.setTunnelMode(mode)) {
+            return false
+        }
+
+        // 清理可能残留的会话级模式覆写，避免后续重载或离线模式解析覆盖本次切换
+        val sessionOverride = Clash.queryOverride(Clash.OverrideSlot.Session)
+        if (sessionOverride.mode != null) {
+            sessionOverride.mode = null
+            Clash.patchOverride(Clash.OverrideSlot.Session, sessionOverride)
+        }
+
+        val persistOverride = Clash.queryOverride(Clash.OverrideSlot.Persist)
+        persistOverride.mode = mode
+        Clash.patchOverride(Clash.OverrideSlot.Persist, persistOverride)
+
+        if (running) {
+            context.sendTunnelModeChanged()
+        }
+
+        return true
+    }
+
+    override fun queryTrafficNow(): Long {
+        if (!StatusProvider.serviceRunning) {
+            return 0L
+        }
+
+        return Clash.queryTrafficNow()
     }
 
     override fun queryTrafficTotal(): Long {
@@ -139,6 +181,8 @@ class ClashManager(private val context: Context) : IClashManager,
 
     override fun clearOverride(slot: Clash.OverrideSlot) {
         Clash.clearOverride(slot)
+
+        context.sendOverrideChanged()
     }
 
     override suspend fun healthCheck(group: String) {
@@ -361,6 +405,234 @@ class ClashManager(private val context: Context) : IClashManager,
      */
     override fun cancelMediaUnlock(taskId: String) {
         Clash.cancelMediaUnlock(taskId)
+    }
+
+    /**
+     * 查询当前活跃连接快照；服务未运行时返回空快照。
+     */
+    override fun queryConnections(): ConnectionSnapshot {
+        if (!StatusProvider.serviceRunning) {
+            return ConnectionSnapshot(0L, 0L, 0L, emptyList())
+        }
+
+        return Clash.queryConnections()
+    }
+
+    /**
+     * 按连接 ID 断开单条活跃连接；服务未运行或 ID 为空时返回 false。
+     */
+    override fun closeConnection(id: String): Boolean {
+        if (!StatusProvider.serviceRunning || id.isBlank()) {
+            return false
+        }
+
+        return Clash.closeConnection(id)
+    }
+
+    /**
+     * 断开当前全部活跃连接；服务未运行时安全忽略。
+     */
+    override fun closeAllConnections() {
+        if (!StatusProvider.serviceRunning) {
+            return
+        }
+
+        Clash.closeAllConnections()
+    }
+
+    /**
+     * 查询当前分流规则列表及命中统计；服务未运行时返回空列表。
+     */
+    override fun queryRules(): RuleList {
+        if (!StatusProvider.serviceRunning) {
+            return RuleList(emptyList())
+        }
+
+        return Clash.queryRules()
+    }
+
+    /**
+     * 运行时动态禁用或恢复指定下标的分流规则；服务未运行或下标非法时返回 false。
+     */
+    override fun setRuleDisabled(index: Int, disabled: Boolean): Boolean {
+        if (!StatusProvider.serviceRunning || index < 0) {
+            return false
+        }
+
+        return Clash.setRuleDisabled(index, disabled)
+    }
+
+    /**
+     * 清理当前内核 FakeIP 缓存；服务未运行时返回 false。
+     */
+    override fun flushFakeIp(): Boolean {
+        if (!StatusProvider.serviceRunning) {
+            return false
+        }
+
+        return Clash.flushFakeIp()
+    }
+
+    /**
+     * 清理当前内核 DNS 缓存并重置上游连接；服务未运行时安全忽略。
+     */
+    override fun clearDnsCache() {
+        if (!StatusProvider.serviceRunning) {
+            return
+        }
+
+        Clash.clearDnsCache()
+    }
+
+    /**
+     * 使用当前运行中的内核 DNS 引擎执行域名解析诊断，所有错误文本均经过脱敏处理。
+     */
+    override suspend fun queryDns(name: String, recordType: String): DnsQueryResult {
+        val trimmedName = name.trim()
+        val normalizedType = recordType.trim().uppercase(Locale.ROOT).ifEmpty { "A" }
+
+        if (!StatusProvider.serviceRunning) {
+            return DnsQueryResult(
+                name = trimmedName,
+                queryType = normalizedType,
+                status = -1,
+                elapsedMs = 0L,
+                answers = emptyList(),
+                error = "Clash service is not running",
+            )
+        }
+
+        if (trimmedName.isEmpty()) {
+            return DnsQueryResult(
+                name = "",
+                queryType = normalizedType,
+                status = -1,
+                elapsedMs = 0L,
+                answers = emptyList(),
+                error = "Domain name is empty",
+            )
+        }
+
+        return withContext(Dispatchers.IO) {
+            try {
+                val result = Clash.queryDns(trimmedName, normalizedType).await()
+                val rawError = result.error
+                if (rawError != null) {
+                    result.copy(error = redactSensitiveText(rawError))
+                } else {
+                    result
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val safeError = redactSensitiveText(e.message ?: "DNS query failed")
+                Log.w("Query DNS failed: $trimmedName ($normalizedType) -> $safeError", e)
+                DnsQueryResult(
+                    name = trimmedName,
+                    queryType = normalizedType,
+                    status = -1,
+                    elapsedMs = 0L,
+                    answers = emptyList(),
+                    error = safeError,
+                )
+            }
+        }
+    }
+
+    /**
+     * 异步在线更新指定 Geo 数据库（支持 all / geoip / geosite / mmdb / asn）。
+     * 运行态优先走内核代理，离线态先同步系统 DNS 后回退直连下载；异常信息统一脱敏后抛出。
+     */
+    override suspend fun updateGeoDatabases(target: String) {
+        val normalizedTarget = target.trim().lowercase(Locale.ROOT).ifEmpty { "all" }
+
+        withContext(Dispatchers.IO) {
+            // 离线态发起下载前先同步系统 DNS，避免首次启动未加载配置时 Go SystemResolver 解析失败
+            syncOfflineSystemDnsIfNeeded()
+
+            try {
+                Clash.updateGeoDatabases(normalizedTarget).await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ClashException) {
+                val safeMessage = redactSensitiveText(e.message ?: "Update geo database failed")
+                throw ClashException(safeMessage)
+            } catch (e: Exception) {
+                val safeMessage = redactSensitiveText(e.message ?: "Update geo database failed")
+                throw IllegalStateException(safeMessage)
+            }
+        }
+    }
+
+    /**
+     * 读取 clashDir 下四类 Geo 数据库的本地状态（存在性、文件大小与最后修改时间）。
+     * 文件名匹配规则与 mihomo constant/path.go 及 MainApplication 解压路径保持一致。
+     */
+    override fun queryGeoDatabaseStatus(): GeoDatabaseStatus {
+        val files = context.clashDir.listFiles()
+            ?.asSequence()
+            ?.filter { it.isFile }
+            ?.sortedBy { it.name }
+            ?.toList()
+            ?: emptyList()
+
+        return GeoDatabaseStatus(
+            items = listOf(
+                resolveGeoDatabaseItem(
+                    key = GeoDatabaseItem.KEY_GEOIP,
+                    candidates = listOf("GeoIP.dat"),
+                    defaultFileName = "GeoIP.dat",
+                    files = files,
+                ),
+                resolveGeoDatabaseItem(
+                    key = GeoDatabaseItem.KEY_GEOSITE,
+                    candidates = listOf("GeoSite.dat"),
+                    defaultFileName = "geosite.dat",
+                    files = files,
+                ),
+                resolveGeoDatabaseItem(
+                    key = GeoDatabaseItem.KEY_MMDB,
+                    candidates = listOf("Country.mmdb", "geoip.db", "geoip.metadb"),
+                    defaultFileName = "geoip.metadb",
+                    files = files,
+                ),
+                resolveGeoDatabaseItem(
+                    key = GeoDatabaseItem.KEY_ASN,
+                    candidates = listOf("ASN.mmdb"),
+                    defaultFileName = "ASN.mmdb",
+                    files = files,
+                ),
+            )
+        )
+    }
+
+    private fun resolveGeoDatabaseItem(
+        key: String,
+        candidates: List<String>,
+        defaultFileName: String,
+        files: List<File>,
+    ): GeoDatabaseItem {
+        // 按字典序不区分大小写匹配，与 Go os.ReadDir 定位实际生效文件的逻辑一致
+        val matched = files.firstOrNull { file ->
+            candidates.any { candidate -> file.name.equals(candidate, ignoreCase = true) }
+        }
+        if (matched == null) {
+            return GeoDatabaseItem(
+                key = key,
+                fileName = defaultFileName,
+                exists = false,
+                sizeBytes = 0L,
+                updatedAtMillis = 0L,
+            )
+        }
+
+        return GeoDatabaseItem(
+            key = key,
+            fileName = matched.name,
+            exists = true,
+            sizeBytes = matched.length().coerceAtLeast(0L),
+            updatedAtMillis = matched.lastModified().coerceAtLeast(0L),
+        )
     }
 
     private data class ActiveOfflineProfile(

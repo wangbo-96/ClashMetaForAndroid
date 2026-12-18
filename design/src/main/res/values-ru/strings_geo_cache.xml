@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Быстрый доступ к подключениям и правилам на главной -->
+    <string name="home_connections_title">Подключения</string>
+    <string name="home_connections_subtitle_running">Активные сессии и трафик</string>
+    <string name="home_rules_title">Правила</string>
+    <string name="home_rules_subtitle_running">Просмотр правил и срабатываний</string>
+    <string name="home_network_tools_offline_hint">Запустите службу для просмотра</string>
+
+    <!-- Раздел диагностики сети и кэша в настройках -->
+    <string name="settings_network_diagnostics_section">Диагностика сети и кэш</string>
+    <string name="settings_dns_query_title">Диагностика DNS</string>
+    <string name="settings_dns_query_summary">Проверка записей домена</string>
+    <string name="settings_flush_fakeip_title">Очистить кэш FakeIP</string>
+    <string name="settings_flush_fakeip_success">Кэш FakeIP очищен</string>
+    <string name="settings_flush_fakeip_failed">Не удалось очистить кэш FakeIP</string>
+    <string name="settings_clear_dns_cache_title">Очистить кэш DNS</string>
+    <string name="settings_clear_dns_cache_success">Кэш DNS очищен</string>
+    <string name="settings_clear_dns_cache_failed">Не удалось очистить кэш DNS</string>
+    <string name="settings_service_not_running_hint">Сначала запустите службу Clash</string>
+
+    <!-- Статус и онлайн-обновление баз Geo в функциях Meta -->
+    <string name="geo_db_category">Базы данных Geo</string>
+    <string name="geo_db_update_all_title">Обновить все базы Geo онлайн</string>
+    <string name="geo_db_update_all_summary">Загрузить актуальные GeoIP / GeoSite / MMDB / ASN</string>
+    <string name="geo_db_updating_summary">Обновление баз Geo…</string>
+    <string name="geo_db_updating_single_summary">Обновление…</string>
+    <string name="geo_db_item_geoip">База GeoIP</string>
+    <string name="geo_db_item_geosite">База GeoSite</string>
+    <string name="geo_db_item_mmdb">База Country MMDB</string>
+    <string name="geo_db_item_asn">База ASN</string>
+    <string name="geo_db_status_installed">%1$s · %2$s · %3$s</string>
+    <string name="geo_db_status_installed_no_time">%1$s · %2$s</string>
+    <string name="geo_db_status_not_installed">%1$s · Не установлена</string>
+    <string name="geo_db_tap_to_update">Нажмите для онлайн-обновления</string>
+    <string name="geo_db_update_all_success">Все базы Geo обновлены</string>
+    <string name="geo_db_update_single_success">Обновлено: %1$s</string>
+    <string name="geo_db_update_failed">Ошибка обновления баз Geo: %1$s</string>
+
+    <!-- Безопасный сброс функций Meta -->
+    <string name="reset_meta_feature_settings">Сбросить настройки Meta</string>
+    <string name="reset_meta_feature_settings_message">Будут сброшены только параметры Meta и анализатора доменов на этом экране. Остальные переопределения (порты, DNS и т.д.) сохранятся.</string>
+    <string name="reset_meta_feature_settings_success">Настройки Meta сброшены</string>
+</resources>

@@ -55,6 +55,13 @@ fun Context.sendProxyChanged() {
     sendBroadcastSelf(Intent(Intents.ACTION_PROXY_CHANGED))
 }
 
+/**
+ * 通知运行中的服务进程代理运行模式已热切换，供通知栏立即刷新标题且不触发配置重载。
+ */
+fun Context.sendTunnelModeChanged() {
+    sendBroadcastSelf(Intent(Intents.ACTION_TUNNEL_MODE_CHANGED))
+}
+
 fun Context.sendServiceRecreated() {
     sendBroadcastSelf(Intent(Intents.ACTION_SERVICE_RECREATED))
 }

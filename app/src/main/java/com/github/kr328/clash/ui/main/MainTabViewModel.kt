@@ -13,6 +13,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.kr328.clash.LogcatService
 import com.github.kr328.clash.common.log.Log
+import com.github.kr328.clash.common.util.redactSensitiveText
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.bridge.Bridge
 import com.github.kr328.clash.core.model.Proxy
@@ -312,11 +313,14 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
 
     private suspend fun queryAndPublishTraffic() {
         try {
-            val total = withClash { queryTrafficTotal() }
+            // 同一次 Binder 会话内合并查询累计总流量与实时瞬时速率，减少跨进程调用开销
+            val (total, now) = withClash {
+                queryTrafficTotal() to queryTrafficNow()
+            }
             val next = HomeTrafficSnapshot(
                 totalText = total.trafficTotal(),
-                uploadText = total.trafficUpload(),
-                downloadText = total.trafficDownload(),
+                uploadText = "${now.trafficUpload()}/s",
+                downloadText = "${now.trafficDownload()}/s",
             )
             if (_trafficFlow.value != next) {
                 _trafficFlow.value = next
@@ -600,16 +604,27 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
             }
 
             try {
-                withClash {
-                    if (queryOverride(Clash.OverrideSlot.Session).mode != null) {
-                        clearOverride(Clash.OverrideSlot.Session)
+                val resolvedMode = if (targetMode != null) {
+                    // 规则 / 全局 / 直连模式走免重载热切换（运行中立即生效，未运行时安全落盘）
+                    val switched = withClash {
+                        setTunnelMode(targetMode)
                     }
-                    val override = queryOverride(Clash.OverrideSlot.Persist)
-                    override.mode = targetMode
-                    patchOverride(Clash.OverrideSlot.Persist, override)
+                    if (!switched) {
+                        throw IllegalStateException(appContext.getString(DesignR.string.error))
+                    }
+                    targetMode
+                } else {
+                    // 代理页菜单选择“跟随配置”时清空模式覆写，交由配置重载恢复配置文件内定义的 mode
+                    withClash {
+                        if (queryOverride(Clash.OverrideSlot.Session).mode != null) {
+                            clearOverride(Clash.OverrideSlot.Session)
+                        }
+                        val override = queryOverride(Clash.OverrideSlot.Persist)
+                        override.mode = null
+                        patchOverride(Clash.OverrideSlot.Persist, override)
+                        queryTunnelState().mode
+                    }
                 }
-
-                val resolvedMode = targetMode ?: withClash { queryTunnelState().mode }
 
                 proxyOverrideMode = targetMode
                 proxyState = proxyState.copy(overrideMode = targetMode)
@@ -625,6 +640,10 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
                             null,
                             null,
                         )
+                    }
+                    // 免重载热切换不会触发 ProfileLoaded 广播，切换全局/非全局模式时主动同步代理页 GLOBAL 分组
+                    if (targetMode != null) {
+                        refreshProxyTab(forceRebind = false, reloadIfUnchanged = false)
                     }
                     refreshHomeNodeSummary()
                 } else {
@@ -1049,10 +1068,11 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
                     throw e
                 } catch (e: Exception) {
                     clearProfileUpdating(uuid)
-                    Log.w("Update profile failed in batch: $uuid", e)
+                    val safeError = redactSensitiveText(e.message ?: e.javaClass.simpleName)
+                    Log.w("Update profile failed in batch: $uuid ($safeError)")
                     if (isActive) {
                         showToast(
-                            e.message ?: appContext.getString(DesignR.string.error),
+                            e.message?.let(::redactSensitiveText) ?: appContext.getString(DesignR.string.error),
                             ToastDuration.Long,
                             null,
                             null,
@@ -1079,9 +1099,10 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
                 throw e
             } catch (e: Exception) {
                 clearProfileUpdating(profile.uuid)
-                Log.w("Update profile failed: ${profile.uuid}", e)
+                val safeError = redactSensitiveText(e.message ?: e.javaClass.simpleName)
+                Log.w("Update profile failed: ${profile.uuid} ($safeError)")
                 showToast(
-                    e.message ?: appContext.getString(DesignR.string.error),
+                    e.message?.let(::redactSensitiveText) ?: appContext.getString(DesignR.string.error),
                     ToastDuration.Long,
                     null,
                     null,
@@ -1249,9 +1270,10 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w("Create URL profile from QR/clipboard failed", e)
+                val safeError = redactSensitiveText(e.message ?: e.javaClass.simpleName)
+                Log.w("Create URL profile from QR/clipboard failed: $safeError")
                 showToast(
-                    e.message ?: appContext.getString(DesignR.string.error),
+                    e.message?.let(::redactSensitiveText) ?: appContext.getString(DesignR.string.error),
                     ToastDuration.Long,
                     null,
                     null,
@@ -1280,9 +1302,12 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w("Create external profile failed: $uri", e)
+                // 对订阅 URI 与异常文本脱敏后再写日志，避免明文 URL/token 落入 Logcat
+                val safeUri = redactSensitiveText(uri.toString())
+                val safeError = redactSensitiveText(e.message ?: e.javaClass.simpleName)
+                Log.w("Create external profile failed: $safeUri ($safeError)")
                 showToast(
-                    e.message ?: appContext.getString(DesignR.string.error),
+                    e.message?.let(::redactSensitiveText) ?: appContext.getString(DesignR.string.error),
                     ToastDuration.Long,
                     null,
                     null,
@@ -1302,6 +1327,94 @@ class MainTabViewModel(application: Application) : AndroidViewModel(application)
             darkMode = uiStore.darkMode,
             vpnEnabled = uiStore.enableVpn,
         )
+    }
+
+    /**
+     * 清理运行中内核的 FakeIP 映射缓存；服务未运行时直接提示用户先启动服务。
+     */
+    fun flushFakeIpCache(
+        showToast: (message: String, duration: ToastDuration, actionLabel: String?, onAction: (() -> Unit)?) -> Unit,
+    ) {
+        if (settingsState.isFlushingFakeIp) return
+        if (!clashRunning) {
+            showToast(
+                appContext.getString(DesignR.string.settings_service_not_running_hint),
+                ToastDuration.Short,
+                null,
+                null,
+            )
+            return
+        }
+
+        settingsState = settingsState.copy(isFlushingFakeIp = true)
+        viewModelScope.launch {
+            try {
+                val flushed = withClash { flushFakeIp() }
+                val messageRes = if (flushed) {
+                    DesignR.string.settings_flush_fakeip_success
+                } else {
+                    DesignR.string.settings_flush_fakeip_failed
+                }
+                showToast(appContext.getString(messageRes), ToastDuration.Short, null, null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val safeError = redactSensitiveText(e.message ?: e.javaClass.simpleName)
+                Log.w("Flush FakeIP cache failed: $safeError")
+                showToast(
+                    appContext.getString(DesignR.string.settings_flush_fakeip_failed),
+                    ToastDuration.Long,
+                    null,
+                    null,
+                )
+            } finally {
+                settingsState = settingsState.copy(isFlushingFakeIp = false)
+            }
+        }
+    }
+
+    /**
+     * 清理运行中内核的 DNS 缓存并重置上游连接；服务未运行时直接提示用户先启动服务。
+     */
+    fun clearDnsCache(
+        showToast: (message: String, duration: ToastDuration, actionLabel: String?, onAction: (() -> Unit)?) -> Unit,
+    ) {
+        if (settingsState.isClearingDnsCache) return
+        if (!clashRunning) {
+            showToast(
+                appContext.getString(DesignR.string.settings_service_not_running_hint),
+                ToastDuration.Short,
+                null,
+                null,
+            )
+            return
+        }
+
+        settingsState = settingsState.copy(isClearingDnsCache = true)
+        viewModelScope.launch {
+            try {
+                withClash { clearDnsCache() }
+                showToast(
+                    appContext.getString(DesignR.string.settings_clear_dns_cache_success),
+                    ToastDuration.Short,
+                    null,
+                    null,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val safeError = redactSensitiveText(e.message ?: e.javaClass.simpleName)
+                Log.w("Clear DNS cache failed: $safeError")
+                showToast(
+                    appContext.getString(DesignR.string.settings_clear_dns_cache_failed),
+                    ToastDuration.Long,
+                    null,
+                    null,
+                )
+            } finally {
+                settingsState = settingsState.copy(isClearingDnsCache = false)
+            }
+        }
     }
 
     fun showAboutDialog(activityContext: Context) {

@@ -97,6 +97,7 @@ class ProfileManager(private val context: Context) : IProfileManager,
 
             cloneImportedFiles(uuid)
 
+            // 编辑已有配置时保留历史订阅流量与到期信息，避免打开编辑页后统计数据归零
             PendingDao().insert(
                 Pending(
                     uuid = imported.uuid,
@@ -104,22 +105,27 @@ class ProfileManager(private val context: Context) : IProfileManager,
                     type = imported.type,
                     source = source,
                     interval = interval,
-                    upload = 0,
-                    total = 0,
-                    download = 0,
-                    expire = 0,
+                    upload = imported.upload,
+                    total = imported.total,
+                    download = imported.download,
+                    expire = imported.expire,
                     ageSecretKey = ageSecretKey,
                 )
             )
         } else {
+            val imported = ImportedDao().queryByUUID(uuid)
+            val preserveFromImported = imported != null &&
+                !hasValidUsage(pending.upload, pending.download, pending.total, pending.expire) &&
+                hasValidUsage(imported.upload, imported.download, imported.total, imported.expire)
+
             val newPending = pending.copy(
                 name = name,
                 source = source,
                 interval = interval,
-                upload = 0,
-                total = 0,
-                download = 0,
-                expire = 0,
+                upload = if (preserveFromImported) imported!!.upload else pending.upload,
+                total = if (preserveFromImported) imported!!.total else pending.total,
+                download = if (preserveFromImported) imported!!.download else pending.download,
+                expire = if (preserveFromImported) imported!!.expire else pending.expire,
                 ageSecretKey = ageSecretKey,
             )
 
@@ -184,10 +190,12 @@ class ProfileManager(private val context: Context) : IProfileManager,
         val type = pending?.type ?: imported?.type ?: return null
         val source = pending?.source ?: imported?.source ?: return null
         val interval = pending?.interval ?: imported?.interval ?: return null
-        val upload = pending?.upload ?: imported?.upload ?: return null
-        val download = pending?.download ?: imported?.download ?: return null
-        val total = pending?.total ?: imported?.total ?: return null
-        val expire = pending?.expire ?: imported?.expire ?: return null
+        val usePendingUsage = pending != null &&
+            (imported == null || hasValidUsage(pending.upload, pending.download, pending.total, pending.expire))
+        val upload = if (usePendingUsage) pending!!.upload else imported?.upload ?: return null
+        val download = if (usePendingUsage) pending!!.download else imported?.download ?: return null
+        val total = if (usePendingUsage) pending!!.total else imported?.total ?: return null
+        val expire = if (usePendingUsage) pending!!.expire else imported?.expire ?: return null
 
         return Profile(
             uuid = uuid,
@@ -205,6 +213,10 @@ class ProfileManager(private val context: Context) : IProfileManager,
             pending = pending != null,
             ageSecretKey = if (pending != null) pending.ageSecretKey else imported?.ageSecretKey,
         )
+    }
+
+    private fun hasValidUsage(upload: Long, download: Long, total: Long, expire: Long): Boolean {
+        return upload > 0L || download > 0L || total > 0L || expire > 0L
     }
 
     private fun resolveUpdatedAt(uuid: UUID): Long {

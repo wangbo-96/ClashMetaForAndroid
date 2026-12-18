@@ -8,7 +8,7 @@ import com.github.kr328.clash.common.util.uuid
 import kotlinx.serialization.Serializable
 
 /**
- * 单 Activity Navigation Compose 全量类型安全路由表（覆盖原全部 20 个界面：Main 4 页签 + 16 个二级路由）。
+ * 单 Activity Navigation Compose 全量类型安全路由表（Main 4 页签 + 全部二级路由）。
  */
 @Serializable
 sealed interface AppRoute {
@@ -29,6 +29,15 @@ sealed interface AppRoute {
 
     @Serializable
     data class UnlockTest(val proxyName: String? = null) : AppRoute
+
+    @Serializable
+    data object Connections : AppRoute
+
+    @Serializable
+    data object Rules : AppRoute
+
+    @Serializable
+    data class DnsQuery(val initialDomain: String = "") : AppRoute
 
     @Serializable
     data object AppSettings : AppRoute

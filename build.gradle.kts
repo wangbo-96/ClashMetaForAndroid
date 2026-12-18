@@ -78,8 +78,8 @@ subprojects {
             minSdk = 24
             targetSdk = 35
 
-            versionName = "2.11.38.8"
-            versionCode = 211046
+            versionName = "2.11.38.9"
+            versionCode = 211047
 
             if (isApp) {
                 resValue("string", "release_name", "v$versionName")

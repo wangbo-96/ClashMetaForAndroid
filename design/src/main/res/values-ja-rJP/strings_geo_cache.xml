@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ホームのリアルタイム接続とルーティングルール入口 -->
+    <string name="home_connections_title">接続一覧</string>
+    <string name="home_connections_subtitle_running">アクティブ接続と通信量</string>
+    <string name="home_rules_title">ルール</string>
+    <string name="home_rules_subtitle_running">ルールと一致状況を確認</string>
+    <string name="home_network_tools_offline_hint">サービス起動後に表示</string>
+
+    <!-- 設定画面のネットワーク診断とキャッシュ削除 -->
+    <string name="settings_network_diagnostics_section">ネットワーク診断とキャッシュ</string>
+    <string name="settings_dns_query_title">DNS クエリ診断</string>
+    <string name="settings_dns_query_summary">ドメインの名前解決を確認</string>
+    <string name="settings_flush_fakeip_title">FakeIP キャッシュを削除</string>
+    <string name="settings_flush_fakeip_success">FakeIP キャッシュを削除しました</string>
+    <string name="settings_flush_fakeip_failed">FakeIP キャッシュの削除に失敗しました</string>
+    <string name="settings_clear_dns_cache_title">DNS キャッシュを削除</string>
+    <string name="settings_clear_dns_cache_success">DNS キャッシュを削除しました</string>
+    <string name="settings_clear_dns_cache_failed">DNS キャッシュの削除に失敗しました</string>
+    <string name="settings_service_not_running_hint">先に Clash サービスを起動してください</string>
+
+    <!-- Meta 機能画面の Geo データベース状態とオンライン更新 -->
+    <string name="geo_db_category">Geo データベース管理</string>
+    <string name="geo_db_update_all_title">すべての Geo データベースを更新</string>
+    <string name="geo_db_update_all_summary">最新の GeoIP / GeoSite / MMDB / ASN をオンライン取得</string>
+    <string name="geo_db_updating_summary">Geo データベースを更新中…</string>
+    <string name="geo_db_updating_single_summary">更新中…</string>
+    <string name="geo_db_item_geoip">GeoIP データベース</string>
+    <string name="geo_db_item_geosite">GeoSite データベース</string>
+    <string name="geo_db_item_mmdb">Country MMDB データベース</string>
+    <string name="geo_db_item_asn">ASN データベース</string>
+    <string name="geo_db_status_installed">%1$s · %2$s · %3$s</string>
+    <string name="geo_db_status_installed_no_time">%1$s · %2$s</string>
+    <string name="geo_db_status_not_installed">%1$s · 未インストール</string>
+    <string name="geo_db_tap_to_update">タップしてオンライン更新</string>
+    <string name="geo_db_update_all_success">すべての Geo データベースを更新しました</string>
+    <string name="geo_db_update_single_success">%1$s を更新しました</string>
+    <string name="geo_db_update_failed">Geo データベースの更新に失敗しました：%1$s</string>
+
+    <!-- Meta 機能画面の安全なリセット -->
+    <string name="reset_meta_feature_settings">Meta 機能設定をリセット</string>
+    <string name="reset_meta_feature_settings_message">この画面の Meta 機能とドメインスニファー項目のみを既定値に戻します。ポートや DNS などの他の上書き設定は保持されます。</string>
+    <string name="reset_meta_feature_settings_success">Meta 機能設定をリセットしました</string>
+</resources>

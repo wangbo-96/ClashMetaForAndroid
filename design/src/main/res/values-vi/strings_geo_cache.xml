@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Lối tắt kết nối thời gian thực và quy tắc định tuyến trên trang chủ -->
+    <string name="home_connections_title">Kết nối</string>
+    <string name="home_connections_subtitle_running">Kết nối hoạt động &amp; lưu lượng</string>
+    <string name="home_rules_title">Quy tắc</string>
+    <string name="home_rules_subtitle_running">Xem quy tắc định tuyến</string>
+    <string name="home_network_tools_offline_hint">Khởi động dịch vụ để xem</string>
+
+    <!-- Mục chẩn đoán mạng và bộ nhớ đệm trong cài đặt -->
+    <string name="settings_network_diagnostics_section">Chẩn đoán mạng &amp; Bộ nhớ đệm</string>
+    <string name="settings_dns_query_title">Chẩn đoán truy vấn DNS</string>
+    <string name="settings_dns_query_summary">Tra cứu bản ghi tên miền</string>
+    <string name="settings_flush_fakeip_title">Xóa bộ nhớ đệm FakeIP</string>
+    <string name="settings_flush_fakeip_success">Đã xóa bộ nhớ đệm FakeIP</string>
+    <string name="settings_flush_fakeip_failed">Không thể xóa bộ nhớ đệm FakeIP</string>
+    <string name="settings_clear_dns_cache_title">Xóa bộ nhớ đệm DNS</string>
+    <string name="settings_clear_dns_cache_success">Đã xóa bộ nhớ đệm DNS</string>
+    <string name="settings_clear_dns_cache_failed">Không thể xóa bộ nhớ đệm DNS</string>
+    <string name="settings_service_not_running_hint">Vui lòng khởi động dịch vụ Clash trước</string>
+
+    <!-- Trạng thái và cập nhật trực tuyến cơ sở dữ liệu Geo trong Tính năng Meta -->
+    <string name="geo_db_category">Cơ sở dữ liệu Geo</string>
+    <string name="geo_db_update_all_title">Cập nhật tất cả cơ sở dữ liệu Geo</string>
+    <string name="geo_db_update_all_summary">Tải xuống GeoIP / GeoSite / MMDB / ASN mới nhất</string>
+    <string name="geo_db_updating_summary">Đang cập nhật cơ sở dữ liệu Geo…</string>
+    <string name="geo_db_updating_single_summary">Đang cập nhật…</string>
+    <string name="geo_db_item_geoip">Cơ sở dữ liệu GeoIP</string>
+    <string name="geo_db_item_geosite">Cơ sở dữ liệu GeoSite</string>
+    <string name="geo_db_item_mmdb">Cơ sở dữ liệu Country MMDB</string>
+    <string name="geo_db_item_asn">Cơ sở dữ liệu ASN</string>
+    <string name="geo_db_status_installed">%1$s · %2$s · %3$s</string>
+    <string name="geo_db_status_installed_no_time">%1$s · %2$s</string>
+    <string name="geo_db_status_not_installed">%1$s · Chưa cài đặt</string>
+    <string name="geo_db_tap_to_update">Chạm để cập nhật trực tuyến</string>
+    <string name="geo_db_update_all_success">Đã cập nhật tất cả cơ sở dữ liệu Geo</string>
+    <string name="geo_db_update_single_success">Đã cập nhật %1$s</string>
+    <string name="geo_db_update_failed">Cập nhật cơ sở dữ liệu Geo thất bại: %1$s</string>
+
+    <!-- Đặt lại an toàn cài đặt tính năng Meta -->
+    <string name="reset_meta_feature_settings">Đặt lại cài đặt tính năng Meta</string>
+    <string name="reset_meta_feature_settings_message">Chỉ đặt lại các tùy chọn tính năng Meta và phân tích tên miền trên trang này về mặc định. Các cài đặt ghi đè khác như cổng và DNS sẽ được giữ nguyên.</string>
+    <string name="reset_meta_feature_settings_success">Đã đặt lại cài đặt tính năng Meta</string>
+</resources>

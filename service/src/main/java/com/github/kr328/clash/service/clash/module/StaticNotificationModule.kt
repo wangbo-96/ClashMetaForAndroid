@@ -45,6 +45,7 @@ class StaticNotificationModule(service: Service) : Module<Unit>(service) {
 
         val proxyChanged = receiveBroadcast(capacity = Channel.CONFLATED) {
             addAction(Intents.ACTION_PROXY_CHANGED)
+            addAction(Intents.ACTION_TUNNEL_MODE_CHANGED)
         }
 
         val screenOn = receiveBroadcast(false, Channel.CONFLATED) {

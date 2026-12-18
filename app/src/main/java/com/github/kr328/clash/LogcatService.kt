@@ -18,6 +18,7 @@ import com.github.kr328.clash.common.compat.startForegroundCompat
 import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.common.util.intent
+import com.github.kr328.clash.common.util.redactSensitiveText
 import com.github.kr328.clash.core.model.LogMessage
 import com.github.kr328.clash.log.LogcatCache
 import com.github.kr328.clash.log.LogcatWriter
@@ -105,7 +106,9 @@ class LogcatService : Service(), CoroutineScope by CoroutineScope(Dispatchers.De
                     service.setLogObserver(observer)
 
                     while (isActive) {
-                        val msg = channel.receive()
+                        val rawMsg = channel.receive()
+                        // 实时日志落盘与内存缓存展示前统一脱敏，避免界面与本地文件暴露敏感凭据
+                        val msg = rawMsg.copy(message = redactSensitiveText(rawMsg.message))
 
                         it.appendMessage(msg)
 

@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import com.github.kr328.clash.common.compat.registerReceiverCompat
 import com.github.kr328.clash.common.constants.Intents
+import com.github.kr328.clash.common.constants.Permissions
 import com.github.kr328.clash.common.log.Log
 import java.util.*
 
@@ -89,16 +90,23 @@ class Broadcasts(private val context: Application) {
             return
 
         try {
-            context.registerReceiverCompat(broadcastReceiver, IntentFilter().apply {
-                addAction(Intents.ACTION_SERVICE_RECREATED)
-                addAction(Intents.ACTION_CLASH_STARTED)
-                addAction(Intents.ACTION_CLASH_STOPPED)
-                addAction(Intents.ACTION_PROFILE_CHANGED)
-                addAction(Intents.ACTION_PROFILE_UPDATE_COMPLETED)
-                addAction(Intents.ACTION_PROFILE_UPDATE_FAILED)
-                addAction(Intents.ACTION_PROFILE_LOADED)
-            })
+            context.registerReceiverCompat(
+                broadcastReceiver,
+                IntentFilter().apply {
+                    addAction(Intents.ACTION_SERVICE_RECREATED)
+                    addAction(Intents.ACTION_CLASH_STARTED)
+                    addAction(Intents.ACTION_CLASH_STOPPED)
+                    addAction(Intents.ACTION_PROFILE_CHANGED)
+                    addAction(Intents.ACTION_PROFILE_UPDATE_COMPLETED)
+                    addAction(Intents.ACTION_PROFILE_UPDATE_FAILED)
+                    addAction(Intents.ACTION_PROFILE_LOADED)
+                },
+                Permissions.RECEIVE_SELF_BROADCASTS,
+                null
+            )
 
+            // 仅在动态广播注册成功后置位，防止重复注册造成接收器泄漏
+            registered = true
             clashRunning = StatusClient(context).currentProfile() != null
         } catch (e: Exception) {
             Log.w("Register global receiver: $e", e)
@@ -115,6 +123,9 @@ class Broadcasts(private val context: Application) {
             clashRunning = false
         } catch (e: Exception) {
             Log.w("Unregister global receiver: $e", e)
+        } finally {
+            // 无论注销是否异常都复位状态，避免后续误判已注册而无法重新监听
+            registered = false
         }
     }
 }

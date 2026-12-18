@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 홈 실시간 연결 및 라우팅 규칙 바로가기 -->
+    <string name="home_connections_title">실시간 연결</string>
+    <string name="home_connections_subtitle_running">활성 연결 및 트래픽</string>
+    <string name="home_rules_title">분류 규칙</string>
+    <string name="home_rules_subtitle_running">규칙 및 일치 현황 보기</string>
+    <string name="home_network_tools_offline_hint">서비스 시작 후 확인</string>
+
+    <!-- 설정 네트워크 진단 및 캐시 정리 -->
+    <string name="settings_network_diagnostics_section">네트워크 진단 및 캐시</string>
+    <string name="settings_dns_query_title">DNS 조회 진단</string>
+    <string name="settings_dns_query_summary">도메인 레코드 조회</string>
+    <string name="settings_flush_fakeip_title">FakeIP 캐시 비우기</string>
+    <string name="settings_flush_fakeip_success">FakeIP 캐시를 비웠습니다</string>
+    <string name="settings_flush_fakeip_failed">FakeIP 캐시 비우기에 실패했습니다</string>
+    <string name="settings_clear_dns_cache_title">DNS 캐시 비우기</string>
+    <string name="settings_clear_dns_cache_success">DNS 캐시를 비웠습니다</string>
+    <string name="settings_clear_dns_cache_failed">DNS 캐시 비우기에 실패했습니다</string>
+    <string name="settings_service_not_running_hint">먼저 Clash 서비스를 시작해 주세요</string>
+
+    <!-- Meta 기능 Geo 데이터베이스 상태 및 온라인 업데이트 -->
+    <string name="geo_db_category">Geo 데이터베이스</string>
+    <string name="geo_db_update_all_title">모든 Geo 데이터베이스 온라인 업데이트</string>
+    <string name="geo_db_update_all_summary">최신 GeoIP / GeoSite / MMDB / ASN 데이터베이스 다운로드</string>
+    <string name="geo_db_updating_summary">Geo 데이터베이스 업데이트 중…</string>
+    <string name="geo_db_updating_single_summary">업데이트 중…</string>
+    <string name="geo_db_item_geoip">GeoIP 데이터베이스</string>
+    <string name="geo_db_item_geosite">GeoSite 데이터베이스</string>
+    <string name="geo_db_item_mmdb">Country MMDB 데이터베이스</string>
+    <string name="geo_db_item_asn">ASN 데이터베이스</string>
+    <string name="geo_db_status_installed">%1$s · %2$s · %3$s</string>
+    <string name="geo_db_status_installed_no_time">%1$s · %2$s</string>
+    <string name="geo_db_status_not_installed">%1$s · 미설치</string>
+    <string name="geo_db_tap_to_update">눌러서 온라인 업데이트</string>
+    <string name="geo_db_update_all_success">모든 Geo 데이터베이스를 업데이트했습니다</string>
+    <string name="geo_db_update_single_success">%1$s 업데이트 완료</string>
+    <string name="geo_db_update_failed">Geo 데이터베이스 업데이트 실패: %1$s</string>
+
+    <!-- Meta 기능 안전 초기화 -->
+    <string name="reset_meta_feature_settings">Meta 기능 설정 초기화</string>
+    <string name="reset_meta_feature_settings_message">이 화면의 Meta 기능과 도메인 스니퍼 항목만 기본값으로 되돌립니다. 포트, DNS 등 다른 덮어쓰기 설정은 유지됩니다.</string>
+    <string name="reset_meta_feature_settings_success">Meta 기능 설정을 초기화했습니다</string>
+</resources>

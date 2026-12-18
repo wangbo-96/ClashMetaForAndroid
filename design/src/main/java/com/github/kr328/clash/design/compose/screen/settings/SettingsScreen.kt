@@ -34,7 +34,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -48,11 +51,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.getSystemService
 import com.github.kr328.clash.design.R
+import com.github.kr328.clash.design.compose.components.LightweightGlassCard
 import com.github.kr328.clash.design.compose.components.LiquidBadgeShape
 import com.github.kr328.clash.design.compose.components.LiquidBadgeTone
 import com.github.kr328.clash.design.compose.components.LiquidCapsuleButton
@@ -88,7 +95,7 @@ private val SettingsMaxContentWidth = 680.dp
 /**
  * 设置入口界面（全量 Jetpack Compose + iOS 26 液态玻璃实现）：
  * 支持独立 `SettingsActivity` 与主壳 4 页签内嵌（`embeddedInMain = true`）两种模式。
- * 固定 2 张 `LiquidGlassCard`（核心设置卡 + 支持与信息卡），单屏受控折射预算。
+ * 保持 2 张主 `LiquidGlassCard`（核心设置卡 + 支持与信息卡）搭配 1 张 `LightweightGlassCard`（网络诊断与缓存卡），严格控制单屏折射预算。
  */
 @Composable
 fun SettingsScreen(
@@ -234,9 +241,57 @@ fun SettingsScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 分组卡片二：网络诊断与缓存（DNS 查询诊断 / 清理 FakeIP 缓存 / 清理 DNS 缓存）
+            Text(
+                text = stringResource(R.string.settings_network_diagnostics_section),
+                color = colors.primary,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.2.sp,
+                modifier = Modifier
+                    .widthIn(max = SettingsMaxContentWidth)
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, bottom = 6.dp)
+                    .semantics { heading() },
+            )
+            LightweightGlassCard(
+                modifier = Modifier
+                    .widthIn(max = SettingsMaxContentWidth)
+                    .fillMaxWidth(),
+                shape = ContinuousRoundedCornerShape(20.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SettingsEntryRow(
+                        icon = Icons.Rounded.TravelExplore,
+                        title = stringResource(R.string.settings_dns_query_title),
+                        statusText = stringResource(R.string.settings_dns_query_summary),
+                        onClick = { onRequest(SettingsRequest.StartDnsQuery) },
+                    )
+                    SettingsInsetDivider(color = dividerColor)
+                    SettingsEntryRow(
+                        icon = Icons.Rounded.CleaningServices,
+                        title = stringResource(R.string.settings_flush_fakeip_title),
+                        statusText = null,
+                        isLoading = state.isFlushingFakeIp,
+                        onClick = { onRequest(SettingsRequest.FlushFakeIpCache) },
+                    )
+                    SettingsInsetDivider(color = dividerColor)
+                    SettingsEntryRow(
+                        icon = Icons.Rounded.DeleteSweep,
+                        title = stringResource(R.string.settings_clear_dns_cache_title),
+                        statusText = null,
+                        isLoading = state.isClearingDnsCache,
+                        onClick = { onRequest(SettingsRequest.ClearDnsCache) },
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 分组卡片二：支持与信息（帮助 / 检查更新 / 关于）
+            // 分组卡片三：支持与信息（帮助 / 检查更新 / 关于）
             LiquidGlassCard(
                 modifier = Modifier
                     .widthIn(max = SettingsMaxContentWidth)
@@ -285,10 +340,11 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsEntryRow(
-    @DrawableRes iconRes: Int,
     title: String,
     statusText: String?,
     onClick: () -> Unit,
+    @DrawableRes iconRes: Int? = null,
+    icon: ImageVector? = null,
     isLoading: Boolean = false,
 ) {
     val colors = ClashLiquidTheme.colors
@@ -311,14 +367,25 @@ private fun SettingsEntryRow(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LiquidIconBadge(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            size = 34.dp,
-            glyphScale = 18f / 34f,
-            tone = LiquidBadgeTone.Primary,
-            shape = LiquidBadgeShape.Squircle,
-        )
+        if (icon != null) {
+            LiquidIconBadge(
+                icon = icon,
+                contentDescription = null,
+                size = 34.dp,
+                glyphScale = 18f / 34f,
+                tone = LiquidBadgeTone.Primary,
+                shape = LiquidBadgeShape.Squircle,
+            )
+        } else if (iconRes != null) {
+            LiquidIconBadge(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                size = 34.dp,
+                glyphScale = 18f / 34f,
+                tone = LiquidBadgeTone.Primary,
+                shape = LiquidBadgeShape.Squircle,
+            )
+        }
 
         Spacer(modifier = Modifier.width(14.dp))
 

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 首頁即時連線與分流規則快捷入口 -->
+    <string name="home_connections_title">即時連線</string>
+    <string name="home_connections_subtitle_running">檢視活躍連線與流量</string>
+    <string name="home_rules_title">分流規則</string>
+    <string name="home_rules_subtitle_running">檢視規則與命中狀態</string>
+    <string name="home_network_tools_offline_hint">啟動服務後檢視</string>
+
+    <!-- 設定頁網路診斷與快取清理 -->
+    <string name="settings_network_diagnostics_section">網路診斷與快取</string>
+    <string name="settings_dns_query_title">DNS 查詢診斷</string>
+    <string name="settings_dns_query_summary">查詢網域解析結果</string>
+    <string name="settings_flush_fakeip_title">清除 FakeIP 快取</string>
+    <string name="settings_flush_fakeip_success">已清除 FakeIP 快取</string>
+    <string name="settings_flush_fakeip_failed">清除 FakeIP 快取失敗</string>
+    <string name="settings_clear_dns_cache_title">清除 DNS 快取</string>
+    <string name="settings_clear_dns_cache_success">已清除 DNS 快取</string>
+    <string name="settings_clear_dns_cache_failed">清除 DNS 快取失敗</string>
+    <string name="settings_service_not_running_hint">請先啟動 Clash 服務</string>
+
+    <!-- Meta 特性頁 Geo 資料庫狀態與線上更新 -->
+    <string name="geo_db_category">Geo 資料庫管理</string>
+    <string name="geo_db_update_all_title">線上一鍵更新全部 Geo 資料庫</string>
+    <string name="geo_db_update_all_summary">從上游下載最新 GeoIP / GeoSite / MMDB / ASN 資料庫</string>
+    <string name="geo_db_updating_summary">正在更新 Geo 資料庫…</string>
+    <string name="geo_db_updating_single_summary">正在更新…</string>
+    <string name="geo_db_item_geoip">GeoIP 資料庫</string>
+    <string name="geo_db_item_geosite">GeoSite 資料庫</string>
+    <string name="geo_db_item_mmdb">Country MMDB 資料庫</string>
+    <string name="geo_db_item_asn">ASN 資料庫</string>
+    <string name="geo_db_status_installed">%1$s · %2$s · %3$s</string>
+    <string name="geo_db_status_installed_no_time">%1$s · %2$s</string>
+    <string name="geo_db_status_not_installed">%1$s · 未安裝</string>
+    <string name="geo_db_tap_to_update">點擊線上更新</string>
+    <string name="geo_db_update_all_success">已更新全部 Geo 資料庫</string>
+    <string name="geo_db_update_single_success">已更新 %1$s</string>
+    <string name="geo_db_update_failed">更新 Geo 資料庫失敗：%1$s</string>
+
+    <!-- Meta 特性頁安全重設 -->
+    <string name="reset_meta_feature_settings">重設 Meta 特性設定</string>
+    <string name="reset_meta_feature_settings_message">僅將目前頁面的 Meta 特性與網域嗅探選項恢復為預設值，不會影響覆寫設定中的連接埠、DNS 等其他設定。</string>
+    <string name="reset_meta_feature_settings_success">已重設 Meta 特性設定</string>
+</resources>

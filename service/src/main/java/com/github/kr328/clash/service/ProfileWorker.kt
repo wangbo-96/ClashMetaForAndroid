@@ -13,6 +13,7 @@ import com.github.kr328.clash.common.compat.startForegroundCompat
 import com.github.kr328.clash.common.constants.Components
 import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.common.id.UndefinedIds
+import com.github.kr328.clash.common.util.redactSensitiveText
 import com.github.kr328.clash.common.util.setUUID
 import com.github.kr328.clash.common.util.uuid
 import com.github.kr328.clash.service.data.ImportedDao
@@ -189,8 +190,10 @@ class ProfileWorker : BaseService() {
 
     private fun failed(uuid: UUID, name: String, reason: String) {
         val id = UndefinedIds.next()
+        // 对失败原因做脱敏处理，防止订阅 URL 参数、认证信息或私钥泄露到通知栏和广播
+        val safeReason = redactSensitiveText(reason)
 
-        val content = getString(R.string.format_update_failure, name, reason)
+        val content = getString(R.string.format_update_failure, name, safeReason)
 
         val notification = resultBuilder(id, uuid)
             .setContentTitle(getString(R.string.update_failure))
@@ -201,7 +204,7 @@ class ProfileWorker : BaseService() {
         NotificationManagerCompat.from(this)
             .notify(id, notification)
 
-        sendProfileUpdateFailed(uuid, reason)
+        sendProfileUpdateFailed(uuid, safeReason)
     }
 
     companion object {

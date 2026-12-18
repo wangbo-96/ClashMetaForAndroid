@@ -41,6 +41,7 @@ import com.github.kr328.clash.common.compat.isAllowForceDarkCompat
 import com.github.kr328.clash.common.compat.isSystemBarsTranslucentCompat
 import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.common.log.Log
+import com.github.kr328.clash.common.util.redactSensitiveText
 import com.github.kr328.clash.core.bridge.ClashException
 import com.github.kr328.clash.design.R as DesignR
 import com.github.kr328.clash.design.compose.components.LiquidModalHost
@@ -180,7 +181,7 @@ class MainActivity : ComponentActivity() {
                     ClashRuntimeBus.events.collect { event ->
                         when (event) {
                             is ClashRuntimeEvent.ClashStop -> {
-                                val cause = event.cause
+                                val cause = event.cause?.let(::redactSensitiveText)
                                 if (!cause.isNullOrBlank()) {
                                     toastHostState.showExceptionToast(
                                         this@MainActivity,
@@ -222,7 +223,9 @@ class MainActivity : ComponentActivity() {
                                     }
                                     val displayName = name?.takeIf { it.isNotBlank() }
                                         ?: getString(DesignR.string.profile)
-                                    val reasonText = event.reason?.takeIf { it.isNotBlank() }
+                                    val reasonText = event.reason
+                                        ?.takeIf { it.isNotBlank() }
+                                        ?.let(::redactSensitiveText)
                                         ?: getString(DesignR.string.error)
                                     // 提示栏点击“详情”展开完整可滚动错误弹窗，避免长报错被 3 行 Toast 截断，同时保留快捷编辑入口
                                     toastHostState.enqueue(

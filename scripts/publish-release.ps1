@@ -272,13 +272,25 @@ if (-not (Test-Path $apkOutputDir)) {
     throw "未找到 APK 输出目录：$apkOutputDir"
 }
 
-$apkCandidate = Get-ChildItem -Path $apkOutputDir -Filter "*arm64-v8a*.apk" |
-    Where-Object { $_.Name -notmatch "universal" } |
-    Sort-Object LastWriteTime -Descending |
+$allArm64Apks = @(
+    Get-ChildItem -Path $apkOutputDir -Filter "*arm64-v8a*.apk" |
+        Where-Object { $_.Name -notmatch "universal" } |
+        Sort-Object LastWriteTime -Descending
+)
+
+if ($allArm64Apks.Count -eq 0) {
+    throw "在 $apkOutputDir 下未找到 arm64-v8a Release APK。"
+}
+
+# 校验 APK 文件名必须精确包含当前版本号（按分隔符界定，防止如 2.11.38 误匹配 2.11.38.7），杜绝 -SkipBuild 误发旧包
+$versionPattern = "(^|[-_])$([regex]::Escape($versionName))([-_]|\.apk$)"
+$apkCandidate = $allArm64Apks |
+    Where-Object { $_.Name -match $versionPattern } |
     Select-Object -First 1
 
 if ($null -eq $apkCandidate) {
-    throw "在 $apkOutputDir 下未找到 arm64-v8a Release APK。"
+    $foundNames = ($allArm64Apks | ForEach-Object { $_.Name }) -join ", "
+    throw "在 $apkOutputDir 下未找到匹配当前版本 $versionName 的 arm64-v8a Release APK（当前目录仅找到：$foundNames）。如使用了 -SkipBuild，请先重新编译当前版本。"
 }
 
 $distDir = Join-Path $projectRoot (Join-Path "release-dist" $tagName)

@@ -49,6 +49,23 @@ func load(completable unsafe.Pointer, path C.c_string) {
 	}(C.GoString(path))
 }
 
+//export updateGeoDatabases
+func updateGeoDatabases(completable unsafe.Pointer, target C.c_string) {
+	t := ""
+	if target != nil {
+		t = C.GoString(target)
+	}
+
+	go func(target string) {
+		defer C.release_object(completable)
+
+		err := config.UpdateGeoDatabases(target)
+		C.complete(completable, marshalString(err))
+
+		runtime.GC()
+	}(t)
+}
+
 //export readOverride
 func readOverride(slot C.int) *C.char {
 	return C.CString(config.ReadOverride(config.OverrideSlot(slot)))

@@ -15,6 +15,8 @@ void (*unlock_report_func)(void *unlock_callback, const char *item_json);
 
 void (*unlock_complete_func)(void *unlock_callback, const char *error);
 
+void (*dns_query_complete_func)(void *dns_callback, const char *result_json);
+
 int (*logcat_received_func)(void *logcat_interface, const char *payload);
 
 int (*open_content_func)(const char *url, char *error, int error_length);
@@ -78,6 +80,15 @@ void unlock_complete(void *unlock_callback, char *error) {
     unlock_complete_func(unlock_callback, error);
 
     free(error);
+}
+
+// 回调内置 DNS 查询结果 JSON 并释放 Go 侧分配的字符串
+void dns_query_complete(void *dns_callback, char *result_json) {
+    TRACE_METHOD();
+
+    dns_query_complete_func(dns_callback, result_json);
+
+    free(result_json);
 }
 
 int logcat_received(void *logcat_interface, char *payload) {

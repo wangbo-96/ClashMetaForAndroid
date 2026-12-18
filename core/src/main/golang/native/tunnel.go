@@ -22,6 +22,19 @@ func queryTunnelState() *C.char {
 	return marshalJson(response)
 }
 
+//export setTunnelMode
+func setTunnelMode(mode C.c_string) C.int {
+	if mode == nil {
+		return 0
+	}
+
+	if tunnel.SetMode(C.GoString(mode)) {
+		return 1
+	}
+
+	return 0
+}
+
 //export queryNow
 func queryNow(upload, download *C.uint64_t) {
 	up, down := tunnel.Now()
@@ -69,6 +82,9 @@ func queryGroup(name C.c_string, sortMode C.c_string) *C.char {
 //export healthCheck
 func healthCheck(completable unsafe.Pointer, name C.c_string) {
 	go func(name string) {
+		// 确保测速回调完成后释放 JNI GlobalRef，避免引用泄漏
+		defer C.release_object(completable)
+
 		tunnel.HealthCheck(name)
 
 		C.complete(completable, nil)
@@ -175,4 +191,75 @@ func updateProvider(completable unsafe.Pointer, pType C.c_string, name C.c_strin
 //export suspend
 func suspend(suspended C.int) {
 	tunnel.Suspend(suspended != 0)
+}
+
+//export queryConnections
+func queryConnections() *C.char {
+	return marshalJson(tunnel.QueryConnections())
+}
+
+//export closeConnection
+func closeConnection(id C.c_string) C.int {
+	if id == nil {
+		return 0
+	}
+
+	if tunnel.CloseConnection(C.GoString(id)) {
+		return 1
+	}
+
+	return 0
+}
+
+//export closeAllConnections
+func closeAllConnections() {
+	tunnel.CloseAllConnections()
+}
+
+//export queryRules
+func queryRules() *C.char {
+	return marshalJson(tunnel.QueryRules())
+}
+
+//export setRuleDisabled
+func setRuleDisabled(index C.int, disabled C.int) C.int {
+	if tunnel.SetRuleDisabled(int(index), disabled != 0) {
+		return 1
+	}
+
+	return 0
+}
+
+//export flushFakeIp
+func flushFakeIp() C.int {
+	if tunnel.FlushFakeIP() {
+		return 1
+	}
+
+	return 0
+}
+
+//export clearDnsCache
+func clearDnsCache() {
+	tunnel.ClearDnsCache()
+}
+
+//export queryDns
+func queryDns(callback unsafe.Pointer, name, recordType C.c_string) {
+	// C 字符串在 JNI 调用返回后释放，需先拷贝为 Go 字符串再启动异步查询
+	n := ""
+	if name != nil {
+		n = C.GoString(name)
+	}
+	t := ""
+	if recordType != nil {
+		t = C.GoString(recordType)
+	}
+
+	go func(name, recordType string) {
+		defer C.release_object(callback)
+
+		result := tunnel.QueryDNS(name, recordType)
+		C.dns_query_complete(callback, marshalJson(result))
+	}(n, t)
 }

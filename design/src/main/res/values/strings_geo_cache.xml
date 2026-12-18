@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 首页实时连接与分流规则快捷入口 -->
+    <string name="home_connections_title">Connections</string>
+    <string name="home_connections_subtitle_running">Active connections &amp; traffic</string>
+    <string name="home_rules_title">Rules</string>
+    <string name="home_rules_subtitle_running">Inspect routing rules</string>
+    <string name="home_network_tools_offline_hint">Start service to view</string>
+
+    <!-- 设置页网络诊断与缓存清理 -->
+    <string name="settings_network_diagnostics_section">Network Diagnostics &amp; Cache</string>
+    <string name="settings_dns_query_title">DNS Query Diagnostics</string>
+    <string name="settings_dns_query_summary">Resolve domain records</string>
+    <string name="settings_flush_fakeip_title">Flush FakeIP Cache</string>
+    <string name="settings_flush_fakeip_success">FakeIP cache flushed</string>
+    <string name="settings_flush_fakeip_failed">Failed to flush FakeIP cache</string>
+    <string name="settings_clear_dns_cache_title">Clear DNS Cache</string>
+    <string name="settings_clear_dns_cache_success">DNS cache cleared</string>
+    <string name="settings_clear_dns_cache_failed">Failed to clear DNS cache</string>
+    <string name="settings_service_not_running_hint">Please start Clash service first</string>
+
+    <!-- Meta 特性页 Geo 数据库状态与在线更新 -->
+    <string name="geo_db_category">Geo Databases</string>
+    <string name="geo_db_update_all_title">Update All Geo Databases</string>
+    <string name="geo_db_update_all_summary">Download latest GeoIP / GeoSite / MMDB / ASN databases</string>
+    <string name="geo_db_updating_summary">Updating Geo databases…</string>
+    <string name="geo_db_updating_single_summary">Updating…</string>
+    <string name="geo_db_item_geoip">GeoIP Database</string>
+    <string name="geo_db_item_geosite">GeoSite Database</string>
+    <string name="geo_db_item_mmdb">Country MMDB Database</string>
+    <string name="geo_db_item_asn">ASN Database</string>
+    <string name="geo_db_status_installed">%1$s · %2$s · %3$s</string>
+    <string name="geo_db_status_installed_no_time">%1$s · %2$s</string>
+    <string name="geo_db_status_not_installed">%1$s · Not installed</string>
+    <string name="geo_db_tap_to_update">Tap to update online</string>
+    <string name="geo_db_update_all_success">All Geo databases updated</string>
+    <string name="geo_db_update_single_success">Updated %1$s</string>
+    <string name="geo_db_update_failed">Failed to update Geo databases: %1$s</string>
+
+    <!-- Meta 特性页安全重置 -->
+    <string name="reset_meta_feature_settings">Reset Meta Feature Settings</string>
+    <string name="reset_meta_feature_settings_message">Only Meta features and domain sniffer options will be reset to default. Other override settings such as ports and DNS will be preserved.</string>
+    <string name="reset_meta_feature_settings_success">Meta feature settings reset</string>
+</resources>

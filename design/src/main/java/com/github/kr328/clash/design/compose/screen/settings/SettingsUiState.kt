@@ -11,6 +11,9 @@ enum class SettingsRequest {
     StartNetwork,
     StartOverride,
     StartMetaFeature,
+    StartDnsQuery,
+    FlushFakeIpCache,
+    ClearDnsCache,
     StartHelp,
     CheckUpdate,
     StartAbout,
@@ -18,7 +21,7 @@ enum class SettingsRequest {
 
 /**
  * 设置入口页面状态快照（供 `SettingsScreen` 渲染）：
- * 承载应用暗黑策略选项、网络 VPN/代理模式、检查更新状态与版本号摘要。
+ * 承载应用暗黑策略选项、网络 VPN/代理模式、缓存清理进度、检查更新状态与版本号摘要。
  */
 @Immutable
 data class SettingsUiState(
@@ -30,4 +33,6 @@ data class SettingsUiState(
     val appVersion: String? = null,
     val scrollToTopToken: Int = 0,
     val isCheckingUpdate: Boolean = false,
+    val isFlushingFakeIp: Boolean = false,
+    val isClearingDnsCache: Boolean = false,
 )

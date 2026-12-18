@@ -45,6 +45,8 @@ func init() {
 func subscribeLogcat(remote unsafe.Pointer) {
 	go func(remote unsafe.Pointer) {
 		sub := log.Subscribe()
+		// 确保无论因通道关闭退出还是日志订阅流结束，均先取消订阅再释放 JNI GlobalRef
+		defer C.release_object(remote)
 		defer log.UnSubscribe(sub)
 
 		for msg := range sub {
@@ -59,11 +61,9 @@ func subscribeLogcat(remote unsafe.Pointer) {
 			}
 
 			if C.logcat_received(remote, marshalJson(rMsg)) != 0 {
-				C.release_object(remote)
-
 				log.Debugln("Logcat subscriber closed")
 
-				break
+				return
 			}
 		}
 	}(remote)

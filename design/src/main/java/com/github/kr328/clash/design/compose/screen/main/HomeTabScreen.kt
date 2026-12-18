@@ -10,14 +10,17 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,7 +37,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.AltRoute
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -53,6 +58,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -65,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.kr328.clash.core.model.TunnelState
 import com.github.kr328.clash.design.R
+import com.github.kr328.clash.design.compose.components.LightweightGlassCard
 import com.github.kr328.clash.design.compose.components.LiquidBadgeShape
 import com.github.kr328.clash.design.compose.components.LiquidBadgeTone
 import com.github.kr328.clash.design.compose.components.LiquidGlassCard
@@ -90,7 +97,8 @@ import java.util.concurrent.TimeUnit
 /**
  * 首页签（Tab 0）全量 Jetpack Compose + iOS 26 液态玻璃实现：
  * 包含品牌头栏、宝石/液态核心开关大卡（含启停过渡态与 1Hz 独立流量订阅）、3 段液态水滴模式切换胶囊、
- * 当前节点摘要卡、配置订阅流量进度卡（含超额与临期/过期警示）、条件展示的外部资源卡、解锁测试入口卡与日志状态卡。
+ * 当前节点摘要卡、配置订阅流量进度卡（含超额与临期/过期警示）、条件展示的外部资源卡、
+ * 实时连接与分流规则双列入口卡、解锁测试入口卡与日志状态卡。
  */
 @Composable
 fun HomeTabScreen(
@@ -177,6 +185,14 @@ fun HomeTabScreen(
                 }
             }
 
+            HomeNetworkToolsRow(
+                clashRunning = state.clashRunning,
+                onOpenConnections = { onRequest(MainHomeRequest.OpenConnections) },
+                onOpenRules = { onRequest(MainHomeRequest.OpenRules) },
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
             HomeUnlockTestCard(
                 clashRunning = state.clashRunning,
                 onClick = { onRequest(MainHomeRequest.OpenUnlockTest) },
@@ -260,7 +276,7 @@ private fun HomeHeroStatusCard(
     val runningPillText = if (isNight) Color(0xFF6EE7B7) else Color(0xFF047857)
 
     // 统一 5 种状态（已停止/启动中/运行中/停止中/无配置）的卡片内容高度：
-    // 运行态包含 3 行（状态胶囊 + 总转发流量 + 实时上下行明细），其余状态为 2 行；
+    // 运行态包含 3 行（状态胶囊 + 累计总转发流量 + 实时上下行速率），其余状态为 2 行；
     // 按当前系统字体缩放实时换算 3 行满载高度并固定内层 Row 高度，确保启停切换零高度跳动且大字体不裁切。
     val statusRowHeight = with(density) {
         maxOf(22.dp, 16.sp.toDp() + 4.dp, 18.sp.toDp())
@@ -1137,6 +1153,118 @@ private fun HomeProvidersCard(
                 contentDescription = null,
                 tint = colors.textSecondary,
                 modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+/**
+ * 首页「实时连接」与「分流规则」双列轻量玻璃入口卡：
+ * 采用 [LightweightGlassCard] 控制同屏折射预算，并通过 `IntrinsicSize.Min` 保证左右两卡等高。
+ */
+@Composable
+private fun HomeNetworkToolsRow(
+    clashRunning: Boolean,
+    onOpenConnections: () -> Unit,
+    onOpenRules: () -> Unit,
+) {
+    val offlineSubtitle = stringResource(R.string.home_network_tools_offline_hint)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        HomeNetworkToolCard(
+            icon = Icons.Rounded.Hub,
+            title = stringResource(R.string.home_connections_title),
+            subtitle = if (clashRunning) {
+                stringResource(R.string.home_connections_subtitle_running)
+            } else {
+                offlineSubtitle
+            },
+            clashRunning = clashRunning,
+            onClick = onOpenConnections,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+        )
+        HomeNetworkToolCard(
+            icon = Icons.AutoMirrored.Rounded.AltRoute,
+            title = stringResource(R.string.home_rules_title),
+            subtitle = if (clashRunning) {
+                stringResource(R.string.home_rules_subtitle_running)
+            } else {
+                offlineSubtitle
+            },
+            clashRunning = clashRunning,
+            onClick = onOpenRules,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+        )
+    }
+}
+
+@Composable
+private fun HomeNetworkToolCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    clashRunning: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ClashLiquidTheme.colors
+
+    LightweightGlassCard(
+        modifier = modifier.defaultMinSize(minHeight = 84.dp),
+        shape = ContinuousRoundedCornerShape(20.dp),
+        contentPadding = PaddingValues(14.dp),
+        onClick = onClick,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LiquidIconBadge(
+                    icon = icon,
+                    contentDescription = title,
+                    size = 34.dp,
+                    glyphScale = 19f / 34f,
+                    tone = if (clashRunning) LiquidBadgeTone.Primary else LiquidBadgeTone.Neutral,
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Text(
+                text = title,
+                color = colors.textPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            Text(
+                text = subtitle,
+                color = colors.textSecondary,
+                fontSize = 11.5.sp,
+                lineHeight = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

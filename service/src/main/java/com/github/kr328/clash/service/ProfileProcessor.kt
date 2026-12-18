@@ -3,7 +3,9 @@ package com.github.kr328.clash.service
 import android.content.Context
 import android.net.Uri
 import com.github.kr328.clash.common.log.Log
+import com.github.kr328.clash.common.util.redactSensitiveText
 import com.github.kr328.clash.core.Clash
+import com.github.kr328.clash.core.bridge.ClashException
 import com.github.kr328.clash.core.model.FetchStatus
 import com.github.kr328.clash.service.data.Imported
 import com.github.kr328.clash.service.data.ImportedDao
@@ -65,16 +67,48 @@ object ProfileProcessor {
                         val updateInterval = subscriptionInfo?.subUpdateInterval
                             ?.takeIf { old == null && snapshot.interval == 0L }
                             ?: snapshot.interval
+                        val useFreshUsage = subscriptionInfo.hasValidSubscriptionUsage()
+                        val fallbackFromOld = old != null &&
+                            hasValidUsage(old.upload, old.download, old.total, old.expire)
+                        val resolvedUpload: Long
+                        val resolvedDownload: Long
+                        val resolvedTotal: Long
+                        val resolvedExpire: Long
+                        when {
+                            useFreshUsage -> {
+                                resolvedUpload = subscriptionInfo?.subUpload ?: 0L
+                                resolvedDownload = subscriptionInfo?.subDownload ?: 0L
+                                resolvedTotal = subscriptionInfo?.subTotal ?: 0L
+                                resolvedExpire = subscriptionInfo?.subExpire ?: 0L
+                            }
+
+                            fallbackFromOld -> {
+                                // 本地文件编辑、仅改名或服务端本次未返回有效流量头时，保留旧记录统计信息
+                                resolvedUpload = old!!.upload
+                                resolvedDownload = old.download
+                                resolvedTotal = old.total
+                                resolvedExpire = old.expire
+                            }
+
+                            else -> {
+                                // 克隆配置等尚无旧 imported 记录的场景，沿用 pending 快照中的统计信息
+                                resolvedUpload = snapshot.upload
+                                resolvedDownload = snapshot.download
+                                resolvedTotal = snapshot.total
+                                resolvedExpire = snapshot.expire
+                            }
+                        }
+
                         val new = Imported(
                             snapshot.uuid,
                             resolvedName,
                             snapshot.type,
                             snapshot.source,
                             updateInterval,
-                            subscriptionInfo?.subUpload ?: 0,
-                            subscriptionInfo?.subDownload ?: 0,
-                            subscriptionInfo?.subTotal ?: 0,
-                            subscriptionInfo?.subExpire ?: 0,
+                            resolvedUpload,
+                            resolvedDownload,
+                            resolvedTotal,
+                            resolvedExpire,
                             old?.createdAt ?: System.currentTimeMillis(),
                             ageSecretKey = snapshot.ageSecretKey
                         )
@@ -124,14 +158,13 @@ object ProfileProcessor {
                         context.importedDir.resolve(snapshot.uuid.toString()).deleteRecursively()
                         context.processingDir.copyRecursively(context.importedDir.resolve(snapshot.uuid.toString()))
 
-                        val upload = subscriptionInfo?.subUpload
-                        if (upload != null) {
+                        if (subscriptionInfo.hasValidSubscriptionUsage()) {
                             ImportedDao().update(
                                 imported.copy(
-                                    upload = upload,
-                                    download = subscriptionInfo.subDownload ?: 0,
-                                    total = subscriptionInfo.subTotal ?: 0,
-                                    expire = subscriptionInfo.subExpire ?: 0,
+                                    upload = subscriptionInfo?.subUpload ?: 0L,
+                                    download = subscriptionInfo?.subDownload ?: 0L,
+                                    total = subscriptionInfo?.subTotal ?: 0L,
+                                    expire = subscriptionInfo?.subExpire ?: 0L,
                                 )
                             )
                         }
@@ -152,20 +185,31 @@ object ProfileProcessor {
         var subscriptionInfo: FetchStatus? = null
         var cb = callback
 
-        Clash.fetchAndValid(context.processingDir, source, force) {
-            if (it.action == FetchStatus.Action.SubscriptionInfo) {
-                subscriptionInfo = it
-                return@fetchAndValid
-            }
+        try {
+            Clash.fetchAndValid(context.processingDir, source, force) {
+                if (it.action == FetchStatus.Action.SubscriptionInfo) {
+                    subscriptionInfo = it
+                    return@fetchAndValid
+                }
 
-            try {
-                cb?.updateStatus(it)
-            } catch (e: Exception) {
-                cb = null
+                try {
+                    cb?.updateStatus(it)
+                } catch (e: Exception) {
+                    cb = null
 
-                Log.w("Report fetch status: $e", e)
+                    Log.w("Report fetch status: $e", e)
+                }
+            }.await()
+        } catch (e: ClashException) {
+            val rawMessage = e.message
+            if (rawMessage != null) {
+                val safeMessage = redactSensitiveText(rawMessage)
+                if (safeMessage != rawMessage) {
+                    throw ClashException(safeMessage)
+                }
             }
-        }.await()
+            throw e
+        }
 
         return subscriptionInfo
     }
@@ -242,11 +286,28 @@ object ProfileProcessor {
             source.isEmpty() && type != Profile.Type.File -> throw IllegalArgumentException("Invalid url")
 
             source.isNotEmpty() && scheme != "https" && scheme != "http" && scheme != "content" -> throw IllegalArgumentException(
-                "Unsupported url $source"
+                "Unsupported url ${redactSensitiveText(source)}"
             )
 
             interval != 0L && TimeUnit.MILLISECONDS.toMinutes(interval) < 15 -> throw IllegalArgumentException("Invalid interval")
         }
+    }
+
+    private fun FetchStatus?.hasValidSubscriptionUsage(): Boolean {
+        if (this == null) {
+            return false
+        }
+
+        return hasValidUsage(
+            upload = subUpload ?: 0L,
+            download = subDownload ?: 0L,
+            total = subTotal ?: 0L,
+            expire = subExpire ?: 0L,
+        )
+    }
+
+    private fun hasValidUsage(upload: Long, download: Long, total: Long, expire: Long): Boolean {
+        return upload > 0L || download > 0L || total > 0L || expire > 0L
     }
 
 }

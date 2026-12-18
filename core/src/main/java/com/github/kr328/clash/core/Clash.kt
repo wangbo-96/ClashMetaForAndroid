@@ -25,6 +25,12 @@ object Clash {
         encodeDefaults = false
     }
 
+    // 内核诊断/监控 JSON 反序列化配置，兼容扩展字段与空值回退默认值
+    private val CoreJson = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
+
     // 解锁结果反序列化配置，忽略未来可能新增的扩展字段
     private val UnlockJson = Json {
         ignoreUnknownKeys = true
@@ -48,12 +54,110 @@ object Clash {
         return Json.decodeFromString(TunnelState.serializer(), json)
     }
 
+    /**
+     * 热切换内核运行模式（Rule / Global / Direct），不触发配置重载，也不修改覆写文件。
+     */
+    fun setTunnelMode(mode: TunnelState.Mode): Boolean {
+        return Bridge.nativeSetTunnelMode(mode.name)
+    }
+
     fun queryTrafficNow(): Traffic {
         return Bridge.nativeQueryTrafficNow()
     }
 
     fun queryTrafficTotal(): Traffic {
         return Bridge.nativeQueryTrafficTotal()
+    }
+
+    /**
+     * 查询当前活跃连接列表、内存占用与累计上下行流量快照。
+     */
+    fun queryConnections(): ConnectionSnapshot {
+        val raw = Bridge.nativeQueryConnections()
+        return CoreJson.decodeFromString(ConnectionSnapshot.serializer(), raw)
+    }
+
+    /**
+     * 按连接 ID 断开单条活跃连接；连接存在并已关闭时返回 true。
+     */
+    fun closeConnection(id: String): Boolean {
+        return Bridge.nativeCloseConnection(id)
+    }
+
+    /**
+     * 断开当前全部活跃连接。
+     */
+    fun closeAllConnections() {
+        Bridge.nativeCloseAllConnections()
+    }
+
+    /**
+     * 查询当前内核加载的分流规则列表及运行时命中统计。
+     */
+    fun queryRules(): RuleList {
+        val raw = Bridge.nativeQueryRules()
+        return CoreJson.decodeFromString(RuleList.serializer(), raw)
+    }
+
+    /**
+     * 运行时动态禁用或恢复指定下标的分流规则（不触发配置重载）。
+     */
+    fun setRuleDisabled(index: Int, disabled: Boolean): Boolean {
+        return Bridge.nativeSetRuleDisabled(index, disabled)
+    }
+
+    /**
+     * 清理当前内核 FakeIP 映射缓存；清理成功返回 true。
+     */
+    fun flushFakeIp(): Boolean {
+        return Bridge.nativeFlushFakeIp()
+    }
+
+    /**
+     * 清理当前内核 DNS 缓存并重置上游 DNS 连接。
+     */
+    fun clearDnsCache() {
+        Bridge.nativeClearDnsCache()
+    }
+
+    /**
+     * 通过当前内核 DNS 引擎异步执行域名解析诊断（5 秒超时，支持 A/AAAA/CNAME/HTTPS/TXT/MX）。
+     */
+    fun queryDns(name: String, recordType: String = "A"): CompletableDeferred<DnsQueryResult> {
+        return CompletableDeferred<DnsQueryResult>().apply {
+            Bridge.nativeQueryDns(
+                object : DnsQueryCallback {
+                    override fun complete(resultJson: String) {
+                        val parsed = try {
+                            CoreJson.decodeFromString(DnsQueryResult.serializer(), resultJson)
+                        } catch (e: Exception) {
+                            Log.w("Decode DNS query result failed: $resultJson", e)
+                            DnsQueryResult(
+                                name = name,
+                                queryType = recordType,
+                                status = -1,
+                                elapsedMs = 0L,
+                                answers = emptyList(),
+                                error = e.message ?: "decode dns result failed",
+                            )
+                        }
+                        complete(parsed)
+                    }
+                },
+                name,
+                recordType,
+            )
+        }
+    }
+
+    /**
+     * 异步在线更新指定 Geo 数据库（target 支持 "all" / "geoip" / "geosite" / "mmdb" / "asn"）。
+     * 服务运行时优先经内核代理下载，未运行时自动回退直连下载；错误消息在 Go 侧已脱敏。
+     */
+    fun updateGeoDatabases(target: String = "all"): CompletableDeferred<Unit> {
+        return CompletableDeferred<Unit>().apply {
+            Bridge.nativeUpdateGeoDatabases(this, target)
+        }
     }
 
     fun notifyDnsChanged(dns: List<String>) {
@@ -293,8 +397,16 @@ object Clash {
     fun subscribeLogcat(): ReceiveChannel<LogMessage> {
         return Channel<LogMessage>(32).apply {
             Bridge.nativeSubscribeLogcat(object : LogcatInterface {
-                override fun received(jsonPayload: String) {
-                    trySend(Json.decodeFromString(LogMessage.serializer(), jsonPayload))
+                override fun received(jsonPayload: String): Boolean {
+                    // 通道已关闭时直接返回 false，让 Go 侧取消订阅、释放 JNI GlobalRef 并退出 goroutine
+                    if (isClosedForSend) {
+                        return false
+                    }
+
+                    val message = Json.decodeFromString(LogMessage.serializer(), jsonPayload)
+                    val result = trySend(message)
+                    // 仅在通道已关闭时停止订阅；缓冲区瞬时满载（isFailure && !isClosed）保持订阅存活
+                    return !result.isClosed
                 }
             })
         }

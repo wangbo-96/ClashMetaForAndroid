@@ -20,9 +20,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.kr328.clash.common.Global
 import com.github.kr328.clash.common.log.Log
+import com.github.kr328.clash.common.util.redactSensitiveText
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.model.ConfigurationOverride
+import com.github.kr328.clash.core.model.GeoDatabaseItem
 import com.github.kr328.clash.design.R as DesignR
+import com.github.kr328.clash.design.compose.dialog.AlertDialogAction
 import com.github.kr328.clash.design.compose.dialog.showLiquidAlertDialog
 import com.github.kr328.clash.design.compose.dialog.withLiquidProgressDialog
 import com.github.kr328.clash.design.compose.glass.GlassRenderTier
@@ -199,6 +202,15 @@ class MetaFeatureSettingsViewModel(application: Application) : AndroidViewModel(
     var isImportingGeoFile by mutableStateOf(false)
         private set
 
+    var geoDatabaseItems by mutableStateOf<List<GeoDatabaseItem>>(emptyList())
+        private set
+
+    var isLoadingGeoStatus by mutableStateOf(false)
+        private set
+
+    var updatingGeoTarget by mutableStateOf<String?>(null)
+        private set
+
     private val persistMutex = Mutex()
     private var pendingSaveJob: Job? = null
     private val changeVersion = AtomicLong(0L)
@@ -208,6 +220,7 @@ class MetaFeatureSettingsViewModel(application: Application) : AndroidViewModel(
 
     init {
         reload()
+        refreshGeoDatabaseStatus()
     }
 
     fun reload() {
@@ -263,27 +276,131 @@ class MetaFeatureSettingsViewModel(application: Application) : AndroidViewModel(
         }
     }
 
-    fun requestReset(activityContext: Context, onConfirmed: () -> Unit) {
+    /**
+     * 查询本地 GeoIP / GeoSite / MMDB / ASN 4 个数据库的安装状态、大小与更新时间。
+     */
+    fun refreshGeoDatabaseStatus() {
         viewModelScope.launch {
-            if (!activityContext.requestResetOverrideConfirm()) return@launch
+            isLoadingGeoStatus = true
+            try {
+                geoDatabaseItems = withClash { queryGeoDatabaseStatus() }.items
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val safeError = redactSensitiveText(e.message ?: e.javaClass.simpleName)
+                Log.w("Query Geo database status failed: $safeError")
+            } finally {
+                isLoadingGeoStatus = false
+            }
+        }
+    }
+
+    /**
+     * 在线更新全部或单个 Geo 数据库（target 为 "all" / "geoip" / "geosite" / "mmdb" / "asn"）。
+     */
+    fun updateGeoDatabases(
+        target: String,
+        onShowToast: (String) -> Unit,
+    ) {
+        if (updatingGeoTarget != null) return
+        updatingGeoTarget = target
+
+        viewModelScope.launch {
+            try {
+                withClash { updateGeoDatabases(target) }
+                // 更新完成后立即重查本地文件大小与更新时间，刷新页面展示
+                geoDatabaseItems = runCatching {
+                    withClash { queryGeoDatabaseStatus() }.items
+                }.getOrDefault(geoDatabaseItems)
+
+                val message = if (target == "all") {
+                    appContext.getString(DesignR.string.geo_db_update_all_success)
+                } else {
+                    val label = appContext.getString(resolveGeoDatabaseTitleRes(target))
+                    appContext.getString(DesignR.string.geo_db_update_single_success, label)
+                }
+                onShowToast(message)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // 批量更新部分成功时同样刷新本地状态，保证文件体积与更新时间真实可见
+                geoDatabaseItems = runCatching {
+                    withClash { queryGeoDatabaseStatus() }.items
+                }.getOrDefault(geoDatabaseItems)
+                val safeError = redactSensitiveText(e.message ?: e.javaClass.simpleName)
+                Log.w("Update Geo databases failed (target=$target): $safeError")
+                onShowToast(appContext.getString(DesignR.string.geo_db_update_failed, safeError))
+            } finally {
+                updatingGeoTarget = null
+            }
+        }
+    }
+
+    private fun resolveGeoDatabaseTitleRes(key: String): Int = when (key) {
+        GeoDatabaseItem.KEY_GEOIP -> DesignR.string.geo_db_item_geoip
+        GeoDatabaseItem.KEY_GEOSITE -> DesignR.string.geo_db_item_geosite
+        GeoDatabaseItem.KEY_MMDB -> DesignR.string.geo_db_item_mmdb
+        GeoDatabaseItem.KEY_ASN -> DesignR.string.geo_db_item_asn
+        else -> DesignR.string.geo_db_category
+    }
+
+    /**
+     * 仅重置本页管理的 Meta 特性与域名嗅探字段，不清空普通覆写设置（端口、DNS、模式等）。
+     */
+    fun requestReset(
+        activityContext: Context,
+        onConfirmed: () -> Unit,
+        onShowToast: ((String) -> Unit)? = null,
+    ) {
+        viewModelScope.launch {
+            val confirmed = activityContext.showLiquidAlertDialog(
+                title = activityContext.getString(DesignR.string.reset_meta_feature_settings),
+                message = activityContext.getString(DesignR.string.reset_meta_feature_settings_message),
+                positiveText = activityContext.getString(DesignR.string.ok),
+                negativeText = activityContext.getString(DesignR.string.cancel),
+                cancelable = true,
+            ) == AlertDialogAction.Positive
+            if (!confirmed) return@launch
+
             resetCommitted = true
             pendingSaveJob?.cancel()
             pendingSaveJob = null
             try {
                 persistMutex.withLock {
+                    val latest = withClash { queryOverride(Clash.OverrideSlot.Persist) }
+                    resetMetaFeatureFields(latest)
                     withClash {
-                        clearOverride(Clash.OverrideSlot.Persist)
+                        patchOverride(Clash.OverrideSlot.Persist, latest)
                     }
+                    configuration = latest
+                    persistedVersion.set(changeVersion.get())
                 }
+                onShowToast?.invoke(appContext.getString(DesignR.string.reset_meta_feature_settings_success))
                 onConfirmed()
             } catch (e: CancellationException) {
                 resetCommitted = false
                 throw e
             } catch (e: Exception) {
                 resetCommitted = false
-                Log.w("Clear meta feature configuration failed", e)
+                Log.w("Reset meta feature configuration failed", e)
             }
         }
+    }
+
+    private fun resetMetaFeatureFields(target: ConfigurationOverride) {
+        target.unifiedDelay = null
+        target.geodataMode = null
+        target.tcpConcurrent = null
+        target.findProcessMode = null
+        target.sniffer.enable = null
+        target.sniffer.sniff = ConfigurationOverride.Sniff()
+        target.sniffer.forceDnsMapping = null
+        target.sniffer.parsePureIp = null
+        target.sniffer.overrideDestination = null
+        target.sniffer.forceDomain = null
+        target.sniffer.skipDomain = null
+        target.sniffer.skipSrcAddress = null
+        target.sniffer.skipDstAddress = null
     }
 
     fun importGeoFile(
@@ -414,6 +531,8 @@ class MetaFeatureSettingsViewModel(application: Application) : AndroidViewModel(
                 }
 
                 onShowToast(appContext.getString(DesignR.string.geofile_imported, displayName))
+                // 手动导入本地 Geo 文件成功后刷新状态列表，及时反映最新体积与修改时间
+                refreshGeoDatabaseStatus()
             } catch (e: CancellationException) {
                 tempFile?.delete()
                 throw e

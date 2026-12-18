@@ -14,8 +14,18 @@ object Bridge {
     external fun nativeForceGc()
     external fun nativeSuspend(suspend: Boolean)
     external fun nativeQueryTunnelState(): String
+    external fun nativeSetTunnelMode(mode: String): Boolean
     external fun nativeQueryTrafficNow(): Long
     external fun nativeQueryTrafficTotal(): Long
+    external fun nativeQueryConnections(): String
+    external fun nativeCloseConnection(id: String): Boolean
+    external fun nativeCloseAllConnections()
+    external fun nativeQueryRules(): String
+    external fun nativeSetRuleDisabled(index: Int, disabled: Boolean): Boolean
+    external fun nativeFlushFakeIp(): Boolean
+    external fun nativeClearDnsCache()
+    external fun nativeQueryDns(callback: DnsQueryCallback, name: String, recordType: String)
+    external fun nativeUpdateGeoDatabases(completable: CompletableDeferred<Unit>, target: String)
     external fun nativeNotifyDnsChanged(dnsList: String)
     external fun nativeNotifyTimeZoneChanged(name: String, offset: Int)
     external fun nativeNotifyInstalledAppChanged(uidList: String)

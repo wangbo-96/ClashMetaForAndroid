@@ -34,13 +34,15 @@ enum class ClashTransitionState {
 }
 
 /**
- * 首页 1Hz 独立流量快照（通过独立 StateFlow 下发，避免每秒刷新带动主壳与其他卡片重组）。
+ * 首页 1Hz 独立流量快照（通过独立 StateFlow 下发，避免每秒刷新带动主壳与其他卡片重组）：
+ * - [totalText] 为本次运行累计转发总流量；
+ * - [uploadText] 与 [downloadText] 为当前实时上行 / 下行速率（带 `/s` 后缀）。
  */
 @Immutable
 data class HomeTrafficSnapshot(
     val totalText: String = 0L.trafficTotal(),
-    val uploadText: String = 0L.trafficUpload(),
-    val downloadText: String = 0L.trafficDownload(),
+    val uploadText: String = "${0L.trafficUpload()}/s",
+    val downloadText: String = "${0L.trafficDownload()}/s",
 )
 
 /**
@@ -78,6 +80,8 @@ enum class MainHomeRequest {
     SwitchModeRule,
     SwitchModeGlobal,
     SwitchModeDirect,
+    OpenConnections,
+    OpenRules,
     OpenUnlockTest,
 }
 

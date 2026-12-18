@@ -56,6 +56,21 @@ Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryTunnelState(JNIEnv *en
     return new_string(response);
 }
 
+// 热切换内核运行模式（Rule / Global / Direct），不触发配置重载
+JNIEXPORT jboolean JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeSetTunnelMode(JNIEnv *env, jobject thiz,
+                                                                  jstring mode) {
+    TRACE_METHOD();
+
+    if (mode == NULL) {
+        return JNI_FALSE;
+    }
+
+    scoped_string _mode = get_string(mode);
+
+    return setTunnelMode(_mode) != 0 ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT jlong JNICALL
 Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryTrafficNow(JNIEnv *env, jobject thiz) {
     TRACE_METHOD();
@@ -76,6 +91,103 @@ Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryTrafficTotal(JNIEnv *e
     queryTotal(&upload, &download);
 
     return (jlong) (down_scale_traffic(upload) << 32u | down_scale_traffic(download));
+}
+
+// 查询当前活跃连接列表与流量/内存快照 JSON
+JNIEXPORT jstring JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryConnections(JNIEnv *env, jobject thiz) {
+    TRACE_METHOD();
+
+    scoped_string response = queryConnections();
+
+    return new_string(response);
+}
+
+// 按连接 ID 断开单条活跃连接
+JNIEXPORT jboolean JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeCloseConnection(JNIEnv *env, jobject thiz,
+                                                                     jstring id) {
+    TRACE_METHOD();
+
+    if (id == NULL) {
+        return JNI_FALSE;
+    }
+
+    scoped_string _id = get_string(id);
+
+    return closeConnection(_id) != 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+// 断开全部活跃连接
+JNIEXPORT void JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeCloseAllConnections(JNIEnv *env, jobject thiz) {
+    TRACE_METHOD();
+
+    closeAllConnections();
+}
+
+// 查询当前分流规则列表 JSON
+JNIEXPORT jstring JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryRules(JNIEnv *env, jobject thiz) {
+    TRACE_METHOD();
+
+    scoped_string response = queryRules();
+
+    return new_string(response);
+}
+
+// 运行时动态禁用或恢复指定下标的分流规则
+JNIEXPORT jboolean JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeSetRuleDisabled(JNIEnv *env, jobject thiz,
+                                                                     jint index,
+                                                                     jboolean disabled) {
+    TRACE_METHOD();
+
+    return setRuleDisabled((int) index, (int) disabled) != 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+// 清理内核 FakeIP 映射缓存
+JNIEXPORT jboolean JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeFlushFakeIp(JNIEnv *env, jobject thiz) {
+    TRACE_METHOD();
+
+    return flushFakeIp() != 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+// 清理内核 DNS 缓存并重置上游 DNS 连接
+JNIEXPORT void JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeClearDnsCache(JNIEnv *env, jobject thiz) {
+    TRACE_METHOD();
+
+    clearDnsCache();
+}
+
+// 通过内核 DNS 引擎发起异步域名解析诊断
+JNIEXPORT void JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryDns(JNIEnv *env, jobject thiz,
+                                                              jobject callback,
+                                                              jstring name,
+                                                              jstring record_type) {
+    TRACE_METHOD();
+
+    jobject _callback = new_global(callback);
+    scoped_string _name = name == NULL ? NULL : get_string(name);
+    scoped_string _record_type = record_type == NULL ? NULL : get_string(record_type);
+
+    queryDns(_callback, _name, _record_type);
+}
+
+// 异步在线更新指定 Geo 数据库（all / geoip / geosite / mmdb / asn）
+JNIEXPORT void JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeUpdateGeoDatabases(JNIEnv *env, jobject thiz,
+                                                                        jobject completable,
+                                                                        jstring target) {
+    TRACE_METHOD();
+
+    jobject _completable = new_global(completable);
+    scoped_string _target = target == NULL ? NULL : get_string(target);
+
+    updateGeoDatabases(_completable, _target);
 }
 
 JNIEXPORT void JNICALL
@@ -514,6 +626,7 @@ static jmethodID m_fetch_callback_report;
 static jmethodID m_fetch_callback_complete;
 static jmethodID m_unlock_callback_report;
 static jmethodID m_unlock_callback_complete;
+static jmethodID m_dns_query_callback_complete;
 static jmethodID m_open;
 static jmethodID m_get_message;
 static jclass c_clash_exception;
@@ -642,17 +755,47 @@ static void call_unlock_callback_complete_impl(void *unlock_callback, const char
     }
 }
 
+// 将 Go 层产出的 DNS 查询诊断结果 JSON 回调给 Kotlin 层
+static void call_dns_query_callback_complete_impl(void *dns_callback, const char *result_json) {
+    TRACE_METHOD();
+
+    if (result_json == NULL) {
+        return;
+    }
+
+    ATTACH_JNI();
+
+    jstring _result_json = new_string(result_json);
+
+    (*env)->CallVoidMethod(env,
+                           (jobject) dns_callback,
+                           (jmethodID) m_dns_query_callback_complete,
+                           _result_json);
+
+    jni_catch_exception(env);
+    if (_result_json != NULL) {
+        (*env)->DeleteLocalRef(env, _result_json);
+    }
+}
+
+// 回调 Kotlin 层接收日志；返回非 0 表示通道已关闭或发生异常，通知 Go 侧取消订阅并释放引用
 static int call_logcat_interface_received_impl(void *callback, const char *payload) {
     TRACE_METHOD();
 
     ATTACH_JNI();
 
-    (*env)->CallVoidMethod(env,
-                           (jobject) callback,
-                           (jmethodID) m_logcat_interface_received,
-                           (jstring) new_string(payload));
+    jstring _payload = new_string(payload);
+    jboolean alive = (*env)->CallBooleanMethod(env,
+                                               (jobject) callback,
+                                               (jmethodID) m_logcat_interface_received,
+                                               _payload);
 
-    if (jni_catch_exception(env)) {
+    int has_exception = jni_catch_exception(env);
+    if (_payload != NULL) {
+        (*env)->DeleteLocalRef(env, _payload);
+    }
+
+    if (has_exception || alive == JNI_FALSE) {
         return 1;
     }
 
@@ -714,6 +857,7 @@ JNI_OnLoad(JavaVM *vm, void *reserved) {
     jclass c_completable = find_class("kotlinx/coroutines/CompletableDeferred");
     jclass c_fetch_callback = find_class("com/github/kr328/clash/core/bridge/FetchCallback");
     jclass c_unlock_callback = find_class("com/github/kr328/clash/core/bridge/UnlockCheckCallback");
+    jclass c_dns_query_callback = find_class("com/github/kr328/clash/core/bridge/DnsQueryCallback");
     jclass c_logcat_interface = find_class("com/github/kr328/clash/core/bridge/LogcatInterface");
     jclass _c_clash_exception = find_class("com/github/kr328/clash/core/bridge/ClashException");
     jclass _c_content = find_class("com/github/kr328/clash/core/bridge/Content");
@@ -734,10 +878,12 @@ JNI_OnLoad(JavaVM *vm, void *reserved) {
                                            "(Ljava/lang/String;)V");
     m_unlock_callback_complete = find_method(c_unlock_callback, "complete",
                                              "(Ljava/lang/String;)V");
+    m_dns_query_callback_complete = find_method(c_dns_query_callback, "complete",
+                                                "(Ljava/lang/String;)V");
     m_completable_complete_exceptionally = find_method(c_completable, "completeExceptionally",
                                                        "(Ljava/lang/Throwable;)Z");
     m_logcat_interface_received = find_method(c_logcat_interface, "received",
-                                              "(Ljava/lang/String;)V");
+                                              "(Ljava/lang/String;)Z");
     m_clash_exception = find_method(_c_clash_exception, "<init>",
                                     "(Ljava/lang/String;)V");
     m_get_message = find_method(c_throwable, "getMessage",
@@ -760,6 +906,7 @@ JNI_OnLoad(JavaVM *vm, void *reserved) {
     fetch_complete_func = &call_fetch_callback_complete_impl;
     unlock_report_func = &call_unlock_callback_report_impl;
     unlock_complete_func = &call_unlock_callback_complete_impl;
+    dns_query_complete_func = &call_dns_query_callback_complete_impl;
     logcat_received_func = &call_logcat_interface_received_impl;
     open_content_func = &open_content_impl;
     release_object_func = &release_jni_object_impl;

@@ -3,6 +3,9 @@ package com.github.kr328.clash.service.util
 import android.content.Context
 import java.io.File
 
+val Context.clashDir: File
+    get() = filesDir.resolve("clash")
+
 val Context.importedDir: File
     get() = filesDir.resolve("imported")
 

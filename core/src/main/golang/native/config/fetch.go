@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -12,6 +13,7 @@ import (
 	"os"
 	P "path"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -42,6 +44,152 @@ type fetchHeader struct {
 	ProfileUpdateInterval string
 	ProfileTitle          string
 	ContentDisposition    string
+}
+
+var (
+	// 匹配错误消息中的 URL（支持 IPv6 方括号，排除空白与常见包裹符号）
+	urlInTextPattern = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>(){}]+`)
+	// 匹配标准 X25519 与混合抗量子（PQ）Age 私钥，避免敏感密钥通过错误文案外泄
+	ageSecretKeyPattern = regexp.MustCompile(`(?i)AGE-SECRET-KEY-[A-Z0-9]+(?:-[A-Z0-9]+)*`)
+)
+
+// sanitizeQueryString 对 URL 查询参数脱敏：保留参数名并遮罩值，无等号的裸参数整体遮罩。
+func sanitizeQueryString(rawQuery string) string {
+	if rawQuery == "" {
+		return ""
+	}
+
+	parts := strings.Split(rawQuery, "&")
+	for i, part := range parts {
+		if part == "" {
+			continue
+		}
+		key, _, hasEq := strings.Cut(part, "=")
+		if hasEq {
+			parts[i] = key + "=***"
+		} else {
+			parts[i] = "***"
+		}
+	}
+	return strings.Join(parts, "&")
+}
+
+// sanitizeURLString 对单个 URL 字符串脱敏：保留 scheme/host/path，隐藏 userinfo、query 参数值与 fragment。
+func sanitizeURLString(raw string) string {
+	schemeSep := strings.Index(raw, "://")
+	if schemeSep <= 0 {
+		return raw
+	}
+
+	scheme := raw[:schemeSep]
+	rest := raw[schemeSep+3:]
+
+	// 剥离 fragment，防止自定义备注或片段携带敏感凭据
+	if hashIdx := strings.IndexByte(rest, '#'); hashIdx >= 0 {
+		rest = rest[:hashIdx]
+	}
+
+	beforeQuery, rawQuery, hasQuery := strings.Cut(rest, "?")
+
+	authority := beforeQuery
+	path := ""
+	if slashIdx := strings.IndexByte(beforeQuery, '/'); slashIdx >= 0 {
+		authority = beforeQuery[:slashIdx]
+		path = beforeQuery[slashIdx:]
+	}
+
+	// 使用 LastIndexByte 兼容密码中包含 @ 符号的情况，统一遮罩 userinfo
+	if atIdx := strings.LastIndexByte(authority, '@'); atIdx >= 0 {
+		host := authority[atIdx+1:]
+		if atIdx > 0 {
+			authority = "***@" + host
+		} else {
+			authority = host
+		}
+	}
+
+	var builder strings.Builder
+	builder.WriteString(scheme)
+	builder.WriteString("://")
+	builder.WriteString(authority)
+	builder.WriteString(path)
+	if hasQuery {
+		builder.WriteByte('?')
+		builder.WriteString(sanitizeQueryString(rawQuery))
+	}
+	return builder.String()
+}
+
+// sanitizeURL 对已解析的 URL 对象做脱敏处理。
+func sanitizeURL(u *U.URL) string {
+	if u == nil {
+		return ""
+	}
+
+	if u.Opaque != "" {
+		res := u.Scheme + ":" + u.Opaque
+		if u.RawQuery != "" {
+			res += "?" + sanitizeQueryString(u.RawQuery)
+		}
+		return ageSecretKeyPattern.ReplaceAllString(res, "AGE-SECRET-KEY-***")
+	}
+
+	return ageSecretKeyPattern.ReplaceAllString(sanitizeURLString(u.String()), "AGE-SECRET-KEY-***")
+}
+
+// sanitizeErrorText 对错误文本中的 URL 敏感信息及 Age 私钥做脱敏。
+func sanitizeErrorText(text string) string {
+	if text == "" {
+		return ""
+	}
+
+	redacted := urlInTextPattern.ReplaceAllStringFunc(text, func(matched string) string {
+		trimmed := matched
+		// 保留紧跟在裸 URL 后的分隔标点，以及非 IPv6 配对的末尾右方括号
+		for len(trimmed) > 0 {
+			last := trimmed[len(trimmed)-1]
+			if last == ':' || last == ',' || last == ';' {
+				trimmed = trimmed[:len(trimmed)-1]
+				continue
+			}
+			if last == ']' && strings.Count(trimmed, "[") < strings.Count(trimmed, "]") {
+				trimmed = trimmed[:len(trimmed)-1]
+				continue
+			}
+			break
+		}
+		suffix := matched[len(trimmed):]
+		return sanitizeURLString(trimmed) + suffix
+	})
+
+	return ageSecretKeyPattern.ReplaceAllString(redacted, "AGE-SECRET-KEY-***")
+}
+
+// sanitizeError 返回脱敏后的错误；若错误文案无敏感内容则保持原错误不变。
+func sanitizeError(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	original := err.Error()
+	redacted := sanitizeErrorText(original)
+	if redacted == original {
+		return err
+	}
+
+	return errors.New(redacted)
+}
+
+// normalizeSubscriptionExpire 将订阅到期时间统一换算为毫秒级时间戳。
+// 秒级时间戳（< 1_000_000_000_000）乘以 1000；若机场已返回毫秒级时间戳则直接保留，防止溢出。
+func normalizeSubscriptionExpire(raw int64) int64 {
+	if raw <= 0 {
+		return 0
+	}
+	if raw >= 1_000_000_000_000 {
+		return raw
+	}
+	return raw * 1000
 }
 
 func openUrl(ctx context.Context, url string) (io.ReadCloser, fetchHeader, error) {
@@ -77,16 +225,20 @@ func fetch(url *U.URL, file string) (fetchHeader, error) {
 	case "content":
 		reader, err = openContent(url.String())
 	default:
-		err = fmt.Errorf("unsupported scheme %s of %s", url.Scheme, url)
+		err = fmt.Errorf("unsupported scheme %s of %s", url.Scheme, sanitizeURL(url))
 	}
 
 	if err != nil {
-		return fetchHeader{}, err
+		return fetchHeader{}, sanitizeError(err)
 	}
 
 	defer reader.Close()
 
-	return header, writeFile(file, reader)
+	if err := writeFile(file, reader); err != nil {
+		return fetchHeader{}, sanitizeError(err)
+	}
+
+	return header, nil
 }
 
 func writeFile(file string, reader io.Reader) error {
@@ -243,7 +395,7 @@ func reportSubscriptionInfo(header fetchHeader, rawURL *U.URL, reportStatus func
 
 	if userinfo != "" {
 		info := provider.NewSubscriptionInfo(userinfo)
-		expire := info.Expire * 1000
+		expire := normalizeSubscriptionExpire(info.Expire)
 		status.SubUpload = &info.Upload
 		status.SubDownload = &info.Download
 		status.SubTotal = &info.Total
@@ -273,7 +425,7 @@ func FetchAndValid(
 	if _, err := os.Stat(configPath); os.IsNotExist(err) || force {
 		url, err := U.Parse(url)
 		if err != nil {
-			return err
+			return sanitizeError(err)
 		}
 
 		bytes, _ := json.Marshal(&Status{
@@ -287,7 +439,7 @@ func FetchAndValid(
 
 		header, err := fetch(url, configPath)
 		if err != nil {
-			return err
+			return sanitizeError(err)
 		}
 
 		reportSubscriptionInfo(header, url, reportStatus)
@@ -297,7 +449,7 @@ func FetchAndValid(
 
 	rawCfg, err := UnmarshalAndPatch(path)
 	if err != nil {
-		return err
+		return sanitizeError(err)
 	}
 
 	forEachProviders(rawCfg, func(index int, total int, name string, provider map[string]any, prefix string) {
@@ -363,7 +515,7 @@ func FetchAndValid(
 
 	cfg, err := Parse(rawCfg)
 	if err != nil {
-		return err
+		return sanitizeError(err)
 	}
 
 	destroyProviders(cfg)

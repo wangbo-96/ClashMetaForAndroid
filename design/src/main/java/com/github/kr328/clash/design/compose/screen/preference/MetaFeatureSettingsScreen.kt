@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.getSystemService
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.model.ConfigurationOverride
+import com.github.kr328.clash.core.model.GeoDatabaseItem
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.compose.components.LiquidCapsuleButton
 import com.github.kr328.clash.design.compose.components.LiquidGlassTextField
@@ -60,6 +61,7 @@ import com.github.kr328.clash.design.compose.glass.LiquidGlassSpecs
 import com.github.kr328.clash.design.compose.preference.ComposePreferenceScreenState
 import com.github.kr328.clash.design.compose.preference.LiquidPreferenceScreen
 import com.github.kr328.clash.design.compose.theme.ClashLiquidTheme
+import com.github.kr328.clash.design.preference.ClickablePreference
 import com.github.kr328.clash.design.preference.OnChangedListener
 import com.github.kr328.clash.design.preference.Preference
 import com.github.kr328.clash.design.preference.TextAdapter
@@ -68,12 +70,15 @@ import com.github.kr328.clash.design.preference.clickable
 import com.github.kr328.clash.design.preference.editableTextList
 import com.github.kr328.clash.design.preference.preferenceScreen
 import com.github.kr328.clash.design.preference.selectableList
+import com.github.kr328.clash.design.util.format
+import com.github.kr328.clash.design.util.toBytesString
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Date
 import kotlin.reflect.KMutableProperty0
 
 /**
@@ -112,14 +117,77 @@ private fun maskAgeSecretKeySummary(secretKey: String): String {
     }
 }
 
-fun buildMetaFeatureSettingsPreferenceState(
+/**
+ * Meta 特性页响应式偏好状态控制器：
+ * 支持原地刷新 GeoIP / GeoSite / MMDB / ASN 4 个数据库的本地状态与在线更新加载态，不重置列表滚动位置。
+ */
+class MetaFeatureSettingsPreferenceController(
+    private val context: Context,
+    val state: ComposePreferenceScreenState,
+    private val updateAllPreference: ClickablePreference,
+    private val geoItemPreferences: Map<String, ClickablePreference>,
+) {
+    /**
+     * 按最新 Geo 数据库状态与更新目标同步各条目副标题与禁用态。
+     */
+    fun syncGeoDatabaseState(
+        items: List<GeoDatabaseItem>,
+        isLoading: Boolean,
+        updatingTarget: String?,
+    ) {
+        val isBusy = updatingTarget != null
+        updateAllPreference.enabled = !isBusy
+        updateAllPreference.summary = if (updatingTarget == "all") {
+            context.getString(R.string.geo_db_updating_summary)
+        } else {
+            context.getString(R.string.geo_db_update_all_summary)
+        }
+
+        val itemsByKey = items.associateBy { it.key }
+        for ((key, pref) in geoItemPreferences) {
+            pref.enabled = !isBusy
+            val item = itemsByKey[key]
+            val updatingThis = updatingTarget == "all" || updatingTarget == key
+            pref.summary = when {
+                updatingThis -> context.getString(R.string.geo_db_updating_single_summary)
+                isLoading && item == null -> context.getString(R.string.loading)
+                item == null -> context.getString(R.string.geo_db_tap_to_update)
+                item.exists -> formatInstalledGeoSummary(item)
+                else -> formatMissingGeoSummary(item)
+            }
+        }
+    }
+
+    private fun formatInstalledGeoSummary(item: GeoDatabaseItem): String {
+        val sizeText = item.sizeBytes.coerceAtLeast(0L).toBytesString()
+        val statusLine = if (item.updatedAtMillis > 0L) {
+            val timeText = Date(item.updatedAtMillis).format(
+                context = context,
+                includeDate = true,
+                includeTime = true,
+            )
+            context.getString(R.string.geo_db_status_installed, item.fileName, sizeText, timeText)
+        } else {
+            context.getString(R.string.geo_db_status_installed_no_time, item.fileName, sizeText)
+        }
+        return "$statusLine\n${context.getString(R.string.geo_db_tap_to_update)}"
+    }
+
+    private fun formatMissingGeoSummary(item: GeoDatabaseItem): String {
+        val statusLine = context.getString(R.string.geo_db_status_not_installed, item.fileName)
+        return "$statusLine\n${context.getString(R.string.geo_db_tap_to_update)}"
+    }
+}
+
+fun buildMetaFeatureSettingsPreferenceController(
     scope: CoroutineScope,
     context: Context,
     configuration: ConfigurationOverride,
     onImportGeoFile: (MetaFeatureGeoImportType) -> Unit,
+    onUpdateGeoDatabase: (target: String) -> Unit,
     onCopiedToast: () -> Unit,
     onConfigChanged: () -> Unit = {},
-): ComposePreferenceScreenState {
+): MetaFeatureSettingsPreferenceController {
     fun openAgeKeyHelper(hybrid: Boolean) {
         scope.launch(Dispatchers.Main) {
             context.showLiquidCustomModal(defaultResult = Unit, cancellable = true) { backdrop, finish ->
@@ -138,7 +206,10 @@ fun buildMetaFeatureSettingsPreferenceState(
         }
     }
 
-    return scope.preferenceScreen(context) {
+    lateinit var updateAllPref: ClickablePreference
+    val geoItemPrefs = LinkedHashMap<String, ClickablePreference>(4)
+
+    val screenState = scope.preferenceScreen(context) {
         val booleanValues: Array<Boolean?> = arrayOf(
             null,
             true,
@@ -342,6 +413,35 @@ fun buildMetaFeatureSettingsPreferenceState(
 
         sniffer.listener?.onChanged()
 
+        category(R.string.geo_db_category)
+
+        updateAllPref = clickable(
+            title = R.string.geo_db_update_all_title,
+            icon = R.drawable.ic_baseline_update,
+            summary = R.string.geo_db_update_all_summary,
+        ) {
+            clicked {
+                onUpdateGeoDatabase("all")
+            }
+        }
+
+        val geoEntries = listOf(
+            GeoDatabaseItem.KEY_GEOIP to R.string.geo_db_item_geoip,
+            GeoDatabaseItem.KEY_GEOSITE to R.string.geo_db_item_geosite,
+            GeoDatabaseItem.KEY_MMDB to R.string.geo_db_item_mmdb,
+            GeoDatabaseItem.KEY_ASN to R.string.geo_db_item_asn,
+        )
+        for ((key, titleRes) in geoEntries) {
+            geoItemPrefs[key] = clickable(
+                title = titleRes,
+                summary = R.string.loading,
+            ) {
+                clicked {
+                    onUpdateGeoDatabase(key)
+                }
+            }
+        }
+
         category(R.string.geox_files)
 
         clickable(
@@ -380,6 +480,13 @@ fun buildMetaFeatureSettingsPreferenceState(
             }
         }
     }.state
+
+    return MetaFeatureSettingsPreferenceController(
+        context = context,
+        state = screenState,
+        updateAllPreference = updateAllPref,
+        geoItemPreferences = geoItemPrefs,
+    )
 }
 
 /**
@@ -391,12 +498,24 @@ fun MetaFeatureSettingsScreen(
     onBackClick: () -> Unit,
     onResetClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isUpdatingGeo: Boolean = false,
 ) {
+    val colors = ClashLiquidTheme.colors
+
     LiquidPreferenceScreen(
         title = stringResource(R.string.meta_features),
         state = screenState,
         onBackClick = onBackClick,
         topBarActions = {
+            if (isUpdatingGeo) {
+                CircularProgressIndicator(
+                    color = colors.primary,
+                    strokeWidth = 2.2.dp,
+                    modifier = Modifier
+                        .padding(end = 4.dp)
+                        .size(20.dp),
+                )
+            }
             LiquidIconButton(
                 icon = Icons.Rounded.Replay,
                 contentDescription = stringResource(R.string.reset),

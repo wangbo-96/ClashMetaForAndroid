@@ -23,6 +23,8 @@ extern void (*unlock_report_func)(void *unlock_callback, const char *item_json);
 
 extern void (*unlock_complete_func)(void *unlock_callback, const char *error);
 
+extern void (*dns_query_complete_func)(void *dns_callback, const char *result_json);
+
 extern int (*logcat_received_func)(void *logcat_interface, const char *payload);
 
 extern void (*release_object_func)(void *obj);
@@ -43,6 +45,8 @@ extern void fetch_report(void *fetch_callback, char *status_json);
 extern void unlock_report(void *unlock_callback, char *item_json);
 
 extern void unlock_complete(void *unlock_callback, char *error);
+
+extern void dns_query_complete(void *dns_callback, char *result_json);
 
 extern int logcat_received(void *logcat_interface, char *payload);
 

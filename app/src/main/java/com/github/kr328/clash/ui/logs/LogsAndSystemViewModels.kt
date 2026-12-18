@@ -26,6 +26,7 @@ import com.github.kr328.clash.common.compat.startForegroundServiceCompat
 import com.github.kr328.clash.common.compat.versionCodeCompat
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.common.util.intent
+import com.github.kr328.clash.common.util.redactSensitiveText
 import com.github.kr328.clash.core.model.LogMessage
 import com.github.kr328.clash.design.R as DesignR
 import com.github.kr328.clash.design.compose.dialog.AlertDialogAction
@@ -206,15 +207,17 @@ class LogcatViewModel(
         viewModelScope.launch {
             val loaded = try {
                 withContext(Dispatchers.IO) {
-                    // 使用 .use 确保底层 BufferedReader 与文件描述符在读取完成或异常时及时释放
+                    // 使用 .use 确保底层 BufferedReader 与文件描述符在读取完成或异常时及时释放，并对历史日志做展示前脱敏
                     LogcatReader(appContext, parsed).use { reader ->
-                        reader.readAll()
+                        reader.readAll().map { msg ->
+                            msg.copy(message = redactSensitiveText(msg.message))
+                        }
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e("Fail to read log file ${parsed.fileName}: ${e.message}")
+                Log.e("Fail to read log file ${parsed.fileName}: ${redactSensitiveText(e.message.orEmpty())}")
                 invalidFile = true
                 return@launch
             }
@@ -406,7 +409,8 @@ class LogcatViewModel(
     }
 
     fun copyMessage(message: LogMessage) {
-        val data = ClipData.newPlainText("log_message", message.message)
+        val sanitized = redactSensitiveText(message.message)
+        val data = ClipData.newPlainText("log_message", sanitized)
         appContext.getSystemService<ClipboardManager>()?.setPrimaryClip(data)
     }
 
@@ -447,7 +451,7 @@ class AppCrashedViewModel(application: Application) : AndroidViewModel(applicati
                 }
                 Log.i("App version: versionName = ${packageInfo.versionName} versionCode = ${packageInfo.versionCodeCompat}")
                 logs = withContext(Dispatchers.IO) {
-                    SystemLogcat.dumpCrash()
+                    redactSensitiveText(SystemLogcat.dumpCrash())
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -461,21 +465,23 @@ class AppCrashedViewModel(application: Application) : AndroidViewModel(applicati
 
     fun copyLogs(): Boolean {
         if (logs.isBlank()) return false
-        val data = ClipData.newPlainText("clash_crash_logs", logs)
+        val sanitized = redactSensitiveText(logs)
+        val data = ClipData.newPlainText("clash_crash_logs", sanitized)
         appContext.getSystemService<ClipboardManager>()?.setPrimaryClip(data)
         return true
     }
 
     /**
-     * 调用系统分享发送崩溃日志；对超大日志做安全长度截断，避免触发 Android Binder 1MB 限制导致二次崩溃。
+     * 调用系统分享发送崩溃日志；先做敏感信息脱敏并对超大日志安全截断，避免泄露凭据或触发 Binder 1MB 限制导致二次崩溃。
      */
     fun shareLogs(activityContext: Context): Boolean {
         if (logs.isBlank()) return false
+        val sanitized = redactSensitiveText(logs)
         val maxShareChars = 200_000
-        val payload = if (logs.length > maxShareChars) {
-            logs.take(maxShareChars) + "\n\n... (truncated)"
+        val payload = if (sanitized.length > maxShareChars) {
+            sanitized.take(maxShareChars) + "\n\n... (truncated)"
         } else {
-            logs
+            sanitized
         }
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
