@@ -106,7 +106,8 @@ class ConnectionsViewModel(application: Application) : AndroidViewModel(applicat
     private val wakeSignal = Channel<Unit>(Channel.CONFLATED)
 
     private var rawRows: List<ConnectionRowUiModel> = emptyList()
-    private var isForeground: Boolean = true
+    // 初始为 false，由 ConnectionsRoute 的 ON_START 生命周期回调切为前台并触发首次拉取，避免进入页面时重复拉取
+    private var isForeground: Boolean = false
     private var pollingJob: Job? = null
     private var filterJob: Job? = null
 
@@ -124,24 +125,24 @@ class ConnectionsViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     /**
-     * 跟随页面生命周期控制后台暂停，切回前台后立刻唤醒拉取最新快照。
+     * 跟随页面生命周期控制后台暂停，切回前台后立刻唤醒拉取最新快照；
+     * 切入后台时同样发送唤醒信号，立即结束待触发的 1.5s 定时等待并转入纯挂起状态。
      */
     fun onForegroundChanged(foreground: Boolean) {
+        if (isForeground == foreground) return
         isForeground = foreground
-        if (foreground && _uiState.value.clashRunning && !_uiState.value.isPaused) {
-            wakeSignal.trySend(Unit)
-        }
+        wakeSignal.trySend(Unit)
     }
 
     /**
-     * 切换自动轮询暂停/继续状态，恢复时立即触发一次刷新。
+     * 切换自动轮询暂停/继续状态：
+     * - 恢复时立即触发一次刷新；
+     * - 暂停时立即结束当前定时等待，转入无定时器挂起状态。
      */
     fun togglePause() {
         val nextPaused = !_uiState.value.isPaused
         _uiState.update { it.copy(isPaused = nextPaused) }
-        if (!nextPaused && _uiState.value.clashRunning && isForeground) {
-            wakeSignal.trySend(Unit)
-        }
+        wakeSignal.trySend(Unit)
     }
 
     fun updateSearchQuery(query: String) {
@@ -266,7 +267,9 @@ class ConnectionsViewModel(application: Application) : AndroidViewModel(applicat
                             lastError = null,
                         )
                     }
-                    wakeSignal.trySend(Unit)
+                    if (shouldPoll()) {
+                        wakeSignal.trySend(Unit)
+                    }
                 }
             }
         }
@@ -278,7 +281,7 @@ class ConnectionsViewModel(application: Application) : AndroidViewModel(applicat
                     is ClashRuntimeEvent.ProfileLoaded,
                     is ClashRuntimeEvent.ProfileChanged,
                     -> {
-                        if (ClashRuntimeBus.clashRunning.value) {
+                        if (shouldPoll()) {
                             wakeSignal.trySend(Unit)
                         }
                     }
@@ -308,16 +311,32 @@ class ConnectionsViewModel(application: Application) : AndroidViewModel(applicat
                 lastError = null,
             )
         }
+        // 核心停止后立即中断待触发的轮询定时器，转入无唤醒挂起状态
+        wakeSignal.trySend(Unit)
+    }
+
+    private fun shouldPoll(): Boolean {
+        val state = _uiState.value
+        return state.clashRunning && isForeground && !state.isPaused
     }
 
     private fun startPollingLoop() {
         pollingJob?.cancel()
         pollingJob = viewModelScope.launch {
             while (isActive) {
-                val state = _uiState.value
-                if (state.clashRunning && isForeground && !state.isPaused) {
-                    fetchSnapshotOnce()
+                if (!shouldPoll()) {
+                    // 处于后台、手动暂停或核心未运行时完全挂起等待状态变更唤醒，不启动任何定时器
+                    wakeSignal.receive()
+                    continue
                 }
+
+                fetchSnapshotOnce()
+
+                // 快照拉取期间前后台、暂停或运行态可能已变更，仅在仍需轮询时才进入 1.5s 定时等待
+                if (!shouldPoll()) {
+                    continue
+                }
+
                 withTimeoutOrNull(POLL_INTERVAL_MS) {
                     wakeSignal.receive()
                 }

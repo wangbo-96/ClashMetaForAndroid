@@ -110,7 +110,8 @@ class LogcatService : Service(), CoroutineScope by CoroutineScope(Dispatchers.De
                         // 实时日志落盘与内存缓存展示前统一脱敏，避免界面与本地文件暴露敏感凭据
                         val msg = rawMsg.copy(message = redactSensitiveText(rawMsg.message))
 
-                        it.appendMessage(msg)
+                        // 上游已统一完成脱敏，落盘时直接写入避免每条日志重复扫描正则
+                        it.appendMessage(msg, alreadyRedacted = true)
 
                         cache.append(msg)
                     }

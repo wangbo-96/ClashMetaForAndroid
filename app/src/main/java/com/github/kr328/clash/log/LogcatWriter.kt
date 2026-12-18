@@ -16,9 +16,13 @@ class LogcatWriter(context: Context) : AutoCloseable {
         writer.close()
     }
 
-    fun appendMessage(message: LogMessage) {
-        // 落盘前对日志内容脱敏，避免订阅 token、私钥等明文写入本地文件
-        val sanitizedMessage = redactSensitiveText(message.message)
+    fun appendMessage(message: LogMessage, alreadyRedacted: Boolean = false) {
+        // 默认在落盘前执行脱敏，确保直接调用方安全；上游已完成脱敏时跳过重复正则扫描
+        val sanitizedMessage = if (alreadyRedacted) {
+            message.message
+        } else {
+            redactSensitiveText(message.message)
+        }
         writer.appendLine(FORMAT.format(message.time.time, message.level.name, sanitizedMessage))
     }
 
